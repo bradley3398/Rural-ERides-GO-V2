@@ -77,8 +77,8 @@ test("Unauthenticated users are completely blocked across all collections", asyn
 });
 
 test("Owner-only /users/{uid} and subcollections isolate PII and reject cross-user access & future timestamps", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
   const ts = pastDate(10000);
 
   await assertSucceeds(
@@ -184,7 +184,7 @@ test("Owner-only /users/{uid} and subcollections isolate PII and reject cross-us
 });
 
 test("PublicPilotProfile blocks self-promotion (verified/banned/trustScore) & enforces verified email for Admin", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
   const spoofAdminDb = testEnv
     .authenticatedContext("spoof_1", { email: ADMIN_EMAIL, email_verified: false })
     .firestore();
@@ -203,6 +203,7 @@ test("PublicPilotProfile blocks self-promotion (verified/banned/trustScore) & en
       totalKm: 0,
       ridesCount: 0,
       verified: true,
+      emailLinked: true,
       banned: false,
       trustScore: 100,
       vehicleSummary: "EUC",
@@ -222,6 +223,7 @@ test("PublicPilotProfile blocks self-promotion (verified/banned/trustScore) & en
       totalKm: 42.5,
       ridesCount: 3,
       verified: false,
+      emailLinked: true,
       banned: false,
       trustScore: 100,
       vehicleSummary: "Inmotion V14",
@@ -256,8 +258,8 @@ test("PublicPilotProfile blocks self-promotion (verified/banned/trustScore) & en
 });
 
 test("Community Board, Comments Parent Gate, Likes, and Admin Broadcasts", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
   const realAdminDb = testEnv
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
@@ -268,6 +270,7 @@ test("Community Board, Comments Parent Gate, Likes, and Admin Broadcasts", async
       userId: ALICE_UID,
       authorCallsign: "ALICE",
       authorBadge: "Trail Scout",
+      authorEmailLinked: true,
       category: "UNIVERSAL",
       title: "Trail open!",
       body: "Dry gravel on sector 4.",
@@ -340,9 +343,9 @@ test("Community Board, Comments Parent Gate, Likes, and Admin Broadcasts", async
 });
 
 test("Direct Messages & Call Sessions enforce strict participant isolation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const eveDb = testEnv.authenticatedContext("eve_999").firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const eveDb = testEnv.authenticatedContext("eve_999", { email: "eve@example.com", email_verified: true }).firestore();
   const ts = pastDate(10000);
   const threadId = `${ALICE_UID}_${BOB_UID}`;
 
@@ -407,8 +410,8 @@ test("Direct Messages & Call Sessions enforce strict participant isolation", asy
 });
 
 test("Radar Beacons & Walkie-Talkie channels enforce ownership & active filters", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
   const ts = pastDate(10000);
 
   await assertSucceeds(
@@ -451,9 +454,9 @@ test("Radar Beacons & Walkie-Talkie channels enforce ownership & active filters"
 });
 
 test("WebRTC Call Signals & Owner Cloud Backups enforce participant and owner isolation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const eveDb = testEnv.authenticatedContext("eve_999").firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const eveDb = testEnv.authenticatedContext("eve_999", { email: "eve@example.com", email_verified: true }).firestore();
   const ts = pastDate(10000);
 
   await assertSucceeds(
@@ -549,9 +552,9 @@ test("WebRTC Call Signals & Owner Cloud Backups enforce participant and owner is
 });
 
 test("CallSession fixed-slot /streams/{streamId} enforces participant isolation, owner slot IDs, and payload limits", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const eveDb = testEnv.authenticatedContext("eve_999").firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const eveDb = testEnv.authenticatedContext("eve_999", { email: "eve@example.com", email_verified: true }).firestore();
   const ts = pastDate(10000);
 
   await assertSucceeds(
@@ -649,4 +652,176 @@ test("CallSession fixed-slot /streams/{streamId} enforces participant isolation,
   );
 });
 
+test("Verified linked email, bot callsigns, RIDER93, notifications with userId, and strict board_posts update checks", async () => {
+  const ts = pastDate(10000);
+
+  const anonDb = testEnv
+    .authenticatedContext("anon_123", {
+      firebase: { sign_in_provider: "anonymous" },
+    })
+    .firestore();
+  const unverifiedDb = testEnv
+    .authenticatedContext("unver_123", {
+      email: "rider@example.com",
+      email_verified: false,
+    })
+    .firestore();
+  const placeholderDomainDb = testEnv
+    .authenticatedContext("fake_dom_1", {
+      email: "bot@ruralerides.app",
+      email_verified: true,
+    })
+    .firestore();
+  const placeholderLocalDb = testEnv
+    .authenticatedContext("fake_loc_1", {
+      email: "bot@ruralerides.local",
+      email_verified: true,
+    })
+    .firestore();
+  const noreplyDb = testEnv
+    .authenticatedContext("fake_nr_1", {
+      email: "noreply@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "alice@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const rider93Db = testEnv
+    .authenticatedContext("rider93_uid_1", {
+      email: "rider93@example.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const makePublicProfile = (uid, callsign, extra = {}) => ({
+    userId: uid,
+    callsign,
+    rankBadge: "Rookie Pilot",
+    xpPoints: 0,
+    totalKm: 0,
+    ridesCount: 0,
+    verified: false,
+    emailLinked: true,
+    banned: false,
+    trustScore: 100,
+    vehicleSummary: "Inmotion V14",
+    visibility: "PUBLIC",
+    createdAt: ts,
+    updatedAt: ts,
+    ...extra,
+  });
+
+  const makeBoardPost = (uid, callsign, extra = {}) => ({
+    userId: uid,
+    authorCallsign: callsign,
+    authorBadge: "Trail Scout",
+    authorEmailLinked: true,
+    category: "UNIVERSAL",
+    title: "Evening ride",
+    body: "Roll out at 6pm",
+    imageUrl: "",
+    pollQuestion: "",
+    pollOptions: [],
+    priceUsd: 0.0,
+    locationLabel: "Sector 4",
+    telemetrySummary: "",
+    helpNeeded: false,
+    speedTrap: false,
+    stolenAlert: false,
+    likesCount: 0,
+    commentsCount: 0,
+    flaggedCount: 0,
+    visibility: "PUBLIC",
+    createdAt: ts,
+    updatedAt: ts,
+    ...extra,
+  });
+
+  // 1. Block anonymous, unverified, and placeholder-email accounts on user_profiles & board_posts
+  await assertFails(anonDb.collection("user_profiles").doc("anon_123").set(makePublicProfile("anon_123", "REALHAND")));
+  await assertFails(unverifiedDb.collection("user_profiles").doc("unver_123").set(makePublicProfile("unver_123", "REALHAND")));
+  await assertFails(placeholderDomainDb.collection("user_profiles").doc("fake_dom_1").set(makePublicProfile("fake_dom_1", "REALHAND")));
+  await assertFails(placeholderLocalDb.collection("user_profiles").doc("fake_loc_1").set(makePublicProfile("fake_loc_1", "REALHAND")));
+  await assertFails(noreplyDb.collection("user_profiles").doc("fake_nr_1").set(makePublicProfile("fake_nr_1", "REALHAND")));
+  await assertFails(anonDb.collection("board_posts").doc("p_anon").set(makeBoardPost("anon_123", "REALHAND")));
+  await assertFails(unverifiedDb.collection("board_posts").doc("p_unver").set(makeBoardPost("unver_123", "REALHAND")));
+
+  // 2. Spoofed / mismatched email in /users/{uid} rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      callsign: "ALICE",
+      email: "someone_else@example.com",
+      activeVehicleId: "",
+      unitSystem: "IMPERIAL",
+      emergencyContactName: "",
+      sosContactNumber: "",
+      medicalProfile: "",
+      acceptedLegal: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // 3. Auto-generated / bot callsigns rejected across user_profiles, board_posts, radar_riders
+  for (const botCs of ["PILOT", "PILOT_8F3A1", "RIDER_9A2B", "ELIPILOT", "SHADOW99", "VALKYRIE"]) {
+    await assertFails(aliceDb.collection("user_profiles").doc(ALICE_UID).set(makePublicProfile(ALICE_UID, botCs)));
+    await assertFails(aliceDb.collection("board_posts").doc(`bp_${botCs}`).set(makeBoardPost(ALICE_UID, botCs)));
+    await assertFails(
+      aliceDb.collection("radar_riders").doc(ALICE_UID).set({
+        userId: ALICE_UID,
+        callsign: botCs,
+        vehicleName: "V14",
+        lat: 35.25,
+        lng: -95.12,
+        speedKmh: 20.0,
+        headingDeg: 90.0,
+        batteryPct: 90,
+        statusTag: "CRUISING",
+        visibility: "PUBLIC",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+    );
+  }
+
+  // 4. Personal numbered callsign RIDER93 succeeds on user_profiles and board_posts
+  await assertSucceeds(rider93Db.collection("user_profiles").doc("rider93_uid_1").set(makePublicProfile("rider93_uid_1", "RIDER93")));
+  await assertSucceeds(rider93Db.collection("board_posts").doc("post_r93").set(makeBoardPost("rider93_uid_1", "RIDER93")));
+
+  // 5. Invalid board_posts update by non-admin rejected
+  await assertFails(
+    rider93Db.collection("board_posts").doc("post_r93").update({
+      likesCount: -5,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    rider93Db.collection("board_posts").doc("post_r93").update({
+      title: "",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // 6. FRIEND_REQUEST notification including optional userId == senderId succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc("rider93_uid_1").collection("notifications").doc("fr_1").set({
+      userId: ALICE_UID,
+      recipientId: "rider93_uid_1",
+      senderId: ALICE_UID,
+      senderCallsign: "ALICE",
+      type: "FRIEND_REQUEST",
+      title: "Friend Request from @ALICE",
+      body: "@ALICE wants to ride.",
+      read: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
 

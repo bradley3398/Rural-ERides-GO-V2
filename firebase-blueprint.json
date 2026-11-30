@@ -41,7 +41,7 @@
       "properties": {
         "userId": { "type": "string" },
         "name": { "type": "string" },
-        "category": { "type": "string", "enum": ["EUC", "ONEWHEEL", "SCOOTER", "EBIKE", "ESKATE"] },
+        "category": { "type": "string", "enum": ["EUC", "ONEWHEEL", "SCOOTER", "EBIKE", "EMOTO", "ESKATE", "SURRON", "EMOPED", "ETRIKE", "ECARGO", "EFATBIKE", "EFOLDING", "EDIRTBIKE", "EGOKART", "EATV", "OTHER"] },
         "batteryWh": { "type": "integer" },
         "voltage": { "type": "number" },
         "targetPsi": { "type": "number" },
@@ -49,6 +49,10 @@
         "serviceIntervalKm": { "type": "number" },
         "tireSize": { "type": "string" },
         "photoUri": { "type": "string" },
+        "batteryAh": { "type": "number" },
+        "motorWatts": { "type": "integer" },
+        "topSpeedKmh": { "type": "number" },
+        "vehicleWeightLbs": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -72,6 +76,8 @@
         "weatherSummary": { "type": "string" },
         "aiDebrief": { "type": "string" },
         "polylinePoints": { "type": "array" },
+        "startBatteryPct": { "type": "integer" },
+        "endBatteryPct": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -131,6 +137,7 @@
       "description": "Targeted user notification item.",
       "type": "object",
       "properties": {
+        "userId": { "type": "string" },
         "recipientId": { "type": "string" },
         "senderId": { "type": "string" },
         "senderCallsign": { "type": "string" },
@@ -145,7 +152,7 @@
     },
     "PublicPilotProfile": {
       "title": "PublicPilotProfile",
-      "description": "Public pilot callsign, rank, XP, and telemetry totals without PII.",
+      "description": "Public pilot callsign, rank, XP, verified-email linkage flag, and telemetry totals without PII.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -155,14 +162,18 @@
         "totalKm": { "type": "number" },
         "ridesCount": { "type": "integer" },
         "verified": { "type": "boolean" },
+        "emailLinked": { "type": "boolean" },
         "banned": { "type": "boolean" },
         "trustScore": { "type": "integer" },
         "vehicleSummary": { "type": "string" },
         "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "avatarBase64": { "type": "string" },
+        "online": { "type": "boolean" },
+        "lastSeenMs": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "callsign", "rankBadge", "xpPoints", "totalKm", "ridesCount", "verified", "banned", "trustScore", "vehicleSummary", "visibility", "createdAt", "updatedAt"]
+      "required": ["userId", "callsign", "rankBadge", "xpPoints", "totalKm", "ridesCount", "verified", "emailLinked", "banned", "trustScore", "vehicleSummary", "visibility", "createdAt", "updatedAt"]
     },
     "BoardPost": {
       "title": "BoardPost",
@@ -172,10 +183,14 @@
         "userId": { "type": "string" },
         "authorCallsign": { "type": "string" },
         "authorBadge": { "type": "string" },
+        "authorEmailLinked": { "type": "boolean" },
         "category": { "type": "string" },
         "title": { "type": "string" },
         "body": { "type": "string" },
         "imageUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["", "NONE", "IMAGE", "VIDEO"] },
         "pollQuestion": { "type": "string" },
         "pollOptions": { "type": "array" },
         "priceUsd": { "type": "number" },
@@ -191,7 +206,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "authorCallsign", "authorBadge", "category", "title", "body", "imageUrl", "pollQuestion", "pollOptions", "priceUsd", "locationLabel", "telemetrySummary", "helpNeeded", "speedTrap", "stolenAlert", "likesCount", "commentsCount", "flaggedCount", "visibility", "createdAt", "updatedAt"]
+      "required": ["userId", "authorCallsign", "authorBadge", "authorEmailLinked", "category", "title", "body", "imageUrl", "pollQuestion", "pollOptions", "priceUsd", "locationLabel", "telemetrySummary", "helpNeeded", "speedTrap", "stolenAlert", "likesCount", "commentsCount", "flaggedCount", "visibility", "createdAt", "updatedAt"]
     },
     "BoardComment": {
       "title": "BoardComment",
@@ -344,6 +359,7 @@
         "participantUids": { "type": "array" },
         "participantCallsigns": { "type": "array" },
         "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
         "selfDestructSec": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

@@ -470,6 +470,7 @@ internal object SupabaseCloudSyncClient {
               totalKm = o.optDouble("total_km", 0.0),
               ridesCount = o.optLong("rides_count", 0L),
               verified = o.optBoolean("verified", false),
+              emailLinked = true,
               banned = banned,
               trustScore = o.optLong("trust_score", 100L),
               vehicleSummary = o.optString("vehicle_summary"),

@@ -119,6 +119,7 @@ fun PostComposerDialog(
   val ctx = LocalContext.current
   val chrome = LocalTacticalChrome.current
   val uploadProgress by socialVm.mediaUploadProgress.collectAsStateWithLifecycle()
+  val composerNotice by socialVm.socialNotice.collectAsStateWithLifecycle()
   var category by remember(initialCategory) { mutableStateOf(initialCategory.ifBlank { "UNIVERSAL" }) }
   var title by remember(initialTitle) { mutableStateOf(initialTitle) }
   var body by remember(initialBody) { mutableStateOf(initialBody) }
@@ -232,6 +233,32 @@ fun PostComposerDialog(
             else MaterialTheme.colorScheme.onErrorContainer,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
         )
+      }
+      if (composerNotice.isNotBlank()) {
+        val isPositiveNotice =
+          composerNotice.contains("synced", ignoreCase = true) ||
+            composerNotice.contains("published", ignoreCase = true) ||
+            composerNotice.contains("sent", ignoreCase = true) ||
+            composerNotice.contains("updated", ignoreCase = true) ||
+            composerNotice.contains("saved", ignoreCase = true) ||
+            composerNotice.contains("thank you", ignoreCase = true)
+        Surface(
+          color =
+            if (isPositiveNotice) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f),
+          shape = chrome.smallShape,
+          modifier = Modifier.fillMaxWidth().testTag("composer_error_banner"),
+        ) {
+          Text(
+            text = composerNotice,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color =
+              if (isPositiveNotice) MaterialTheme.colorScheme.onPrimaryContainer
+              else MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+          )
+        }
       }
       Text("Category Channel", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
       LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

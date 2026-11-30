@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -223,7 +224,7 @@ fun SettingsProfileAccountPage(
       base.copy(
         userId = base.userId.ifBlank { activeUser?.uid.orEmpty() },
         email = base.email.ifBlank { activeUser?.email.orEmpty() },
-        callsign = sanitizedPreviewCallsign.ifBlank { base.callsign.ifBlank { "RIDER" } },
+        callsign = sanitizedPreviewCallsign.ifBlank { base.callsign },
         displayName = displayName.trim().take(60),
         birthdate = birthdate.trim().take(24),
         bio = bio.trim().take(300),
@@ -309,6 +310,9 @@ fun SettingsProfileAccountPage(
                   AuthProviderType.SUPABASE -> "Supabase Account"
                   null -> "Local Device Account"
                 }
+              val emailLinkedVerified =
+                com.example.data.PilotAuthenticityGuard.isValidLinkedEmail(activeUser?.email) &&
+                  (activeUser?.firebaseAuthenticated != true || sessionVm.isFirebaseEmailVerified())
               Text(
                 text = activeUser?.email?.ifBlank { providerTag } ?: providerTag,
                 style = MaterialTheme.typography.bodySmall,
@@ -316,6 +320,53 @@ fun SettingsProfileAccountPage(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  Icons.Default.CheckCircle,
+                  contentDescription = null,
+                  tint = if (emailLinkedVerified) Color(0xFF10B981) else cs.error,
+                  modifier = Modifier.size(14.dp),
+                )
+                Text(
+                  text =
+                    if (activeUser?.firebaseAuthenticated == true && emailLinkedVerified)
+                      "Firestore Email Linked & Verified"
+                    else if (emailLinkedVerified)
+                      "Email Verified (Link Google for Firestore)"
+                    else "Verified Email Required for Pilots",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = if (emailLinkedVerified) Color(0xFF10B981) else cs.error,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+
+          val activity = ctx as? FragmentActivity
+          val legacyGoogleLinker =
+            rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+              if (activity != null) {
+                sessionVm.handleLegacyGoogleSignInResult(result.resultCode, result.data, activity)
+              }
+            }
+          if (activeUser?.firebaseAuthenticated != true && activity != null) {
+            OutlinedButton(
+              onClick = {
+                sessionVm.signInWithGoogle(activity) { pickerIntent ->
+                  legacyGoogleLinker.launch(pickerIntent)
+                }
+              },
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_link_google_firestore_btn"),
+            ) {
+              Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Link Verified Google Email to Firestore", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
 
@@ -391,7 +442,7 @@ fun SettingsProfileAccountPage(
         leadingIcon = { Icon(Icons.Default.AlternateEmail, contentDescription = null) },
         supportingText = {
           Text(
-            "Public handle: @${sanitizedPreviewCallsign.ifBlank { "RIDER" }} • Updates Live Radar, DMs & Community Board",
+            "Public handle: @${sanitizedPreviewCallsign.ifBlank { "SET_USERNAME" }} • Updates Live Radar, DMs & Community Board",
           )
         },
         singleLine = true,

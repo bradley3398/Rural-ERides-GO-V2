@@ -145,8 +145,13 @@ fun AuthAndOnboardingCompartmentHost(
       )
     }
     profile == null || profile.acceptedLegal != true || profile.callsign.isBlank() -> {
+      val emailValid =
+        com.example.data.PilotAuthenticityGuard.isValidLinkedEmail(activeUser.email) &&
+          (!activeUser.firebaseAuthenticated || sessionVm.isFirebaseEmailVerified())
       CallsignAndLegalOnboardingScreen(
         defaultName = activeUser.displayName,
+        linkedEmail = activeUser.email,
+        isEmailLinked = emailValid,
         busy = authBusy,
         statusMessage = authStatusMessage,
         onSubmit = { callsign, displayName, unitSystem, emergencyName, sosNum, medInfo ->

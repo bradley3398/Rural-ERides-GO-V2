@@ -990,6 +990,8 @@ fun AuthLoginScreen(
 @Composable
 fun CallsignAndLegalOnboardingScreen(
   defaultName: String,
+  linkedEmail: String = "",
+  isEmailLinked: Boolean = true,
   busy: Boolean,
   statusMessage: String,
   onSubmit: (
@@ -1038,6 +1040,36 @@ fun CallsignAndLegalOnboardingScreen(
     }
 
     TacticalCard(highlight = true) {
+      Surface(
+        color =
+          if (isEmailLinked) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+          else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().testTag("onboarding_email_link_badge"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = if (isEmailLinked) Icons.Default.VerifiedUser else Icons.Default.Info,
+            contentDescription = null,
+            tint = if (isEmailLinked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text =
+              if (isEmailLinked) "Firestore Email Linked & Verified: ${linkedEmail.ifBlank { "Google Account" }}"
+              else "Verified email required to activate a real pilot account and prevent bots.",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (isEmailLinked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+      Spacer(Modifier.height(8.dp))
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
         Text(
@@ -1135,7 +1167,7 @@ fun CallsignAndLegalOnboardingScreen(
 
     Button(
       onClick = { onSubmit(callsign, displayName, unitSystem, emergencyName, sosNumber, medicalInfo) },
-      enabled = !busy && callsign.isNotBlank() && allChecked,
+      enabled = !busy && isEmailLinked && callsign.isNotBlank() && allChecked,
       modifier = Modifier.fillMaxWidth().height(54.dp).testTag("complete_onboarding_button"),
     ) {
       if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

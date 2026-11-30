@@ -28,6 +28,24 @@ class CommunityRepository(
   private fun requireUid(): String =
     auth.currentUser?.uid ?: error("User must sign in with Google first.")
 
+  private fun requireVerifiedEmailUid(): String {
+    val user = auth.currentUser ?: error("User must sign in with Google first.")
+    check(!user.isAnonymous) { "Anonymous accounts are blocked. Link a verified email address." }
+    check(user.isEmailVerified && PilotAuthenticityGuard.isValidLinkedEmail(user.email)) {
+      "A verified email address must be linked to your account before posting or interacting."
+    }
+    return user.uid
+  }
+
+  private fun resolveSafeCallsign(raw: String): String {
+    val user = auth.currentUser
+    return PilotAuthenticityGuard.deriveHumanCallsign(
+      preferredCallsign = raw,
+      displayName = user?.displayName.orEmpty(),
+      email = user?.email.orEmpty(),
+    )
+  }
+
   private fun isAuthenticPilot(
     userId: String,
     callsign: String,
@@ -177,7 +195,11 @@ class CommunityRepository(
     stolenAlert: Boolean = false,
   ): Result<String> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(authorCallsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign in your Profile before posting."))
+      }
       val postId = "post_${UUID.randomUUID().toString().take(10)}"
       val validCat =
         if (
@@ -216,8 +238,9 @@ class CommunityRepository(
         .set(
           mapOf(
             "userId" to uid,
-            "authorCallsign" to authorCallsign.take(32).ifBlank { "PILOT" },
+            "authorCallsign" to safeCallsign,
             "authorBadge" to authorBadge.take(40).ifBlank { "Rookie Pilot" },
+            "authorEmailLinked" to true,
             "category" to validCat,
             "title" to title.trim().take(120).ifBlank { "Transmission" },
             "body" to body.trim().take(3000),
@@ -252,7 +275,7 @@ class CommunityRepository(
 
   suspend fun toggleLikePost(postId: String): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
       val postRef = db.collection("board_posts").document(postId)
       val likeRef = postRef.collection("likes").document(uid)
       val existingLike = likeRef.get().await()
@@ -289,7 +312,7 @@ class CommunityRepository(
 
   suspend fun votePollOption(postId: String, optionIndex: Int, currentOptions: List<String>): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       val updated =
         currentOptions.mapIndexed { idx, raw ->
           val parts = raw.split("|")
@@ -312,7 +335,11 @@ class CommunityRepository(
 
   suspend fun addPostComment(postId: String, authorCallsign: String, body: String): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(authorCallsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before commenting."))
+      }
       val cid = "cmt_${UUID.randomUUID().toString().take(8)}"
       val postRef = db.collection("board_posts").document(postId)
       postRef
@@ -321,7 +348,7 @@ class CommunityRepository(
         .set(
           mapOf(
             "userId" to uid,
-            "authorCallsign" to authorCallsign.take(32).ifBlank { "PILOT" },
+            "authorCallsign" to safeCallsign,
             "body" to body.trim().take(1000),
             "visibility" to "PUBLIC",
             "createdAt" to FieldValue.serverTimestamp(),
@@ -347,7 +374,7 @@ class CommunityRepository(
 
   suspend fun flagPost(postId: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       db.collection("board_posts")
         .document(postId)
         .update(
@@ -367,7 +394,7 @@ class CommunityRepository(
 
   suspend fun updateBoardPost(postId: String, title: String, body: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       db.collection("board_posts")
         .document(postId)
         .update(
@@ -388,7 +415,7 @@ class CommunityRepository(
 
   suspend fun deletePost(postId: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       db.collection("board_posts").document(postId).delete().await()
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -454,14 +481,14 @@ class CommunityRepository(
     visible: Boolean,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
       val ref = db.collection("radar_riders").document(uid)
       val snap = ref.get().await()
       val cleanStatus =
         if (statusTag in listOf("CRUISING", "CHARGING", "SOS", "ASSEMBLE", "OFFLINE")) statusTag
         else "CRUISING"
       val vis = if (visible) "PUBLIC" else "HIDDEN"
-      val cleanCs = callsign.trim().take(32)
+      val cleanCs = resolveSafeCallsign(callsign)
       if (cleanCs.isBlank() || PilotAuthenticityGuard.isAutoGeneratedBotCallsign(cleanCs)) {
         return Result.failure(IllegalStateException("Set a real pilot callsign before broadcasting radar beacon."))
       }
@@ -519,14 +546,18 @@ class CommunityRepository(
     lng: Double,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before creating a meetup."))
+      }
       val id = "meet_${UUID.randomUUID().toString().take(8)}"
       db.collection("radar_meetups")
         .document(id)
         .set(
           mapOf(
             "userId" to uid,
-            "creatorCallsign" to callsign.take(32).ifBlank { "PILOT" },
+            "creatorCallsign" to safeCallsign,
             "title" to title.trim().take(80).ifBlank { "Group Ride" },
             "description" to description.trim().take(400),
             "scheduledTime" to scheduledTime.take(60),
@@ -549,7 +580,7 @@ class CommunityRepository(
 
   suspend fun rsvpMeetup(meetupId: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       db.collection("radar_meetups")
         .document(meetupId)
         .update(
@@ -575,7 +606,11 @@ class CommunityRepository(
     lng: Double,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before reporting a hazard."))
+      }
       val id = "haz_${UUID.randomUUID().toString().take(8)}"
       val cleanType =
         if (hazardType in listOf("POTHOLE", "GRAVEL", "POLICE", "CLOSURE", "DOG", "FLOOD"))
@@ -586,7 +621,7 @@ class CommunityRepository(
         .set(
           mapOf(
             "userId" to uid,
-            "creatorCallsign" to callsign.take(32).ifBlank { "PILOT" },
+            "creatorCallsign" to safeCallsign,
             "hazardType" to cleanType,
             "description" to description.trim().take(300),
             "lat" to lat.coerceIn(-90.0, 90.0),
@@ -608,7 +643,7 @@ class CommunityRepository(
 
   suspend fun upvoteHazard(hazardId: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       db.collection("radar_hazards")
         .document(hazardId)
         .update(
@@ -635,7 +670,11 @@ class CommunityRepository(
     lng: Double,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before pinning a waypoint."))
+      }
       val id = "wp_${UUID.randomUUID().toString().take(8)}"
       val cleanType =
         if (waypointType in listOf("CHARGER", "REPAIR", "WATER", "SCENIC", "MEETSPOT"))
@@ -646,7 +685,7 @@ class CommunityRepository(
         .set(
           mapOf(
             "userId" to uid,
-            "creatorCallsign" to callsign.take(32).ifBlank { "PILOT" },
+            "creatorCallsign" to safeCallsign,
             "waypointType" to cleanType,
             "title" to title.trim().take(80).ifBlank { "Trail Waypoint" },
             "notes" to notes.trim().take(300),
@@ -722,19 +761,21 @@ class CommunityRepository(
 
   suspend fun joinChannelPresence(channelId: String, callsign: String, active: Boolean) {
     runCatching {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
       val ref = db.collection("channels").document(channelId).collection("presence").document(uid)
       if (!active) {
         ref.delete().await()
         return
       }
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) return
       val snap = ref.get().await()
       if (!snap.exists()) {
         ref
           .set(
             mapOf(
               "userId" to uid,
-              "callsign" to callsign.take(32).ifBlank { "PILOT" },
+              "callsign" to safeCallsign,
               "channelId" to channelId,
               "active" to true,
               "createdAt" to FieldValue.serverTimestamp(),
@@ -746,7 +787,7 @@ class CommunityRepository(
         ref
           .update(
             mapOf(
-              "callsign" to callsign.take(32).ifBlank { "PILOT" },
+              "callsign" to safeCallsign,
               "active" to true,
               "updatedAt" to FieldValue.serverTimestamp(),
             )
@@ -758,7 +799,9 @@ class CommunityRepository(
 
   suspend fun setChannelSpeakerFloor(channelId: String, callsign: String, speaking: Boolean) {
     runCatching {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) return
       val ref =
         db.collection("channels").document(channelId).collection("state").document("currentSpeaker")
       val snap = ref.get().await()
@@ -767,7 +810,7 @@ class CommunityRepository(
           .set(
             mapOf(
               "speakerUid" to uid,
-              "speakerCallsign" to callsign.take(32).ifBlank { "PILOT" },
+              "speakerCallsign" to safeCallsign,
               "channelId" to channelId,
               "active" to speaking,
               "createdAt" to FieldValue.serverTimestamp(),
@@ -780,7 +823,7 @@ class CommunityRepository(
           .update(
             mapOf(
               "speakerUid" to uid,
-              "speakerCallsign" to callsign.take(32).ifBlank { "PILOT" },
+              "speakerCallsign" to safeCallsign,
               "active" to speaking,
               "updatedAt" to FieldValue.serverTimestamp(),
             )
@@ -797,7 +840,11 @@ class CommunityRepository(
     durationMs: Long,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before transmitting."))
+      }
       val mid = "ptt_${UUID.randomUUID().toString().take(8)}"
       db.collection("channels")
         .document(channelId)
@@ -806,7 +853,7 @@ class CommunityRepository(
         .set(
           mapOf(
             "userId" to uid,
-            "senderCallsign" to callsign.take(32).ifBlank { "PILOT" },
+            "senderCallsign" to safeCallsign,
             "channelId" to channelId,
             "audioBase64" to audioBase64.take(340000),
             "durationMs" to durationMs.coerceIn(100L, 30000L),
@@ -844,7 +891,11 @@ class CommunityRepository(
     payload: String,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before joining radio voice."))
+      }
       val sid = "rtc_${UUID.randomUUID().toString().take(10)}"
       val cleanType =
         if (signalType in listOf("JOIN", "OFFER", "ANSWER", "ICE", "LEAVE")) signalType else "ICE"
@@ -855,7 +906,7 @@ class CommunityRepository(
         .set(
           mapOf(
             "senderId" to uid,
-            "senderCallsign" to callsign.take(32).ifBlank { "PILOT" },
+            "senderCallsign" to safeCallsign,
             "targetUid" to targetUid.take(128),
             "channelId" to channelId,
             "signalType" to cleanType,
@@ -876,7 +927,7 @@ class CommunityRepository(
 
   suspend fun clearMyChannelWebRtcSignals(channelId: String) {
     runCatching {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
       val docs =
         db.collection("channels")
           .document(channelId)
@@ -924,7 +975,11 @@ class CommunityRepository(
     selfDestructSec: Long = 0L,
   ): Result<String> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(myCallsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before sending direct messages."))
+      }
       val sorted = listOf(uid, peerUid).sorted()
       val threadId = "${sorted[0]}_${sorted[1]}"
       val threadRef = db.collection("direct_messages").document(threadId)
@@ -935,7 +990,7 @@ class CommunityRepository(
           .set(
             mapOf(
               "participantUids" to sorted,
-              "participantCallsigns" to listOf(myCallsign.take(32), peerCallsign.take(32)),
+              "participantCallsigns" to listOf(safeCallsign, peerCallsign.take(32)),
               "lastMessage" to preview.take(300),
               "lastSenderId" to uid,
               "selfDestructSec" to selfDestructSec.coerceIn(0L, 604800L),
@@ -965,7 +1020,7 @@ class CommunityRepository(
           mapOf(
             "participantUids" to sorted,
             "senderId" to uid,
-            "senderCallsign" to myCallsign.take(32).ifBlank { "PILOT" },
+            "senderCallsign" to safeCallsign,
             "text" to text.take(2000),
             "imageUrl" to imageUrl.take(175_000),
             "voiceBase64" to voiceBase64.take(340000),
@@ -985,7 +1040,7 @@ class CommunityRepository(
 
   suspend fun deleteDmMessage(threadId: String, msgId: String) {
     runCatching {
-      requireUid()
+      requireVerifiedEmailUid()
       db.collection("direct_messages")
         .document(threadId)
         .collection("messages")
@@ -1044,16 +1099,24 @@ class CommunityRepository(
     callType: String,
   ): Result<String> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallerCs = resolveSafeCallsign(callerCallsign)
+      if (safeCallerCs.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before placing calls."))
+      }
+      val cleanCalleeCs =
+        calleeCallsign.trim().take(32).takeIf {
+          it.isNotBlank() && !PilotAuthenticityGuard.isAutoGeneratedBotCallsign(it)
+        } ?: return Result.failure(IllegalArgumentException("Target pilot must have a valid callsign."))
       val sid = "call_${UUID.randomUUID().toString().take(8)}"
       db.collection("call_sessions")
         .document(sid)
         .set(
           mapOf(
             "callerUid" to uid,
-            "callerCallsign" to callerCallsign.take(32).ifBlank { "PILOT" },
+            "callerCallsign" to safeCallerCs,
             "calleeUid" to calleeUid,
-            "calleeCallsign" to calleeCallsign.take(32).ifBlank { "PILOT" },
+            "calleeCallsign" to cleanCalleeCs,
             "callType" to if (callType == "VIDEO") "VIDEO" else "AUDIO",
             "status" to "RINGING",
             "createdAt" to FieldValue.serverTimestamp(),
@@ -1071,7 +1134,7 @@ class CommunityRepository(
 
   suspend fun updateCallStatus(sessionId: String, nextStatus: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       val cleanStatus = if (nextStatus in listOf("RINGING", "ACTIVE", "ENDED")) nextStatus else "ENDED"
       db.collection("call_sessions")
         .document(sessionId)
@@ -1087,7 +1150,7 @@ class CommunityRepository(
 
   suspend fun updateCallType(sessionId: String, nextCallType: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       val cleanType = if (nextCallType == "VIDEO") "VIDEO" else "AUDIO"
       db.collection("call_sessions")
         .document(sessionId)
@@ -1107,7 +1170,7 @@ class CommunityRepository(
     payload: String,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
       val cleanType = if (signalType in listOf("OFFER", "ANSWER", "ICE", "CHAT", "PING")) signalType else "ICE"
       val sigId = "sig_${UUID.randomUUID().toString().take(10)}"
       db.collection("call_sessions")
@@ -1160,7 +1223,7 @@ class CommunityRepository(
     payload: String,
   ): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
       val cleanKind = if (kind == "AUDIO") "AUDIO" else "VIDEO"
       val streamId = if (cleanKind == "AUDIO") "a_$uid" else "v_$uid"
       val safePayload = payload.take(94_500)
@@ -1237,7 +1300,7 @@ class CommunityRepository(
 
   suspend fun voltYoutubeVideo(videoId: String): Result<Unit> =
     try {
-      requireUid()
+      requireVerifiedEmailUid()
       val safeId = videoId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64)
       val ref = db.collection("youtube_engagements").document(safeId)
       val snap = ref.get().await()
@@ -1273,7 +1336,11 @@ class CommunityRepository(
 
   suspend fun commentYoutubeVideo(videoId: String, callsign: String, text: String): Result<Unit> =
     try {
-      val uid = requireUid()
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set a real pilot callsign before commenting."))
+      }
       val safeId = videoId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64)
       val cid = "yc_${UUID.randomUUID().toString().take(8)}"
       db.collection("youtube_engagements")
@@ -1283,7 +1350,7 @@ class CommunityRepository(
         .set(
           mapOf(
             "userId" to uid,
-            "authorCallsign" to callsign.take(32).ifBlank { "PILOT" },
+            "authorCallsign" to safeCallsign,
             "text" to text.trim().take(1000),
             "visibility" to "PUBLIC",
             "createdAt" to FieldValue.serverTimestamp(),

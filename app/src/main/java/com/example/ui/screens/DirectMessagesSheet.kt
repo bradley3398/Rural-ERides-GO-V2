@@ -149,7 +149,14 @@ fun DirectMessagesSheet(
 
   val myUid = activeUser?.uid.orEmpty()
   val cloudSyncReady = activeUser != null
-  val myCallsign = profile?.callsign?.ifBlank { "PILOT" } ?: "PILOT"
+  val myCallsign =
+    remember(profile?.callsign, activeUser?.displayName, activeUser?.email) {
+      PilotAuthenticityGuard.deriveHumanCallsign(
+        preferredCallsign = profile?.callsign.orEmpty(),
+        displayName = activeUser?.displayName.orEmpty(),
+        email = activeUser?.email.orEmpty(),
+      )
+    }
 
   var inboxTab by remember { mutableIntStateOf(0) } // 0=Chats, 1=Pins, 2=Riders, 3=Calls
   var inboxQuery by remember { mutableStateOf("") }
@@ -340,8 +347,23 @@ fun DirectMessagesSheet(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         if (dmModerationNotice.isNotBlank()) {
+          val isPositiveNotice =
+            dmModerationNotice.contains("synced", ignoreCase = true) ||
+              dmModerationNotice.contains("published", ignoreCase = true) ||
+              dmModerationNotice.contains("sent", ignoreCase = true) ||
+              dmModerationNotice.contains("following", ignoreCase = true) ||
+              dmModerationNotice.contains("updated", ignoreCase = true) ||
+              dmModerationNotice.contains("saved", ignoreCase = true) ||
+              dmModerationNotice.contains("queued", ignoreCase = true) ||
+              dmModerationNotice.contains("thank you", ignoreCase = true)
+          val bannerBg =
+            if (isPositiveNotice) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+            else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f)
+          val bannerFg =
+            if (isPositiveNotice) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onErrorContainer
           Surface(
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f),
+            color = bannerBg,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().testTag("dm_moderation_notice_banner"),
           ) {
@@ -354,11 +376,11 @@ fun DirectMessagesSheet(
                 text = dmModerationNotice,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = bannerFg,
                 modifier = Modifier.weight(1f),
               )
               IconButton(onClick = { socialVm.clearNotice() }) {
-                Icon(Icons.Default.Close, contentDescription = "Dismiss safety notice", tint = MaterialTheme.colorScheme.onErrorContainer)
+                Icon(Icons.Default.Close, contentDescription = "Dismiss notice", tint = bannerFg)
               }
             }
           }
@@ -698,7 +720,9 @@ fun DirectMessagesSheet(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                           )
                           if (isOnlineNow) {
                             Surface(
@@ -710,6 +734,8 @@ fun DirectMessagesSheet(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
                                 color = Color(0xFF10B981),
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                               )
                             }
@@ -726,6 +752,8 @@ fun DirectMessagesSheet(
                               style = MaterialTheme.typography.labelSmall,
                               fontWeight = FontWeight.Bold,
                               color = MaterialTheme.colorScheme.primary,
+                              maxLines = 1,
+                              softWrap = false,
                               modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                             )
                           }
@@ -806,15 +834,19 @@ fun DirectMessagesSheet(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                           )
                           if (isPinned) {
                             Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
-                              Text("PINNED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                              Text("PINNED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                             }
                           }
                           if (th.selfDestructSec > 0L) {
                             Surface(color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
-                              Text("BURN ${th.selfDestructSec}s", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                              Text("BURN ${th.selfDestructSec}s", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                             }
                           }
                         }

@@ -27,6 +27,7 @@ import com.example.data.CopilotSessionEntity
 import com.example.data.DmMessage
 import com.example.data.DmThread
 import com.example.data.LocalRiderVault
+import com.example.data.PilotAuthenticityGuard
 import com.example.data.RiderRepository
 import com.example.data.SavedCopilotBriefing
 import com.example.data.SavedVideo
@@ -378,15 +379,24 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
               .collect { cloudFollowed ->
                 val localFollowed = localVault.loadFollowedPilotIds(cleanUid)
                 if (cloudFollowed.isEmpty() && localFollowed.isNotEmpty()) {
-                  // Migrate any previously saved local follows into Firestore once
-                  localFollowed.forEach { targetUid ->
-                    launch {
-                      riderRepo.followPilot(
-                        userId = cleanUid,
-                        myCallsign = "",
-                        targetUid = targetUid,
-                        targetCallsign = "",
-                      )
+                  // Migrate any previously saved local follows into Firestore once with a valid human callsign
+                  val fbUser = FirebaseAuth.getInstance().currentUser
+                  val myCs =
+                    PilotAuthenticityGuard.deriveHumanCallsign(
+                      preferredCallsign = "",
+                      displayName = fbUser?.displayName.orEmpty(),
+                      email = fbUser?.email.orEmpty(),
+                    )
+                  if (myCs.isNotBlank()) {
+                    localFollowed.forEach { targetUid ->
+                      launch {
+                        riderRepo.followPilot(
+                          userId = cleanUid,
+                          myCallsign = myCs,
+                          targetUid = targetUid,
+                          targetCallsign = "",
+                        )
+                      }
                     }
                   }
                   _followedPilotIds.value = localFollowed
@@ -1594,10 +1604,22 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
         _mediaUploadProgress.value = null
       }
 
+      val fbUser = FirebaseAuth.getInstance().currentUser
+      val safeCallsign =
+        PilotAuthenticityGuard.deriveHumanCallsign(
+          preferredCallsign = callsign,
+          displayName = fbUser?.displayName.orEmpty(),
+          email = fbUser?.email.orEmpty(),
+        )
+      if (safeCallsign.isBlank()) {
+        _socialNotice.value = "Set a real pilot callsign in Profile before posting to Porch Talk."
+        return@launch
+      }
+
       val formattedPoll = pollOptions.filter { it.isNotBlank() }.map { "$it|0" }
       if (boundFirebaseAuth) {
         communityRepo.createBoardPost(
-          authorCallsign = callsign,
+          authorCallsign = safeCallsign,
           authorBadge = badge,
           category = category,
           title = title,
@@ -1615,13 +1637,22 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
           speedTrap = speedTrap,
           stolenAlert = stolenAlert,
         )
+          .onSuccess {
+            _socialNotice.value = if (isStory) "Live 24h Trail Story published!" else "Live Porch Talk transmission published!"
+            onDone()
+          }
+          .onFailure { err ->
+            Log.e(TAG, "createBoardPost failed: ${err.message}", err)
+            _socialNotice.value = "Could not publish post: ${err.message ?: "Verify your email & try again."}"
+          }
       } else if (boundSupabaseToken.isNotBlank()) {
         val sbPost =
           BoardPost(
             id = "sb_${UUID.randomUUID().toString().take(8)}",
             userId = boundUid,
-            authorCallsign = callsign,
+            authorCallsign = safeCallsign,
             authorBadge = badge,
+            authorEmailLinked = true,
             category = category,
             title = title,
             body = body,
@@ -1639,10 +1670,17 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
             stolenAlert = stolenAlert,
           )
         LiveCloudServices.insertSupabaseBoardPost(boundSupabaseToken, sbPost)
-          .onSuccess { _boardPosts.value = listOf(sbPost) + _boardPosts.value }
-          .onFailure { _socialNotice.value = it.message ?: "Live Board sync unavailable right now." }
+          .onSuccess {
+            _boardPosts.value = listOf(sbPost) + _boardPosts.value
+            _socialNotice.value = if (isStory) "Live 24h Trail Story published!" else "Live Porch Talk transmission published!"
+            onDone()
+          }
+          .onFailure {
+            _socialNotice.value = it.message ?: "Live Board sync unavailable right now."
+          }
+      } else {
+        _socialNotice.value = "Sign in with a verified Google or Supabase account to post live."
       }
-      onDone()
     }
   }
 
@@ -1728,21 +1766,35 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
         _socialNotice.value = moderation.reason
         return@launch
       }
+      val fbUser = FirebaseAuth.getInstance().currentUser
+      val safeCallsign =
+        PilotAuthenticityGuard.deriveHumanCallsign(
+          preferredCallsign = callsign,
+          displayName = fbUser?.displayName.orEmpty(),
+          email = fbUser?.email.orEmpty(),
+        )
+      if (safeCallsign.isBlank()) {
+        _socialNotice.value = "Set a real pilot callsign before commenting."
+        return@launch
+      }
       if (boundFirebaseAuth) {
-        communityRepo.addPostComment(postId, callsign, body)
+        communityRepo.addPostComment(postId, safeCallsign, body)
+          .onFailure { _socialNotice.value = it.message ?: "Could not post comment." }
       } else if (boundSupabaseToken.isNotBlank()) {
-        LiveCloudServices.insertSupabaseBoardComment(boundSupabaseToken, postId, boundUid, callsign, body)
+        LiveCloudServices.insertSupabaseBoardComment(boundSupabaseToken, postId, boundUid, safeCallsign, body)
           .onSuccess {
             _selectedPostComments.value =
               _selectedPostComments.value +
                 BoardComment(
                   id = "sbc_${UUID.randomUUID().toString().take(6)}",
                   userId = boundUid,
-                  authorCallsign = callsign,
+                  authorCallsign = safeCallsign,
                   body = body,
                 )
           }
           .onFailure { _socialNotice.value = it.message ?: "Supabase comment failed" }
+      } else {
+        _socialNotice.value = "Sign in to post comments."
       }
     }
   }
@@ -1753,7 +1805,12 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     viewModelScope.launch {
       if (boundFirebaseAuth) {
         communityRepo.flagPost(postId)
-        _socialNotice.value = "Post reported & hidden from your feed. Thank you for keeping Rural ERides GO family-friendly!"
+          .onSuccess {
+            _socialNotice.value = "Post reported & hidden from your feed. Thank you for keeping Rural ERides GO family-friendly!"
+          }
+          .onFailure {
+            _socialNotice.value = it.message ?: "Could not report post."
+          }
       } else {
         val cur = _boardPosts.value.firstOrNull { it.id == postId } ?: return@launch
         val next = cur.flaggedCount + 1L

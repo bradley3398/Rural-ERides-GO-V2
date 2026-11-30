@@ -16,6 +16,34 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             (!('firebase' in request.auth.token) ||
+              !('sign_in_provider' in request.auth.token.firebase) ||
+              request.auth.token.firebase.sign_in_provider != 'anonymous') &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() >= 3 &&
+             request.auth.token.email.size() <= 120 &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             !request.auth.token.email.lower().matches('.*@ruralerides\\.(app|local)$') &&
+             !request.auth.token.email.lower().matches('^noreply@.*');
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && hasVerifiedEmail();
+    }
+
+    function isValidCallsignString(cs) {
+      return cs is string &&
+             cs.size() >= 2 &&
+             cs.size() <= 32 &&
+             !cs.matches('.*@.*') &&
+             !cs.lower().matches('^(pilot|pilots|rider|user|member|acct|account|guest|bot|anon|anonymous|test|demo|unit|elipilot|rosie|shadow|valkyrie)([_\\-\\s]+[a-z0-9]{1,16}|\\d{4,}|[a-f0-9]{5,})?$') &&
+             !cs.lower().matches('^(shadow[_\\-\\s]*(rider|runner|pilot|\\d+)|valkyrie[_\\-\\s]*(one|\\d*)|elipilot.*|rosie[_\\-\\s]*(pilot)?\\d*)$');
+    }
+
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
@@ -53,8 +81,9 @@ service cloud.firestore {
     function isValidRiderProfile(data, userId) {
       return data.userId == userId &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
-             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 32 &&
-             data.email is string && data.email.size() >= 1 && data.email.size() <= 120 &&
+             isValidCallsignString(data.callsign) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.email.lower() == request.auth.token.email.lower() &&
              data.activeVehicleId is string && data.activeVehicleId.size() <= 128 &&
              data.unitSystem in ['IMPERIAL', 'METRIC'] &&
              data.emergencyContactName is string && data.emergencyContactName.size() <= 60 &&
@@ -145,7 +174,8 @@ service cloud.firestore {
     function isValidUserNotification(data, userId) {
       return data.recipientId == userId &&
              data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
-             data.senderCallsign is string && data.senderCallsign.size() >= 1 && data.senderCallsign.size() <= 32 &&
+             (!('userId' in data) || (data.userId is string && data.userId == data.senderId)) &&
+             isValidCallsignString(data.senderCallsign) &&
              data.type is string && data.type.size() >= 1 && data.type.size() <= 40 &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.body is string && data.body.size() <= 400 &&
@@ -154,12 +184,13 @@ service cloud.firestore {
 
     function isValidPublicPilotProfile(data, userId) {
       return data.userId == userId &&
-             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 32 &&
+             isValidCallsignString(data.callsign) &&
              data.rankBadge is string && data.rankBadge.size() >= 1 && data.rankBadge.size() <= 40 &&
              data.xpPoints is int && data.xpPoints >= 0 && data.xpPoints <= 10000000 &&
              data.totalKm is number && data.totalKm >= 0.0 && data.totalKm <= 1000000.0 &&
              data.ridesCount is int && data.ridesCount >= 0 && data.ridesCount <= 100000 &&
              data.verified is bool &&
+             (!('emailLinked' in data) || data.emailLinked is bool) &&
              data.banned is bool &&
              data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100 &&
              data.vehicleSummary is string && data.vehicleSummary.size() <= 100 &&
@@ -179,6 +210,7 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.authorCallsign is string && data.authorCallsign.size() >= 1 && data.authorCallsign.size() <= 32 &&
              data.authorBadge is string && data.authorBadge.size() <= 40 &&
+             (!('authorEmailLinked' in data) || data.authorEmailLinked is bool) &&
              data.category in ['UNIVERSAL', 'CREW', 'GROUP_RIDES', 'MARKETPLACE', 'CONFESSIONS', 'GARAGE', 'SOS', 'STOLEN', 'VIDEO_REQUEST', 'EVENTS', 'BUILDS', 'RIDE_REPORTS', 'CHARGERS', 'REVIEWS', 'ALERTS'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
              data.body is string && data.body.size() >= 0 && data.body.size() <= 3000 &&
@@ -202,14 +234,14 @@ service cloud.firestore {
 
     function isValidBoardComment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.authorCallsign is string && data.authorCallsign.size() >= 1 && data.authorCallsign.size() <= 32 &&
+             isValidCallsignString(data.authorCallsign) &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
              data.visibility == 'PUBLIC';
     }
 
     function isValidRadarRider(data, riderId) {
       return data.userId == riderId &&
-             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 32 &&
+             isValidCallsignString(data.callsign) &&
              data.vehicleName is string && data.vehicleName.size() <= 60 &&
              data.lat is number && data.lat >= -90.0 && data.lat <= 90.0 &&
              data.lng is number && data.lng >= -180.0 && data.lng <= 180.0 &&
@@ -222,7 +254,7 @@ service cloud.firestore {
 
     function isValidRadarMeetup(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.creatorCallsign is string && data.creatorCallsign.size() >= 1 && data.creatorCallsign.size() <= 32 &&
+             isValidCallsignString(data.creatorCallsign) &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
              data.description is string && data.description.size() <= 400 &&
              data.scheduledTime is string && data.scheduledTime.size() <= 60 &&
@@ -234,7 +266,7 @@ service cloud.firestore {
 
     function isValidRadarHazard(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.creatorCallsign is string && data.creatorCallsign.size() >= 1 && data.creatorCallsign.size() <= 32 &&
+             isValidCallsignString(data.creatorCallsign) &&
              data.hazardType in ['POTHOLE', 'GRAVEL', 'POLICE', 'CLOSURE', 'DOG', 'FLOOD'] &&
              data.description is string && data.description.size() <= 300 &&
              data.lat is number && data.lat >= -90.0 && data.lat <= 90.0 &&
@@ -245,7 +277,7 @@ service cloud.firestore {
 
     function isValidRadarWaypoint(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.creatorCallsign is string && data.creatorCallsign.size() >= 1 && data.creatorCallsign.size() <= 32 &&
+             isValidCallsignString(data.creatorCallsign) &&
              data.waypointType in ['CHARGER', 'REPAIR', 'WATER', 'SCENIC', 'MEETSPOT'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
              data.notes is string && data.notes.size() <= 300 &&
@@ -256,7 +288,7 @@ service cloud.firestore {
 
     function isValidChannelPresence(data, channelId, peerId) {
       return data.userId == peerId &&
-             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 32 &&
+             isValidCallsignString(data.callsign) &&
              data.channelId == channelId &&
              data.active is bool;
     }
@@ -264,13 +296,14 @@ service cloud.firestore {
     function isValidChannelSpeakerState(data, channelId) {
       return data.speakerUid is string && data.speakerUid.size() <= 128 &&
              data.speakerCallsign is string && data.speakerCallsign.size() <= 32 &&
+             (data.active == false || data.speakerCallsign == '' || isValidCallsignString(data.speakerCallsign)) &&
              data.channelId == channelId &&
              data.active is bool;
     }
 
     function isValidWalkieVoiceLog(data, channelId) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.senderCallsign is string && data.senderCallsign.size() >= 1 && data.senderCallsign.size() <= 32 &&
+             isValidCallsignString(data.senderCallsign) &&
              data.channelId == channelId &&
              data.audioBase64 is string && data.audioBase64.size() >= 1 && data.audioBase64.size() <= 350000 &&
              data.durationMs is int && data.durationMs >= 100 && data.durationMs <= 30000 &&
@@ -279,7 +312,7 @@ service cloud.firestore {
 
     function isValidChannelWebRtcSignal(data, channelId) {
       return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
-             data.senderCallsign is string && data.senderCallsign.size() >= 1 && data.senderCallsign.size() <= 32 &&
+             isValidCallsignString(data.senderCallsign) &&
              data.targetUid is string && data.targetUid.size() <= 128 &&
              data.channelId == channelId &&
              data.signalType in ['JOIN', 'OFFER', 'ANSWER', 'ICE', 'LEAVE'] &&
@@ -291,14 +324,17 @@ service cloud.firestore {
       return data.participantUids is list && data.participantUids.size() == 2 &&
              data.participantUids[0] is string && data.participantUids[1] is string &&
              data.participantCallsigns is list && data.participantCallsigns.size() == 2 &&
+             data.participantCallsigns[0] is string && data.participantCallsigns[0].size() <= 32 &&
+             data.participantCallsigns[1] is string && data.participantCallsigns[1].size() <= 32 &&
              data.lastMessage is string && data.lastMessage.size() <= 300 &&
+             (!('lastSenderId' in data) || (data.lastSenderId is string && data.lastSenderId == request.auth.uid)) &&
              data.selfDestructSec is int && data.selfDestructSec >= 0 && data.selfDestructSec <= 604800;
     }
 
     function isValidDmMessage(data) {
       return data.participantUids is list && data.participantUids.size() == 2 &&
              data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
-             data.senderCallsign is string && data.senderCallsign.size() >= 1 && data.senderCallsign.size() <= 32 &&
+             isValidCallsignString(data.senderCallsign) &&
              data.text is string && data.text.size() <= 2000 &&
              data.imageUrl is string && data.imageUrl.size() <= 180000 &&
              data.voiceBase64 is string && data.voiceBase64.size() <= 350000 &&
@@ -307,9 +343,9 @@ service cloud.firestore {
 
     function isValidCallSession(data) {
       return data.callerUid is string && data.callerUid.size() >= 1 && data.callerUid.size() <= 128 &&
-             data.callerCallsign is string && data.callerCallsign.size() >= 1 && data.callerCallsign.size() <= 32 &&
+             isValidCallsignString(data.callerCallsign) &&
              data.calleeUid is string && data.calleeUid.size() >= 1 && data.calleeUid.size() <= 128 &&
-             data.calleeCallsign is string && data.calleeCallsign.size() >= 1 && data.calleeCallsign.size() <= 32 &&
+             isValidCallsignString(data.calleeCallsign) &&
              data.callType in ['AUDIO', 'VIDEO'] &&
              data.status in ['RINGING', 'ACTIVE', 'ENDED'];
     }
@@ -352,7 +388,7 @@ service cloud.firestore {
 
     function isValidYoutubeComment(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.authorCallsign is string && data.authorCallsign.size() >= 1 && data.authorCallsign.size() <= 32 &&
+             isValidCallsignString(data.authorCallsign) &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
              data.visibility == 'PUBLIC';
     }
@@ -369,97 +405,97 @@ service cloud.firestore {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
 
-      allow create: if isOwner(userId) &&
+      allow create: if isVerifiedOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'callsign', 'email', 'activeVehicleId', 'unitSystem', 'emergencyContactName', 'sosContactNumber', 'medicalProfile', 'acceptedLegal', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'callsign', 'email', 'activeVehicleId', 'unitSystem', 'emergencyContactName', 'sosContactNumber', 'medicalProfile', 'acceptedLegal', 'riderWeightLbs', 'avatarBase64', 'birthdate', 'bio', 'hometown', 'phoneNumber', 'ridingStyle', 'experienceLevel', 'socialHandle', 'bloodType', 'profileVisibility', 'showOnlineStatus', 'allowDirectCalls', 'allowDirectMessages', 'createdAt', 'updatedAt']) &&
                        isValidRiderProfile(incoming(), userId) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isOwner(userId) &&
+      allow update: if isVerifiedOwner(userId) &&
                        isValidId(userId) &&
                        isValidRiderProfile(incoming(), userId) &&
                        (!('userId' in existing()) || incoming().userId == existing().userId) &&
                        (!('createdAt' in existing()) || isValidUpdateTimestamps(incoming())) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'callsign', 'displayName', 'email', 'activeVehicleId', 'unitSystem', 'emergencyContactName', 'sosContactNumber', 'medicalProfile', 'acceptedLegal', 'riderWeightLbs', 'avatarBase64', 'birthdate', 'bio', 'hometown', 'phoneNumber', 'ridingStyle', 'experienceLevel', 'socialHandle', 'bloodType', 'profileVisibility', 'showOnlineStatus', 'allowDirectCalls', 'allowDirectMessages', 'createdAt', 'updatedAt']);
 
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
 
       match /vehicles/{vehicleId} {
         allow get: if isOwner(userId) && isValidId(vehicleId);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(vehicleId) &&
                          incoming().keys().hasAll(['userId', 'name', 'category', 'batteryWh', 'voltage', 'targetPsi', 'odometerKm', 'serviceIntervalKm', 'tireSize', 'photoUri', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'name', 'category', 'batteryWh', 'voltage', 'targetPsi', 'odometerKm', 'serviceIntervalKm', 'tireSize', 'photoUri', 'batteryAh', 'motorWatts', 'topSpeedKmh', 'vehicleWeightLbs', 'createdAt', 'updatedAt']) &&
                          isValidPevVehicle(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(vehicleId) &&
                          isValidPevVehicle(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'batteryWh', 'voltage', 'targetPsi', 'odometerKm', 'serviceIntervalKm', 'tireSize', 'photoUri', 'batteryAh', 'motorWatts', 'topSpeedKmh', 'vehicleWeightLbs', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(vehicleId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(vehicleId);
       }
 
       match /rides/{rideId} {
         allow get: if isOwner(userId) && isValidId(rideId);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(rideId) &&
                          incoming().keys().hasAll(['userId', 'vehicleId', 'vehicleName', 'title', 'durationSec', 'distanceKm', 'maxSpeedKmh', 'avgSpeedKmh', 'elevationGainM', 'whUsed', 'weatherSummary', 'aiDebrief', 'polylinePoints', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'vehicleId', 'vehicleName', 'title', 'durationSec', 'distanceKm', 'maxSpeedKmh', 'avgSpeedKmh', 'elevationGainM', 'whUsed', 'weatherSummary', 'aiDebrief', 'polylinePoints', 'startBatteryPct', 'endBatteryPct', 'createdAt', 'updatedAt']) &&
                          isValidRideSession(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(rideId) &&
                          isValidRideSession(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'aiDebrief', 'startBatteryPct', 'endBatteryPct', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(rideId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(rideId);
       }
 
       match /maintenance/{taskId} {
         allow get: if isOwner(userId) && isValidId(taskId);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(taskId) &&
                          incoming().keys().hasAll(['userId', 'vehicleId', 'vehicleName', 'title', 'notes', 'dueOdometerKm', 'completed', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'vehicleId', 'vehicleName', 'title', 'notes', 'dueOdometerKm', 'completed', 'createdAt', 'updatedAt']) &&
                          isValidMaintenanceTask(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(taskId) &&
                          isValidMaintenanceTask(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'dueOdometerKm', 'completed', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(taskId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(taskId);
       }
 
       match /saved_videos/{videoId} {
         allow get: if isOwner(userId) && isValidId(videoId);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(videoId) &&
                          incoming().keys().hasAll(['userId', 'videoId', 'title', 'channelTitle', 'thumbnailUrl', 'publishedAt', 'categoryTag', 'personalNote', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'videoId', 'title', 'channelTitle', 'thumbnailUrl', 'publishedAt', 'categoryTag', 'personalNote', 'createdAt', 'updatedAt']) &&
                          isValidSavedVideo(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(videoId) &&
                          isValidSavedVideo(incoming(), userId) &&
                          incoming().userId == existing().userId &&
@@ -467,44 +503,44 @@ service cloud.firestore {
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['categoryTag', 'personalNote', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(videoId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(videoId);
       }
 
       match /prayers/{prayerId} {
         allow get: if isOwner(userId) && isValidId(prayerId);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(prayerId) &&
                          incoming().keys().hasAll(['userId', 'title', 'body', 'category', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'title', 'body', 'category', 'createdAt', 'updatedAt']) &&
                          isValidPrayerJournalEntry(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(prayerId) &&
                          isValidPrayerJournalEntry(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(prayerId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(prayerId);
       }
 
       match /notifications/{notifId} {
         allow get: if isOwner(userId) && isValidId(notifId);
         allow list: if isOwner(userId);
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(userId) &&
                          isValidId(notifId) &&
                          incoming().senderId == request.auth.uid &&
                          incoming().keys().hasAll(['recipientId', 'senderId', 'senderCallsign', 'type', 'title', 'body', 'read', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['recipientId', 'senderId', 'senderCallsign', 'type', 'title', 'body', 'read', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'recipientId', 'senderId', 'senderCallsign', 'type', 'title', 'body', 'read', 'createdAt', 'updatedAt']) &&
                          isValidUserNotification(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(notifId) &&
                          isValidUserNotification(incoming(), userId) &&
                          incoming().recipientId == existing().recipientId &&
@@ -512,14 +548,14 @@ service cloud.firestore {
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(notifId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(notifId);
       }
 
       match /following/{targetUid} {
         allow get: if isOwner(userId) && isValidId(targetUid);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(targetUid) &&
                          userId != targetUid &&
                          incoming().keys().hasAll(['userId', 'targetUid', 'targetCallsign', 'createdAt', 'updatedAt']) &&
@@ -527,68 +563,70 @@ service cloud.firestore {
                          isValidFollowingEntry(incoming(), userId, targetUid) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(targetUid) &&
                          isValidFollowingEntry(incoming(), userId, targetUid) &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['targetCallsign', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(targetUid);
+        allow delete: if isVerifiedOwner(userId) && isValidId(targetUid);
       }
 
       match /backups/{backupId} {
         allow get: if isOwner(userId) && isValidId(backupId);
         allow list: if isOwner(userId);
 
-        allow create: if isOwner(userId) &&
+        allow create: if isVerifiedOwner(userId) &&
                          isValidId(backupId) &&
                          incoming().keys().hasAll(['userId', 'provider', 'summary', 'payloadJson', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'provider', 'summary', 'payloadJson', 'createdAt', 'updatedAt']) &&
                          isValidCloudBackup(incoming(), userId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if isVerifiedOwner(userId) &&
                          isValidId(backupId) &&
                          isValidCloudBackup(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'summary', 'payloadJson', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(backupId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(backupId);
       }
     }
 
-    // --- PUBLIC PILOT PROFILES (NO PII) ---
+    // --- PUBLIC PILOT PROFILES (NO PII, LINKED EMAIL REQUIRED) ---
     match /user_profiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
       allow list: if isSignedIn() && (existing().visibility == 'PUBLIC' || isAdmin());
 
-      allow create: if isOwner(userId) &&
+      allow create: if isVerifiedOwner(userId) &&
                        isValidId(userId) &&
-                       incoming().keys().hasAll(['userId', 'callsign', 'rankBadge', 'xpPoints', 'totalKm', 'ridesCount', 'verified', 'banned', 'trustScore', 'vehicleSummary', 'visibility', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'callsign', 'rankBadge', 'xpPoints', 'totalKm', 'ridesCount', 'verified', 'banned', 'trustScore', 'vehicleSummary', 'visibility', 'avatarBase64', 'online', 'lastSeenMs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'callsign', 'rankBadge', 'xpPoints', 'totalKm', 'ridesCount', 'verified', 'emailLinked', 'banned', 'trustScore', 'vehicleSummary', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'callsign', 'rankBadge', 'xpPoints', 'totalKm', 'ridesCount', 'verified', 'emailLinked', 'banned', 'trustScore', 'vehicleSummary', 'visibility', 'avatarBase64', 'online', 'lastSeenMs', 'createdAt', 'updatedAt']) &&
                        incoming().verified == false &&
+                       incoming().emailLinked == true &&
                        incoming().banned == false &&
                        incoming().trustScore == 100 &&
                        isValidPublicPilotProfile(incoming(), userId) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(userId) &&
                        isValidPublicPilotProfile(incoming(), userId) &&
                        (!('userId' in existing()) || incoming().userId == existing().userId) &&
                        (!('createdAt' in existing()) || isValidUpdateTimestamps(incoming())) &&
                        (
                          (isOwner(userId) &&
+                          incoming().emailLinked == true &&
                           ((!('verified' in existing()) && incoming().verified == false) || incoming().verified == existing().verified) &&
                           ((!('banned' in existing()) && incoming().banned == false) || incoming().banned == existing().banned) &&
                           ((!('trustScore' in existing()) && incoming().trustScore == 100) || incoming().trustScore == existing().trustScore) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'callsign', 'rankBadge', 'xpPoints', 'totalKm', 'ridesCount', 'verified', 'banned', 'trustScore', 'vehicleSummary', 'visibility', 'avatarBase64', 'online', 'lastSeenMs', 'createdAt', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'callsign', 'rankBadge', 'xpPoints', 'totalKm', 'ridesCount', 'verified', 'emailLinked', 'banned', 'trustScore', 'vehicleSummary', 'visibility', 'avatarBase64', 'online', 'lastSeenMs', 'createdAt', 'updatedAt'])) ||
                          (isAdmin() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'banned', 'trustScore', 'rankBadge', 'visibility', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'emailLinked', 'banned', 'trustScore', 'rankBadge', 'visibility', 'updatedAt']))
                        );
 
-      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow delete: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(userId);
     }
 
     // --- COMMUNITY BOARD ---
@@ -596,20 +634,24 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(postId);
       allow list: if isSignedIn() && (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid || isAdmin());
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(postId) &&
                        incoming().userId == request.auth.uid &&
+                       incoming().authorEmailLinked == true &&
+                       isValidCallsignString(incoming().authorCallsign) &&
                        incoming().likesCount == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().flaggedCount == 0 &&
-                       incoming().keys().hasAll(['userId', 'authorCallsign', 'authorBadge', 'category', 'title', 'body', 'imageUrl', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'authorCallsign', 'authorBadge', 'category', 'title', 'body', 'imageUrl', 'videoUrl', 'thumbnailUrl', 'mediaType', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'authorCallsign', 'authorBadge', 'authorEmailLinked', 'category', 'title', 'body', 'imageUrl', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorCallsign', 'authorBadge', 'authorEmailLinked', 'category', 'title', 'body', 'imageUrl', 'videoUrl', 'thumbnailUrl', 'mediaType', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
                        isValidBoardPost(incoming()) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(postId) &&
                        incoming().userId == existing().userId &&
+                       isValidBoardPost(incoming()) &&
+                       (!('authorCallsign' in existing()) || incoming().authorCallsign == existing().authorCallsign || isValidCallsignString(incoming().authorCallsign)) &&
                        isValidUpdateTimestamps(incoming()) &&
                        (
                          (request.auth.uid == existing().userId &&
@@ -624,16 +666,16 @@ service cloud.firestore {
                           incoming().flaggedCount is int && incoming().flaggedCount >= 0 && incoming().flaggedCount <= 100000) ||
                          (incoming().diff(existing()).affectedKeys().hasOnly(['pollOptions', 'updatedAt']) &&
                           incoming().pollOptions is list && incoming().pollOptions.size() <= 6) ||
-                         (isAdmin() && isValidBoardPost(incoming()))
+                         isAdmin()
                        );
 
-      allow delete: if isSignedIn() && isValidId(postId) && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if hasVerifiedEmail() && isValidId(postId) && (existing().userId == request.auth.uid || isAdmin());
 
       match /comments/{commentId} {
         allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId);
         allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(postId) &&
                          isValidId(commentId) &&
                          incoming().userId == request.auth.uid &&
@@ -643,7 +685,7 @@ service cloud.firestore {
                          isValidCreateTimestamps(incoming()) &&
                          exists(/databases/$(database)/documents/board_posts/$(postId));
 
-        allow update: if isSignedIn() &&
+        allow update: if hasVerifiedEmail() &&
                          isValidId(postId) &&
                          isValidId(commentId) &&
                          existing().userId == request.auth.uid &&
@@ -652,14 +694,14 @@ service cloud.firestore {
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt']);
 
-        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && (existing().userId == request.auth.uid || isAdmin());
+        allow delete: if hasVerifiedEmail() && isValidId(postId) && isValidId(commentId) && (existing().userId == request.auth.uid || isAdmin());
       }
 
       match /likes/{likeUserId} {
         allow get: if isSignedIn() && isValidId(postId) && isValidId(likeUserId);
         allow list: if isSignedIn() && existing().userId == request.auth.uid;
 
-        allow create: if isOwner(likeUserId) &&
+        allow create: if isVerifiedOwner(likeUserId) &&
                          isValidId(postId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
@@ -667,7 +709,7 @@ service cloud.firestore {
                          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                          exists(/databases/$(database)/documents/board_posts/$(postId));
 
-        allow delete: if isOwner(likeUserId) && isValidId(postId);
+        allow delete: if isVerifiedOwner(likeUserId) && isValidId(postId);
       }
     }
 
@@ -676,28 +718,28 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(riderId);
       allow list: if isSignedIn() && (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid || isAdmin());
 
-      allow create: if isOwner(riderId) &&
+      allow create: if isVerifiedOwner(riderId) &&
                        isValidId(riderId) &&
                        incoming().keys().hasAll(['userId', 'callsign', 'vehicleName', 'lat', 'lng', 'speedKmh', 'headingDeg', 'batteryPct', 'statusTag', 'visibility', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'callsign', 'vehicleName', 'lat', 'lng', 'speedKmh', 'headingDeg', 'batteryPct', 'statusTag', 'visibility', 'createdAt', 'updatedAt']) &&
                        isValidRadarRider(incoming(), riderId) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isOwner(riderId) &&
+      allow update: if isVerifiedOwner(riderId) &&
                        isValidId(riderId) &&
                        isValidRadarRider(incoming(), riderId) &&
                        incoming().userId == existing().userId &&
                        isValidUpdateTimestamps(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['callsign', 'vehicleName', 'lat', 'lng', 'speedKmh', 'headingDeg', 'batteryPct', 'statusTag', 'visibility', 'updatedAt']);
 
-      allow delete: if (isOwner(riderId) || isAdmin()) && isValidId(riderId);
+      allow delete: if (isVerifiedOwner(riderId) || isAdmin()) && isValidId(riderId);
     }
 
     match /radar_meetups/{meetupId} {
       allow get: if isSignedIn() && isValidId(meetupId);
       allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(meetupId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'creatorCallsign', 'title', 'description', 'scheduledTime', 'lat', 'lng', 'attendeeCount', 'visibility', 'createdAt', 'updatedAt']) &&
@@ -705,7 +747,7 @@ service cloud.firestore {
                        isValidRadarMeetup(incoming()) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(meetupId) &&
                        isValidRadarMeetup(incoming()) &&
                        incoming().userId == existing().userId &&
@@ -716,14 +758,14 @@ service cloud.firestore {
                          isAdmin()
                        );
 
-      allow delete: if isSignedIn() && isValidId(meetupId) && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if hasVerifiedEmail() && isValidId(meetupId) && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /radar_hazards/{hazardId} {
       allow get: if isSignedIn() && isValidId(hazardId);
       allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(hazardId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'creatorCallsign', 'hazardType', 'description', 'lat', 'lng', 'upvotes', 'visibility', 'createdAt', 'updatedAt']) &&
@@ -731,21 +773,21 @@ service cloud.firestore {
                        isValidRadarHazard(incoming()) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(hazardId) &&
                        isValidRadarHazard(incoming()) &&
                        incoming().userId == existing().userId &&
                        isValidUpdateTimestamps(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['upvotes', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(hazardId) && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if hasVerifiedEmail() && isValidId(hazardId) && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /radar_waypoints/{waypointId} {
       allow get: if isSignedIn() && isValidId(waypointId);
       allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(waypointId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'creatorCallsign', 'waypointType', 'title', 'notes', 'lat', 'lng', 'visibility', 'createdAt', 'updatedAt']) &&
@@ -753,7 +795,7 @@ service cloud.firestore {
                        isValidRadarWaypoint(incoming()) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(waypointId) &&
                        existing().userId == request.auth.uid &&
                        incoming().userId == existing().userId &&
@@ -761,7 +803,7 @@ service cloud.firestore {
                        isValidUpdateTimestamps(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(waypointId) && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if hasVerifiedEmail() && isValidId(waypointId) && (existing().userId == request.auth.uid || isAdmin());
     }
 
     // --- P2P WALKIE-TALKIE TACTICAL CHANNELS ---
@@ -772,28 +814,28 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(channelId) && isValidId(peerId);
         allow list: if isSignedIn() && existing().active == true;
 
-        allow create: if isOwner(peerId) &&
+        allow create: if isVerifiedOwner(peerId) &&
                          isValidId(channelId) &&
                          incoming().keys().hasAll(['userId', 'callsign', 'channelId', 'active', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'callsign', 'channelId', 'active', 'createdAt', 'updatedAt']) &&
                          isValidChannelPresence(incoming(), channelId, peerId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isOwner(peerId) &&
+        allow update: if isVerifiedOwner(peerId) &&
                          isValidId(channelId) &&
                          isValidChannelPresence(incoming(), channelId, peerId) &&
                          incoming().userId == existing().userId &&
                          isValidUpdateTimestamps(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['callsign', 'active', 'updatedAt']);
 
-        allow delete: if isOwner(peerId) && isValidId(channelId);
+        allow delete: if isVerifiedOwner(peerId) && isValidId(channelId);
       }
 
       match /state/{stateId} {
         allow get: if isSignedIn() && isValidId(channelId) && isValidId(stateId);
         allow list: if false;
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(channelId) &&
                          isValidId(stateId) &&
                          incoming().speakerUid == request.auth.uid &&
@@ -802,7 +844,7 @@ service cloud.firestore {
                          isValidChannelSpeakerState(incoming(), channelId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow update: if isSignedIn() &&
+        allow update: if hasVerifiedEmail() &&
                          isValidId(channelId) &&
                          isValidId(stateId) &&
                          isValidChannelSpeakerState(incoming(), channelId) &&
@@ -810,14 +852,14 @@ service cloud.firestore {
                          (existing().speakerUid == request.auth.uid || existing().active == false || incoming().speakerUid == request.auth.uid) &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['speakerUid', 'speakerCallsign', 'active', 'updatedAt']);
 
-        allow delete: if isSignedIn() && isValidId(channelId) && isValidId(stateId) && (existing().speakerUid == request.auth.uid || isAdmin());
+        allow delete: if hasVerifiedEmail() && isValidId(channelId) && isValidId(stateId) && (existing().speakerUid == request.auth.uid || isAdmin());
       }
 
       match /walkie/{msgId} {
         allow get: if isSignedIn() && isValidId(channelId) && isValidId(msgId);
         allow list: if isSignedIn() && existing().active == true;
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(channelId) &&
                          isValidId(msgId) &&
                          incoming().userId == request.auth.uid &&
@@ -826,14 +868,14 @@ service cloud.firestore {
                          isValidWalkieVoiceLog(incoming(), channelId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow delete: if isSignedIn() && isValidId(channelId) && isValidId(msgId) && (existing().userId == request.auth.uid || isAdmin());
+        allow delete: if hasVerifiedEmail() && isValidId(channelId) && isValidId(msgId) && (existing().userId == request.auth.uid || isAdmin());
       }
 
       match /webrtc_signals/{sigId} {
         allow get: if isSignedIn() && isValidId(channelId) && isValidId(sigId);
         allow list: if isSignedIn() && existing().active == true;
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(channelId) &&
                          isValidId(sigId) &&
                          incoming().senderId == request.auth.uid &&
@@ -842,7 +884,7 @@ service cloud.firestore {
                          isValidChannelWebRtcSignal(incoming(), channelId) &&
                          isValidCreateTimestamps(incoming());
 
-        allow delete: if isSignedIn() && isValidId(channelId) && isValidId(sigId) && (existing().senderId == request.auth.uid || isAdmin());
+        allow delete: if hasVerifiedEmail() && isValidId(channelId) && isValidId(sigId) && (existing().senderId == request.auth.uid || isAdmin());
       }
     }
 
@@ -851,7 +893,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(threadId) && (resource == null || (request.auth.uid in existing().participantUids));
       allow list: if isSignedIn() && (request.auth.uid in existing().participantUids);
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(threadId) &&
                        (request.auth.uid in incoming().participantUids) &&
                        incoming().keys().hasAll(['participantUids', 'participantCallsigns', 'lastMessage', 'selfDestructSec', 'createdAt', 'updatedAt']) &&
@@ -859,7 +901,7 @@ service cloud.firestore {
                        isValidDmThread(incoming()) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(threadId) &&
                        (request.auth.uid in existing().participantUids) &&
                        incoming().participantUids == existing().participantUids &&
@@ -871,7 +913,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(threadId) && isValidId(messageId) && (resource == null || (request.auth.uid in existing().participantUids));
         allow list: if isSignedIn() && (request.auth.uid in existing().participantUids);
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(threadId) &&
                          isValidId(messageId) &&
                          incoming().senderId == request.auth.uid &&
@@ -887,7 +929,7 @@ service cloud.firestore {
                             (request.auth.uid in getAfter(/databases/$(database)/documents/direct_messages/$(threadId)).data.participantUids))
                          );
 
-        allow delete: if isSignedIn() && isValidId(threadId) && isValidId(messageId) && (request.auth.uid in existing().participantUids);
+        allow delete: if hasVerifiedEmail() && isValidId(threadId) && isValidId(messageId) && (request.auth.uid in existing().participantUids);
       }
     }
 
@@ -895,7 +937,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(sessionId) && (resource == null || existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid);
       allow list: if isSignedIn() && (existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid);
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(sessionId) &&
                        incoming().callerUid == request.auth.uid &&
                        incoming().status == 'RINGING' &&
@@ -904,7 +946,7 @@ service cloud.firestore {
                        isValidCallSession(incoming()) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(sessionId) &&
                        (existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid) &&
                        existing().status != 'ENDED' &&
@@ -914,7 +956,7 @@ service cloud.firestore {
                        isValidUpdateTimestamps(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'callType', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(sessionId) && (existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid);
+      allow delete: if hasVerifiedEmail() && isValidId(sessionId) && (existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid);
 
       match /signals/{signalId} {
         allow get, list: if isSignedIn() &&
@@ -925,7 +967,7 @@ service cloud.firestore {
                              get(/databases/$(database)/documents/call_sessions/$(sessionId)).data.calleeUid == request.auth.uid
                            );
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(sessionId) &&
                          isValidId(signalId) &&
                          incoming().senderId == request.auth.uid &&
@@ -939,7 +981,7 @@ service cloud.firestore {
                            get(/databases/$(database)/documents/call_sessions/$(sessionId)).data.calleeUid == request.auth.uid
                          );
 
-        allow delete: if isSignedIn() &&
+        allow delete: if hasVerifiedEmail() &&
                          isValidId(sessionId) &&
                          isValidId(signalId) &&
                          exists(/databases/$(database)/documents/call_sessions/$(sessionId)) &&
@@ -967,7 +1009,7 @@ service cloud.firestore {
                          get(/databases/$(database)/documents/call_sessions/$(sessionId)).data.calleeUid == request.auth.uid
                        );
 
-        allow create, update: if isSignedIn() &&
+        allow create, update: if hasVerifiedEmail() &&
                                  isValidId(sessionId) &&
                                  isValidId(streamId) &&
                                  incoming().keys().hasAll(['senderId', 'kind', 'seq', 'active', 'payload', 'updatedAt']) &&
@@ -979,7 +1021,7 @@ service cloud.firestore {
                                    get(/databases/$(database)/documents/call_sessions/$(sessionId)).data.calleeUid == request.auth.uid
                                  );
 
-        allow delete: if isSignedIn() &&
+        allow delete: if hasVerifiedEmail() &&
                          isValidId(sessionId) &&
                          isValidId(streamId) &&
                          exists(/databases/$(database)/documents/call_sessions/$(sessionId)) &&
@@ -1018,14 +1060,14 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(videoId);
       allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-      allow create: if isSignedIn() &&
+      allow create: if hasVerifiedEmail() &&
                        isValidId(videoId) &&
                        incoming().keys().hasAll(['videoId', 'voltsCount', 'visibility', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['videoId', 'voltsCount', 'visibility', 'createdAt', 'updatedAt']) &&
                        isValidYoutubeEngagement(incoming(), videoId) &&
                        isValidCreateTimestamps(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if hasVerifiedEmail() &&
                        isValidId(videoId) &&
                        isValidYoutubeEngagement(incoming(), videoId) &&
                        incoming().videoId == existing().videoId &&
@@ -1036,7 +1078,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId);
         allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-        allow create: if isSignedIn() &&
+        allow create: if hasVerifiedEmail() &&
                          isValidId(videoId) &&
                          isValidId(commentId) &&
                          incoming().userId == request.auth.uid &&
@@ -1045,7 +1087,7 @@ service cloud.firestore {
                          isValidYoutubeComment(incoming()) &&
                          isValidCreateTimestamps(incoming());
 
-        allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) && (existing().userId == request.auth.uid || isAdmin());
+        allow delete: if hasVerifiedEmail() && isValidId(videoId) && isValidId(commentId) && (existing().userId == request.auth.uid || isAdmin());
       }
     }
   }

@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BoardPost
 import com.example.data.MasterSettings
+import com.example.data.PilotAuthenticityGuard
 import com.example.data.PublicPilotProfile
 import com.example.data.RiderMatchEngine
 import com.example.data.RiderPaceTier
@@ -179,7 +180,14 @@ fun BoardScreen(
 
   val myUid = activeUser?.uid.orEmpty()
   val cloudSyncReady = activeUser != null
-  val callsign = profile?.callsign?.ifBlank { "PILOT" } ?: "PILOT"
+  val callsign =
+    remember(profile?.callsign, activeUser?.displayName, activeUser?.email) {
+      PilotAuthenticityGuard.deriveHumanCallsign(
+        preferredCallsign = profile?.callsign.orEmpty(),
+        displayName = activeUser?.displayName.orEmpty(),
+        email = activeUser?.email.orEmpty(),
+      )
+    }
   val myAvatar = remember(pilots, myUid) { pilots.firstOrNull { it.userId == myUid }?.avatarBase64.orEmpty() }
   val activeVehicle = vehicles.firstOrNull { it.id == profile?.activeVehicleId } ?: vehicles.firstOrNull()
   val activeVehicleSummary =
@@ -283,6 +291,7 @@ fun BoardScreen(
     help: Boolean = false,
     stolen: Boolean = false,
   ) {
+    socialVm.clearNotice()
     composerCat = cat
     composerTitle = title
     composerBody = body
@@ -751,7 +760,7 @@ fun BoardScreen(
                         TimelineStoryItem(
                           id = p.id,
                           userId = p.userId,
-                          authorCallsign = p.authorCallsign.ifBlank { "PILOT" },
+                          authorCallsign = p.authorCallsign.ifBlank { "CREW_MEMBER" },
                           avatarBase64 = pilotsByUid[p.userId]?.avatarBase64.orEmpty(),
                           mediaUrl = p.thumbnailUrl.ifBlank { p.imageUrl },
                           videoUrl = p.videoUrl,
@@ -767,6 +776,7 @@ fun BoardScreen(
                   stories = liveStories,
                   cloudSyncReady = cloudSyncReady,
                   onAddStory = { caption, photoBmp, mediaUrl, storyUri ->
+                    socialVm.clearNotice()
                     socialVm.createPost(
                       callsign = callsign,
                       badge = settings.pilotRankBadge,
@@ -785,7 +795,16 @@ fun BoardScreen(
                       externalImageUrl = mediaUrl,
                       mediaUri = storyUri,
                       isStory = true,
-                      onDone = { localNotice = "Live 24h Trail Story published!" },
+                      onDone = {
+                        activeSubTab = 0
+                        searchQuery = ""
+                        urgentOnly = false
+                        hasPollOnly = false
+                        withPhotoOnly = false
+                        maxMarketPrice = 0.0
+                        selectedCategory = "ALL"
+                        localNotice = "Live 24h Trail Story published!"
+                      },
                     )
                   },
                   onViewStory = { story -> activeStory = story },
@@ -1049,11 +1068,12 @@ fun BoardScreen(
                                       .background(if (isOnline) Color(0xFF22C55E) else MaterialTheme.colorScheme.outlineVariant)
                                   )
                                   Text(
-                                    if (isMe) "${pilot.callsign.ifBlank { "PILOT" }} (YOU)" else pilot.callsign.ifBlank { "PILOT" },
+                                    if (isMe) "${pilot.callsign} (YOU)" else pilot.callsign,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                   )
                                 }
                                 Text(
@@ -1078,6 +1098,8 @@ fun BoardScreen(
                                     if (isFollowing) "✓ Friend" else "+ Friend",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     color = if (isFollowing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                                   )
@@ -1148,15 +1170,20 @@ fun BoardScreen(
                                   .background(if (isOnline) Color(0xFF22C55E) else MaterialTheme.colorScheme.outlineVariant)
                               )
                               Text(
-                                if (isMe) "${pilot.callsign.ifBlank { "PILOT" }} (YOU)" else pilot.callsign.ifBlank { "PILOT" },
+                                if (isMe) "${pilot.callsign} (YOU)" else pilot.callsign,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                               )
                             }
                             Text(
                               if (isOnline) "ONLINE • ${pilot.vehicleSummary.ifBlank { "PEV Pilot" }.take(18)}" else pilot.vehicleSummary.ifBlank { "PEV Pilot" }.take(22),
                               style = MaterialTheme.typography.labelSmall,
                               color = if (isOnline) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                              maxLines = 1,
+                              softWrap = false,
                             )
                           }
                           if (!isMe) {
@@ -1169,6 +1196,8 @@ fun BoardScreen(
                                 if (isFollowing) "✓ Friend" else "+ Friend",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 color = if (isFollowing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                               )
@@ -1395,7 +1424,19 @@ fun BoardScreen(
           speedTrap = trap,
           stolenAlert = stolen,
           mediaUri = pickedUri,
-          onDone = { showComposer = false },
+          onDone = {
+            showComposer = false
+            activeSubTab = 0
+            searchQuery = ""
+            urgentOnly = false
+            hasPollOnly = false
+            withPhotoOnly = false
+            maxMarketPrice = 0.0
+            if (selectedCategory != "ALL" && selectedCategory != cat) {
+              selectedCategory = "ALL"
+            }
+            localNotice = "Transmission published to Porch Talk!"
+          },
         )
       },
     )
@@ -1905,7 +1946,15 @@ private fun BoardStandingsTab(
           PilotAvatarThumb(avatarSource = pilot.avatarBase64, callsign = pilot.callsign, size = 38.dp)
           Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(pilot.callsign, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(
+                pilot.callsign,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+              )
               if (pilot.verified) Icon(Icons.Default.Verified, contentDescription = "Verified", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp))
               if (pilot.userId != myUid) {
                 Surface(
@@ -1919,6 +1968,8 @@ private fun BoardStandingsTab(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                   )
                 }
@@ -1949,7 +2000,7 @@ private fun BoardStandingsTab(
             }
           }
           Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${pilot.xpPoints} XP", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.tertiary)
+            Text("${pilot.xpPoints} XP", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, softWrap = false)
             if (pilot.userId != myUid && pilot.userId.isNotBlank()) {
               Surface(
                 onClick = { onToggleFollow(pilot.userId) },
@@ -1961,6 +2012,8 @@ private fun BoardStandingsTab(
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.Bold,
                   color = if (isFollowing) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                  maxLines = 1,
+                  softWrap = false,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
               }
