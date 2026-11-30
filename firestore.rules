@@ -194,7 +194,10 @@ service cloud.firestore {
              data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000 &&
              data.commentsCount is int && data.commentsCount >= 0 && data.commentsCount <= 1000000 &&
              data.flaggedCount is int && data.flaggedCount >= 0 && data.flaggedCount <= 100000 &&
-             data.visibility == 'PUBLIC';
+             data.visibility == 'PUBLIC' &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 2048)) &&
+             (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2048)) &&
+             (!('mediaType' in data) || data.mediaType in ['', 'NONE', 'IMAGE', 'VIDEO']);
     }
 
     function isValidBoardComment(data) {
@@ -600,7 +603,7 @@ service cloud.firestore {
                        incoming().commentsCount == 0 &&
                        incoming().flaggedCount == 0 &&
                        incoming().keys().hasAll(['userId', 'authorCallsign', 'authorBadge', 'category', 'title', 'body', 'imageUrl', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'authorCallsign', 'authorBadge', 'category', 'title', 'body', 'imageUrl', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorCallsign', 'authorBadge', 'category', 'title', 'body', 'imageUrl', 'videoUrl', 'thumbnailUrl', 'mediaType', 'pollQuestion', 'pollOptions', 'priceUsd', 'locationLabel', 'telemetrySummary', 'helpNeeded', 'speedTrap', 'stolenAlert', 'likesCount', 'commentsCount', 'flaggedCount', 'visibility', 'createdAt', 'updatedAt']) &&
                        isValidBoardPost(incoming()) &&
                        isValidCreateTimestamps(incoming());
 

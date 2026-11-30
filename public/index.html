@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070B14" />
-  <title>Rural ERides GO — Universal PEV Avionics, OEM HUDs, Radar &amp; Gemini AI (v66.0)</title>
-  <meta name="description" content="Rural ERides GO (v66.0 / Build 66) — Native Android PEV avionics with 43-sensor boot telemetry, authentic S866 &amp; OEM LCD/TFT HUDs, TomTom live speed limits, Mapbox &amp; Radar SOS, Barn AR Mechanic (Gemini 3.1 Flash-Lite), Backroad Co-Pilot, Trail TV &amp; Radio, and Porch Talk." />
+  <title>Rural ERides GO — Universal PEV Avionics, OEM HUDs, Radar &amp; Gemini AI (v69.0)</title>
+  <meta name="description" content="Rural ERides GO (v69.0 / Build 69) — Native Android PEV avionics with 43-sensor boot telemetry, Three.js r187 WebGL 2 3D showroom, authentic S866 &amp; OEM LCD/TFT HUDs, TomTom live speed limits, Mapbox &amp; Radar SOS, Barn AR Mechanic (Gemini 3.1 Flash-Lite), Trail TV &amp; Radio, and Porch Talk." />
   <style>
     :root {
       --bg: #070B14;
@@ -39,17 +39,46 @@
     /* Nav */
     header {
       position: sticky; top: 0; z-index: 50;
-      background: rgba(7, 11, 20, 0.88);
+      background: rgba(7, 11, 20, 0.9);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
     }
-    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 70px; flex-wrap: wrap; padding: 10px 0; }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: 0.3px; }
-    .brand img { width: 42px; height: 42px; border-radius: 12px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0F172A; object-fit: cover; }
-    .brand-sub { display: block; font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
-    .nav-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--muted); font-weight: 600; }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; min-height: 62px; flex-wrap: nowrap; padding: 8px 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 0.2px; min-width: 0; }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0F172A; object-fit: cover; flex-shrink: 0; }
+    .brand-title { display: block; font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { display: block; font-size: 10.5px; color: var(--accent); font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+    .nav-links { display: flex; align-items: center; gap: 16px; font-size: 14px; color: var(--muted); font-weight: 600; }
     .nav-links a:hover { color: var(--text); }
+    .nav-cta-compact { padding: 9px 14px; font-size: 13px; min-height: 40px; white-space: nowrap; }
+    .nav-toggle {
+      display: none; align-items: center; justify-content: center;
+      width: 40px; height: 40px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(148, 163, 184, 0.1);
+      color: var(--text); cursor: pointer; flex-shrink: 0;
+    }
+    .nav-toggle:hover { border-color: rgba(16, 185, 129, 0.5); color: #6EE7B7; }
+    .mobile-drawer {
+      display: none; flex-direction: column; gap: 4px;
+      padding: 8px 0 14px; border-top: 1px solid var(--border);
+    }
+    .mobile-drawer a {
+      padding: 10px 12px; border-radius: 10px;
+      font-size: 14px; font-weight: 600; color: #CBD5E1;
+    }
+    .mobile-drawer a:hover { background: rgba(16, 185, 129, 0.12); color: #FFFFFF; }
+    @media (max-width: 860px) {
+      .nav-links.desktop-only { display: none; }
+      .nav-toggle { display: inline-flex; }
+      .mobile-drawer.open { display: flex; }
+      .brand-sub { font-size: 10px; letter-spacing: 0.4px; }
+      .nav-cta-compact { padding: 8px 11px; font-size: 12px; min-height: 38px; }
+    }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       padding: 12px 20px; border-radius: 12px; font-weight: 700; font-size: 14px; min-height: 44px;
@@ -301,24 +330,39 @@
 </head>
 <body>
   <header>
-    <div class="container nav">
-      <a class="brand" href="#top">
-        <img
-          src="assets/icon.png"
-          alt="Rural ERides GO Icon"
-          onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/icon.png';"
-        />
-        <span>
-          Rural ERides GO
-          <span class="brand-sub">v66.0 &bull; Build 66 &bull; Keep It Rural Y'all</span>
-        </span>
-      </a>
-      <nav class="nav-links">
+    <div class="container">
+      <div class="nav">
+        <a class="brand" href="#top">
+          <img
+            src="assets/icon.png"
+            alt="Rural ERides GO Icon"
+            onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/icon.png';"
+          />
+          <span style="min-width:0;">
+            <span class="brand-title">Rural ERides GO</span>
+            <span class="brand-sub"><span class="ver-tag">v69.0</span> &bull; <span class="ver-build">Build 69</span> &bull; Keep It Rural</span>
+          </span>
+        </a>
+        <div class="nav-actions">
+          <nav class="nav-links desktop-only" aria-label="Primary navigation">
+            <a href="#screenshots">Gallery (12)</a>
+            <a href="#whats-new">What's New</a>
+            <a href="#features">Features</a>
+            <a href="#download">Download</a>
+            <a href="privacy.html">Privacy</a>
+          </nav>
+          <a class="btn btn-primary nav-cta-compact" id="nav-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">Get Latest Build</a>
+          <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav-drawer">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <nav class="mobile-drawer" id="mobile-nav-drawer" aria-label="Mobile navigation">
         <a href="#screenshots">App Gallery (12)</a>
         <a href="#whats-new">What's New</a>
-        <a href="#features">Features</a>
+        <a href="#features">Explore Subsystems</a>
         <a href="#download">Download &amp; Play Store</a>
-        <a class="btn btn-primary" id="nav-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">Get Latest Build</a>
+        <a href="privacy.html">Privacy Policy</a>
       </nav>
     </div>
   </header>
@@ -327,15 +371,15 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="pill"><span class="dot-live"></span> LIVE RELEASE: v66.0 (BUILD 66) &bull; GITHUB &amp; GOOGLE PLAY READY</div>
+          <div class="pill"><span class="dot-live"></span> LIVE RELEASE: <span class="ver-tag-upper">V69.0</span> (<span class="ver-build-upper">BUILD 69</span>) &bull; GITHUB &amp; GOOGLE PLAY READY</div>
           <h1>Universal PEV Avionics, <span class="grad">Authentic Hardware HUDs</span> &amp; Live Rider Radar</h1>
           <p class="lead">
             Built in Kotlin &amp; Jetpack Compose Material 3 for high-performance e-Motos, Hyper-Scooters, EUCs, and Fat-Tire e-Bikes.
-            Real GPS + 43 hardware sensors, S866 &amp; OEM LCD/LED/TFT displays, TomTom Live road speed limits, Mapbox &amp; SOS Radar, Barn AR Mechanic powered by Gemini 3.1 Flash-Lite, Country Trail TV &amp; Radio, and Porch Talk.
+            Real GPS + 43 hardware sensors, Three.js r187 WebGL 2 3D showroom across 88 PEVs, S866 &amp; OEM LCD/LED/TFT displays, TomTom Live speed limits, Mapbox &amp; SOS Radar, Barn AR Mechanic (Gemini 3.1 Flash-Lite), Trail TV &amp; Radio, and Porch Talk.
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" id="hero-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">
-              Download Signed APK (v66.0)
+              Download Signed APK (<span class="ver-tag">v69.0</span>)
             </a>
             <a class="btn btn-secondary" href="#screenshots">
               Tour 12 Real Screenshots
@@ -346,21 +390,21 @@
           </div>
           <div class="stats">
             <div class="stat"><div class="stat-val">43</div><div class="stat-lbl">Hardware Sensors</div></div>
-            <div class="stat"><div class="stat-val">135</div><div class="stat-lbl">Barn Bench Tools</div></div>
+            <div class="stat"><div class="stat-val">88</div><div class="stat-lbl">3D PEV Models</div></div>
             <div class="stat"><div class="stat-val">100%</div><div class="stat-lbl">Zero Bots / Live</div></div>
-            <div class="stat"><div class="stat-val">v66.0</div><div class="stat-lbl">Build 66 Live</div></div>
+            <div class="stat"><div class="stat-val ver-tag" id="stat-version-val">v69.0</div><div class="stat-lbl"><span class="ver-build">Build 69</span> Live</div></div>
           </div>
         </div>
 
         <div class="preview-card">
           <div class="hero-phones">
-            <div class="hero-shot" id="hero-shot-1" title="Preview v66.0 Boot & Sensor Check">
+            <div class="hero-shot" id="hero-shot-1" title="Preview Boot & Sensor Check">
               <img
                 src="assets/screenshots/01_splash_boot.jpg"
-                alt="Rural ERides GO v66.0 Boot Splash Screen"
+                alt="Rural ERides GO Boot Splash Screen"
                 onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/screenshots/01_splash_boot.jpg';"
               />
-              <div class="hero-shot-tag">v66.0 Sensor Boot</div>
+              <div class="hero-shot-tag"><span class="ver-tag">v69.0</span> Sensor Boot</div>
             </div>
             <div class="hero-shot" id="hero-shot-2" title="Preview Live Cockpit & S866 HUD">
               <img
@@ -376,7 +420,7 @@
             <span style="color:#6EE7B7;font-weight:800;">Android 7.0+ (API 24&ndash;36)</span>
           </div>
           <div class="release-box" id="live-release-card">
-            <div class="release-row"><span>Latest Version</span><strong id="rel-tag">v66.0 (Build 66)</strong></div>
+            <div class="release-row"><span>Latest Version</span><strong id="rel-tag">v69.0 (Build 69)</strong></div>
             <div class="release-row"><span>Direct APK Asset</span><span id="rel-apk" class="mono">Fetching GitHub Release...</span></div>
             <div class="release-row"><span>Play Store Bundle (.aab)</span><span id="rel-aab" class="mono">Ready via Release Workflow</span></div>
             <div class="release-row"><span>Creator</span><strong>Lord Bradley Callison</strong></div>
@@ -388,9 +432,9 @@
     <section id="screenshots">
       <div class="container">
         <div class="section-head">
-          <div class="eyebrow">REAL DEVICE SCREENSHOTS &bull; v66.0</div>
+          <div class="eyebrow">REAL DEVICE SCREENSHOTS &bull; <span class="ver-tag-upper">V69.0</span></div>
           <h2>Interactive 12-Screen App Gallery</h2>
-          <p class="sub">Captured directly on device running Rural ERides GO v66.0 — swipe, click arrows, or pick any of the 12 screens below and tap to zoom full-screen.</p>
+          <p class="sub">Captured directly on device running Rural ERides GO — swipe, click arrows, or pick any of the 12 screens below and tap to zoom full-screen.</p>
         </div>
 
         <div class="carousel-shell" id="app-carousel">
@@ -400,13 +444,13 @@
               <button class="carousel-nav-btn carousel-prev" id="carousel-prev" type="button" aria-label="Previous screenshot">&#8249;</button>
               <button class="carousel-nav-btn carousel-next" id="carousel-next" type="button" aria-label="Next screenshot">&#8250;</button>
               <div class="phone-screen" id="carousel-zoom-trigger" title="Tap to view full screen">
-                <img class="carousel-slide-img" id="carousel-main-img" src="assets/screenshots/01_splash_boot.jpg" alt="Rural ERides GO v66.0 Splash Screen" />
+                <img class="carousel-slide-img" id="carousel-main-img" src="assets/screenshots/01_splash_boot.jpg" alt="Rural ERides GO Splash Screen" />
               </div>
             </div>
 
             <div class="carousel-info">
               <span class="carousel-kicker" id="carousel-kicker">STARTUP &amp; 43-SENSOR BOOT</span>
-              <h3 class="carousel-title" id="carousel-title">v66.0 Driving-Horizon Splash &amp; Live Sensor Check</h3>
+              <h3 class="carousel-title" id="carousel-title">Driving-Horizon Splash &amp; Live Sensor Check</h3>
               <p class="carousel-desc" id="carousel-desc"></p>
               <ul class="carousel-bullets" id="carousel-bullets"></ul>
               <div class="carousel-controls">
@@ -425,11 +469,17 @@
     <section id="whats-new">
       <div class="container">
         <div class="section-head">
-          <div class="eyebrow">BUILD 66 RELEASE NOTES</div>
-          <h2>What's New in Rural ERides GO v66.0</h2>
-          <p class="sub">Direct Cloud Console Gemini 3.1 Flash-Lite REST integration, live TomTom &amp; Mapbox navigation, 135-tool Barn AR Mechanic, Country Trail TV &amp; Radio, and zero-bot Porch Talk.</p>
+          <div class="eyebrow"><span class="ver-build-upper">BUILD 69</span> RELEASE NOTES</div>
+          <h2>What's New in Rural ERides GO <span class="ver-tag">v69.0</span></h2>
+          <p class="sub">Three.js r187 WebGL 2 PBR 88-model 3D showroom, Firebase Cloud Storage WebP &amp; Media3 720p MP4 pipeline, direct Cloud Console Gemini 3.1 Flash-Lite, TomTom &amp; Mapbox Radar, and Walkie-Talkie mic stability.</p>
         </div>
         <div class="changelog">
+          <div class="cl-item">
+            <div class="cl-title">Three.js r187 WebGL 2 PBR Showroom &amp; Firebase Storage Media Pipeline</div>
+            <ul class="cl-list">
+              <li>Offline-bundled <strong>Three.js r187 WebGL 2</strong> showroom mapped across all <strong>88 PEV models</strong> with ACES Filmic PBR, live Dyno spin, camera presets, and Raycaster tap-to-inspect teardowns, plus native <strong>WebP (EXIF-stripped)</strong> &amp; <strong>Media3 720p MP4</strong> uploads routed via Firebase Cloud Storage.</li>
+            </ul>
+          </div>
           <div class="cl-item">
             <div class="cl-title">Direct Google Cloud Console Gemini 3.1 Flash-Lite AI &amp; Live Web Grounding</div>
             <ul class="cl-list">
@@ -439,13 +489,7 @@
           <div class="cl-item">
             <div class="cl-title">Cockpit Telemetry, TomTom Live Speed Limits &amp; Mapbox Rider Radar</div>
             <ul class="cl-list">
-              <li>Unified Cockpit Command Dashboard with <code>Trail Readiness 94%</code>, active fleet switcher (e.g. <code>isinwheel H7 PRO</code> / <code>engwe y600</code>), Backroad Field Command range/climb/cold-factor calculators, authentic vector <code>S866 LCD</code> + compass/roll gauges, and <strong>TomTom Live</strong> road speed limit + <strong>Mapbox Streets / Satellite / Dark</strong> map layers with <strong>SOS Flare</strong> beacons.</li>
-            </ul>
-          </div>
-          <div class="cl-item">
-            <div class="cl-title">Country Trail TV &amp; Radio + Zero-Bot Porch Talk, DMs &amp; Live Calls</div>
-            <ul class="cl-list">
-              <li>Live YouTube theater feed (<em>Rural ERides</em>, <em>Global PEV</em>, <em>Music Mixes</em>, 35 curated playlists &amp; Auto-DJ Mix), plus <strong>Porch Talk</strong> with 24h Rider Timeline Stories, 35 post templates, live GPS pin DMs, direct voice/video calls, and Family-Friendly Cloud Sync.</li>
+              <li>Unified Cockpit Command Dashboard with vector <code>S866 LCD</code> + compass/roll gauges, <strong>TomTom Live</strong> road speed limits, <strong>Mapbox Streets / Satellite / Dark</strong> layers with <strong>SOS Flare</strong>, Walkie-Talkie WebRTC mesh AudioFocus, and responsive Compose layout polish.</li>
             </ul>
           </div>
         </div>
@@ -457,7 +501,7 @@
         <div class="section-head">
           <div class="eyebrow">COMPLETE PEV COMMAND SUITE</div>
           <h2>Explore Every Subsystem</h2>
-          <p class="sub">Switch tabs to inspect the telemetry, navigation, AI, media, and community modules live in v66.0.</p>
+          <p class="sub">Switch tabs to inspect the telemetry, navigation, AI, media, and community modules live in <span class="ver-tag">v69.0</span>.</p>
         </div>
 
         <div class="tabs" role="tablist">
@@ -514,15 +558,15 @@
           <div class="card">
             <span class="card-tag">DIRECT ANDROID APK</span>
             <h3>Download from GitHub Releases</h3>
-            <p>Every tagged release (<span class="mono">v66.0</span>) builds, signs, verifies, and publishes <span class="mono">app-release.apk</span>, <span class="mono">app-release.aab</span>, and <span class="mono">SHA256SUMS.txt</span> via GitHub Actions.</p>
+            <p>Every tagged release (<span class="mono ver-tag">v69.0</span>) builds, signs, verifies, and publishes <span class="mono">app-release.apk</span>, <span class="mono">app-release.aab</span>, and <span class="mono">SHA256SUMS.txt</span> via GitHub Actions.</p>
             <div style="margin-top:8px;">
-              <a class="btn btn-primary" id="card-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">Open Latest Release</a>
+              <a class="btn btn-primary" id="card-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">Open Latest Release (<span class="ver-tag">v69.0</span>)</a>
             </div>
           </div>
           <div class="card">
             <span class="card-tag">GOOGLE PLAY CONSOLE</span>
-            <h3>Play Store Compliant Build 66</h3>
-            <p>Built with <span class="mono">versionCode = 66</span>, <span class="mono">targetSdk = 36</span>, zero restricted storage or install permissions, Android Photo Picker, and signed App Bundle (<span class="mono">.aab</span>) ready for Google Play production tracks.</p>
+            <h3>Play Store Compliant <span class="ver-build">Build 69</span></h3>
+            <p>Built with <span class="mono">versionCode = <span class="ver-num">69</span></span>, <span class="mono">targetSdk = 36</span>, zero restricted storage or install permissions, Android Photo Picker, and signed App Bundle (<span class="mono">.aab</span>) ready for Google Play production tracks.</p>
             <div style="margin-top:8px;">
               <a class="btn btn-secondary" href="https://github.com/bradley3398/Rural-ERides-GO-V2/actions" target="_blank" rel="noopener">Open GitHub Actions CI</a>
             </div>
@@ -547,6 +591,7 @@
         <span>"KEEP IT RURAL Y'ALL" &bull; Package <span class="mono">com.aistudio.volttrail.kqrmvx</span></span>
       </div>
       <div class="nav-links">
+        <a href="privacy.html">Privacy Policy</a>
         <a href="https://github.com/bradley3398/Rural-ERides-GO-V2" target="_blank" rel="noopener">GitHub Repo</a>
         <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/issues" target="_blank" rel="noopener">Report Issue</a>
@@ -562,7 +607,7 @@
         {
           label: 'Splash Boot',
           kicker: 'STARTUP & 43-SENSOR BOOT',
-          title: 'v66.0 Driving-Horizon Splash & Live Sensor Check',
+          title: 'Driving-Horizon Splash & Live Sensor Check',
           desc: 'Pre-login boot horizon with active Thanksgiving seasonal garland theme, live hardware SensorManager telemetry (36 / 43 sensors armed), GNSS readiness badge, and multi-constellation GPS/GLONASS/Galileo lock.',
           bullets: [
             'Live Android SensorManager hardware check: ACCEL, GYRO, MAG, 9-DOF, BARO & LIGHT',
@@ -846,6 +891,48 @@
         });
       });
 
+      var navToggle = document.getElementById('nav-toggle');
+      var mobileDrawer = document.getElementById('mobile-nav-drawer');
+      if (navToggle && mobileDrawer) {
+        navToggle.addEventListener('click', function () {
+          var isOpen = mobileDrawer.classList.toggle('open');
+          navToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        mobileDrawer.querySelectorAll('a').forEach(function (link) {
+          link.addEventListener('click', function () {
+            mobileDrawer.classList.remove('open');
+            navToggle.setAttribute('aria-expanded', 'false');
+          });
+        });
+        window.addEventListener('resize', function () {
+          if (window.innerWidth > 860 && mobileDrawer.classList.contains('open')) {
+            mobileDrawer.classList.remove('open');
+            navToggle.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      function syncVersionLabels(rawTag) {
+        if (!rawTag) return;
+        var cleanTag = rawTag.trim();
+        if (!/^v/i.test(cleanTag)) cleanTag = 'v' + cleanTag;
+        var lowerTag = 'v' + cleanTag.slice(1);
+        var upperTag = lowerTag.toUpperCase();
+        var numMatch = lowerTag.match(/(\d+)/);
+        var buildNum = numMatch ? numMatch[1] : '69';
+        var buildLabel = 'Build ' + buildNum;
+        var buildUpper = 'BUILD ' + buildNum;
+
+        document.title = 'Rural ERides GO — Universal PEV Avionics, OEM HUDs, Radar & Gemini AI (' + lowerTag + ')';
+        document.querySelectorAll('.ver-tag').forEach(function (el) { el.textContent = lowerTag; });
+        document.querySelectorAll('.ver-tag-upper').forEach(function (el) { el.textContent = upperTag; });
+        document.querySelectorAll('.ver-build').forEach(function (el) { el.textContent = buildLabel; });
+        document.querySelectorAll('.ver-build-upper').forEach(function (el) { el.textContent = buildUpper; });
+        document.querySelectorAll('.ver-num').forEach(function (el) { el.textContent = buildNum; });
+        var relTagEl = document.getElementById('rel-tag');
+        if (relTagEl) relTagEl.textContent = lowerTag + ' (' + buildLabel + ')';
+      }
+
       fetch('https://api.github.com/repos/' + REPO_SLUG + '/releases/latest', {
         headers: { 'Accept': 'application/vnd.github+json' }
       })
@@ -855,8 +942,11 @@
             document.getElementById('rel-apk').textContent = 'View on GitHub Releases';
             return;
           }
-          var tag = rel.tag_name || 'v66.0';
-          document.getElementById('rel-tag').textContent = rel.name || tag;
+          var tag = rel.tag_name || 'v69.0';
+          syncVersionLabels(tag);
+          if (rel.name && rel.name.indexOf(tag) !== -1) {
+            document.getElementById('rel-tag').textContent = rel.name;
+          }
           var assets = Array.isArray(rel.assets) ? rel.assets : [];
           var apk = assets.find(function (a) { return a.name && a.name.toLowerCase().endsWith('.apk'); });
           var aab = assets.find(function (a) { return a.name && a.name.toLowerCase().endsWith('.aab'); });

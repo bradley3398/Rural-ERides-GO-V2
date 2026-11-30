@@ -734,7 +734,7 @@ fun YoutubeMiniPlayerHost(
 
         LazyColumn(
           modifier = Modifier.fillMaxWidth().weight(1f),
-          contentPadding = PaddingValues(16.dp),
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           if (miniSearchOpen) {
@@ -931,33 +931,36 @@ fun YoutubeMiniPlayerHost(
                 }
               }
               Spacer(Modifier.height(8.dp))
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                   onClick = { socialVm.voltVideo(video.videoId) },
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                   modifier = Modifier.weight(1f).testTag("player_volt_button"),
                 ) {
                   Icon(Icons.Default.ElectricBolt, null, Modifier.size(16.dp))
                   Spacer(Modifier.width(4.dp))
-                  Text("Volt ($volts)", maxLines = 1, softWrap = false)
+                  Text("Volt ($volts)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                   onClick = { activeUser?.uid?.let { socialVm.toggleSaveVideo(it, video) } },
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                   modifier = Modifier.weight(1f).testTag("player_save_vault_button"),
                 ) {
                   Icon(if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null, Modifier.size(16.dp))
                   Spacer(Modifier.width(4.dp))
-                  Text(if (isSaved) "Saved" else "Save Vault", maxLines = 1, softWrap = false)
+                  Text(if (isSaved) "Saved" else "Save Vault", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
               }
               Spacer(Modifier.height(6.dp))
               Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                   onClick = { openInYouTubeApp(context, safeVideoId) },
-                  modifier = Modifier.weight(1.3f).testTag("open_in_youtube_app_button"),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(1.45f).testTag("open_in_youtube_app_button"),
                 ) {
                   Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
                   Spacer(Modifier.width(5.dp))
-                  Text("YouTube App", maxLines = 1, softWrap = false)
+                  Text("Open in YouTube App", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                   onClick = {
@@ -969,11 +972,12 @@ fun YoutubeMiniPlayerHost(
                       }
                     runCatching { context.startActivity(Intent.createChooser(send, "Share PEV Video")) }
                   },
-                  modifier = Modifier.weight(1f).testTag("player_share_video_button"),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(0.95f).testTag("player_share_video_button"),
                 ) {
                   Icon(Icons.Default.Share, null, Modifier.size(16.dp))
                   Spacer(Modifier.width(5.dp))
-                  Text("Share", maxLines = 1, softWrap = false)
+                  Text("Share", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
               }
             }

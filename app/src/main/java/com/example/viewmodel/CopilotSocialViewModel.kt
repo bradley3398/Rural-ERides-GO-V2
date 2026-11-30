@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -11,7 +12,9 @@ import com.example.ai.GeminiModelCatalog
 import com.example.ai.PreRideFlightCheckResult
 import com.example.core.FamilySafetyGuard
 import com.example.core.LiveCloudServices
+import com.example.core.MediaUploadCompressor
 import com.example.data.AppDatabase
+import com.google.firebase.auth.FirebaseAuth
 import com.example.data.BoardComment
 import com.example.data.BoardPost
 import com.example.data.CallSession
@@ -77,6 +80,9 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
 
   private val _copilotBusy = MutableStateFlow(false)
   val copilotBusy: StateFlow<Boolean> = _copilotBusy.asStateFlow()
+
+  private val _mediaUploadProgress = MutableStateFlow<Float?>(null)
+  val mediaUploadProgress: StateFlow<Float?> = _mediaUploadProgress.asStateFlow()
 
   private val _flightCheckState = MutableStateFlow<UiState<PreRideFlightCheckResult>?>(null)
   val flightCheckState: StateFlow<UiState<PreRideFlightCheckResult>?> = _flightCheckState.asStateFlow()
@@ -1503,6 +1509,8 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     speedTrap: Boolean,
     stolenAlert: Boolean,
     externalImageUrl: String = "",
+    mediaUri: Uri? = null,
+    isStory: Boolean = false,
     onDone: () -> Unit,
   ) {
     viewModelScope.launch {
@@ -1518,9 +1526,74 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
         return@launch
       }
       var uploadedUrl = externalImageUrl.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
-      if (bitmap != null) {
-        uploadedUrl = bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+      var uploadedVideoUrl = ""
+      var uploadedThumbnailUrl = ""
+      var uploadedMediaType = if (uploadedUrl.isNotBlank()) "IMAGE" else "NONE"
+      val storageUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+
+      try {
+        if (boundFirebaseAuth && storageUid.isNotBlank() && mediaUri != null) {
+          _mediaUploadProgress.value = 0.05f
+          if (isStory) {
+            val res = MediaUploadCompressor.uploadStoryMedia(ctx, storageUid, mediaUri) { p ->
+              _mediaUploadProgress.value = p
+            }
+            if (res.isVideo) {
+              uploadedVideoUrl = res.mediaUrl
+              uploadedThumbnailUrl = res.thumbnailUrl
+              uploadedUrl = res.thumbnailUrl
+              uploadedMediaType = "VIDEO"
+            } else {
+              uploadedUrl = res.mediaUrl
+              uploadedThumbnailUrl = res.thumbnailUrl
+              uploadedMediaType = "IMAGE"
+            }
+          } else if (MediaUploadCompressor.isVideoUri(ctx, mediaUri)) {
+            val res = MediaUploadCompressor.uploadPostVideo(ctx, storageUid, mediaUri) { p ->
+              _mediaUploadProgress.value = p
+            }
+            uploadedVideoUrl = res.videoUrl
+            uploadedThumbnailUrl = res.thumbnailUrl
+            uploadedUrl = res.thumbnailUrl
+            uploadedMediaType = "VIDEO"
+          } else {
+            uploadedUrl = MediaUploadCompressor.uploadPostImage(ctx, storageUid, mediaUri)
+            uploadedThumbnailUrl = uploadedUrl
+            uploadedMediaType = "IMAGE"
+          }
+        } else if (bitmap != null) {
+          if (boundFirebaseAuth && storageUid.isNotBlank()) {
+            val storageResult =
+              runCatching {
+                _mediaUploadProgress.value = 0.25f
+                if (isStory) {
+                  MediaUploadCompressor.uploadStoryBitmap(storageUid, bitmap).mediaUrl
+                } else {
+                  MediaUploadCompressor.uploadPostImageBitmap(storageUid, bitmap)
+                }
+              }
+            uploadedUrl =
+              storageResult.getOrElse {
+                Log.w(TAG, "Storage image upload fallback to Base64: ${it.message}")
+                bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+              }
+          } else {
+            uploadedUrl = bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+          }
+          uploadedThumbnailUrl = if (uploadedUrl.startsWith("http")) uploadedUrl else ""
+          uploadedMediaType = if (uploadedUrl.isNotBlank()) "IMAGE" else "NONE"
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.e(TAG, "Media upload failed: ${e.message}", e)
+        _socialNotice.value = "Media upload failed: ${e.message ?: "Check network & try again."}"
+        _mediaUploadProgress.value = null
+        return@launch
+      } finally {
+        _mediaUploadProgress.value = null
       }
+
       val formattedPoll = pollOptions.filter { it.isNotBlank() }.map { "$it|0" }
       if (boundFirebaseAuth) {
         communityRepo.createBoardPost(
@@ -1530,6 +1603,9 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
           title = title,
           body = body,
           imageUrl = uploadedUrl,
+          videoUrl = uploadedVideoUrl,
+          thumbnailUrl = uploadedThumbnailUrl,
+          mediaType = uploadedMediaType,
           pollQuestion = pollQuestion,
           pollOptions = formattedPoll,
           priceUsd = priceUsd,
@@ -1550,6 +1626,9 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
             title = title,
             body = body,
             imageUrl = uploadedUrl,
+            videoUrl = uploadedVideoUrl,
+            thumbnailUrl = uploadedThumbnailUrl,
+            mediaType = uploadedMediaType,
             pollQuestion = pollQuestion,
             pollOptions = formattedPoll,
             priceUsd = priceUsd,
@@ -1762,6 +1841,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     bitmap: Bitmap? = null,
     voiceBase64: String = "",
     selfDestructSec: Long = 0L,
+    imageUri: Uri? = null,
     onThreadReady: (String) -> Unit = {},
   ) {
     if (!cloudSyncReady) return
@@ -1778,8 +1858,28 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
         return@launch
       }
       var imgUrl = ""
-      if (bitmap != null) {
-        imgUrl = bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+      val storageUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+      if (boundFirebaseAuth && storageUid.isNotBlank() && imageUri != null) {
+        imgUrl =
+          runCatching {
+            MediaUploadCompressor.uploadDmImage(ctx, storageUid, imageUri)
+          }.getOrElse {
+            Log.w(TAG, "DM Storage upload fallback to Base64: ${it.message}")
+            if (bitmap != null) {
+              bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+            } else ""
+          }
+      } else if (bitmap != null) {
+        imgUrl =
+          if (boundFirebaseAuth && storageUid.isNotBlank()) {
+            runCatching {
+              MediaUploadCompressor.uploadDmImageBitmap(storageUid, bitmap)
+            }.getOrElse {
+              bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+            }
+          } else {
+            bitmapToCloudBase64DataUri(bitmap, maxDimension = 560, initialQuality = 65, maxChars = 155_000)
+          }
       }
       if (boundFirebaseAuth) {
         communityRepo

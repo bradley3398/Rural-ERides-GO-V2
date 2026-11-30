@@ -159,6 +159,7 @@ fun DirectMessagesSheet(
   var activeThreadId by remember { mutableStateOf("") }
   var draftText by remember { mutableStateOf("") }
   var attachedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var attachedUri by remember { mutableStateOf<Uri?>(null) }
   var selfDestructSec by remember { mutableLongStateOf(0L) }
   var recordingVoice by remember { mutableStateOf(false) }
   var translations by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -220,7 +221,10 @@ fun DirectMessagesSheet(
 
   val photoPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri != null) attachedBitmap = decodeSampledBitmap(ctx, uri)
+      if (uri != null) {
+        attachedUri = uri
+        attachedBitmap = decodeSampledBitmap(ctx, uri)
+      }
     }
 
   val speechLauncher =
@@ -292,6 +296,7 @@ fun DirectMessagesSheet(
       selectedPeer = null
       replyTarget = null
       attachedBitmap = null
+      attachedUri = null
       showThreadSearch = false
       threadSearchQuery = ""
     } else {
@@ -1235,6 +1240,7 @@ fun DirectMessagesSheet(
               IconButton(
                 onClick = {
                   attachedBitmap = null
+                  attachedUri = null
                   statusToast = "Removed attached photo."
                 },
                 modifier = Modifier.size(48.dp),
@@ -1366,7 +1372,8 @@ fun DirectMessagesSheet(
                     replyTarget?.let { "> ${it.senderCallsign}: ${it.text.take(80)}\n" }.orEmpty()
                   val txt = (quoted + draftText).trim()
                   val bmp = attachedBitmap
-                  if (txt.isBlank() && bmp == null) {
+                  val uri = attachedUri
+                  if (txt.isBlank() && bmp == null && uri == null) {
                     playCue(VoiceAudioManager.TouchCue.ERROR_THUD)
                     statusToast = "Type a message or attach a photo first."
                     return@Button
@@ -1374,8 +1381,9 @@ fun DirectMessagesSheet(
                   playCue(VoiceAudioManager.TouchCue.MESSAGE_SENT)
                   draftText = ""
                   attachedBitmap = null
+                  attachedUri = null
                   replyTarget = null
-                  socialVm.sendDm(myCallsign, peer.userId, peer.callsign, txt, bmp, "", selfDestructSec) { tid ->
+                  socialVm.sendDm(myCallsign, peer.userId, peer.callsign, txt, bmp, "", selfDestructSec, imageUri = uri) { tid ->
                     activeThreadId = tid
                   }
                   statusToast = "Message sent to ${peer.callsign}."

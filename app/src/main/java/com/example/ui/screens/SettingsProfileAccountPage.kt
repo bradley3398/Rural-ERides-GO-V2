@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.MediaUploadCompressor
 import com.example.data.AuthProviderType
 import com.example.data.ActiveSessionUser
 import com.example.data.MasterSettings
@@ -170,20 +171,39 @@ fun SettingsProfileAccountPage(
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri != null) {
         scope.launch {
-          val encoded =
-            withContext(Dispatchers.IO) {
+          val fbUid = activeUser?.uid?.takeIf { activeUser?.firebaseAuthenticated == true && it.isNotBlank() }
+          val uploadedOrEncoded =
+            if (fbUid != null) {
               runCatching {
-                uriToCloudBase64DataUri(
-                  context = ctx,
-                  uri = uri,
-                  maxDimension = 320,
-                  initialQuality = 76,
-                  maxChars = 90_000,
-                )
-              }.getOrNull().orEmpty()
+                MediaUploadCompressor.uploadAvatar(ctx, fbUid, uri)
+              }.getOrElse {
+                withContext(Dispatchers.IO) {
+                  runCatching {
+                    uriToCloudBase64DataUri(
+                      context = ctx,
+                      uri = uri,
+                      maxDimension = 256,
+                      initialQuality = 78,
+                      maxChars = 60_000,
+                    )
+                  }.getOrNull().orEmpty()
+                }
+              }
+            } else {
+              withContext(Dispatchers.IO) {
+                runCatching {
+                  uriToCloudBase64DataUri(
+                    context = ctx,
+                    uri = uri,
+                    maxDimension = 256,
+                    initialQuality = 78,
+                    maxChars = 60_000,
+                  )
+                }.getOrNull().orEmpty()
+              }
             }
-          if (encoded.isNotBlank()) {
-            avatarBase64 = encoded
+          if (uploadedOrEncoded.isNotBlank()) {
+            avatarBase64 = uploadedOrEncoded
             savedBanner = "New profile photo ready — tap Save Profile to sync."
           } else {
             onStatusMessage("Could not process selected photo.")

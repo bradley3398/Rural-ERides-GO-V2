@@ -359,8 +359,8 @@ fun Pev3dGarageViewer(
   var selectedModelIdx by remember(initialModelIdx) { mutableIntStateOf(initialModelIdx) }
   var motorThrottlePct by remember { mutableFloatStateOf(0.35f) }
 
-  // Technology & Method Selection States (Zero-Crash Studio 3D PBR default)
-  var activeTechEngine by remember { mutableStateOf(Pev3dTechEngine.STUDIO_3D) }
+  // Technology & Method Selection States (Three.js r187 WebGL 2 PBR Showroom default)
+  var activeTechEngine by remember { mutableStateOf(Pev3dTechEngine.WEBGL_2) }
   var inspectMethod by remember { mutableStateOf(Pev3dInspectMethod.ORBIT_TOUCH) }
 
   // 3D Interactive Camera & Animation States
@@ -377,7 +377,9 @@ fun Pev3dGarageViewer(
   var yawVelocityDegPerSec by remember { mutableFloatStateOf(0f) }
   var targetCameraPreset by remember { mutableStateOf<Pair<Float, Float>?>(null) }
   var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-  var gpuBackendLabel by remember { mutableStateOf("Studio 3D PBR • ACES + Rim") }
+  var gpuBackendLabel by remember { mutableStateOf("THREE.JS r187 • WEBGL2 PBR") }
+  var raycastTapSeq by remember { mutableIntStateOf(0) }
+  var raycastTapRequest by remember { mutableStateOf<Pair<Int, Pair<Float, Float>>?>(null) }
 
   // Live Service Results (Zero Mocks — 100% Real API / AI / Weather Calls)
   var aiDiagBusy by remember { mutableStateOf(false) }
@@ -627,7 +629,7 @@ fun Pev3dGarageViewer(
               gpuBackendLabel = when (tech) {
                 Pev3dTechEngine.STUDIO_3D -> "Studio 3D PBR • ACES + Rim"
                 Pev3dTechEngine.OPENGL_ES3 -> "OPENGL ES • GGX PBR"
-                Pev3dTechEngine.WEBGL_2 -> "WEBGL 2.0 • GLB PBR"
+                Pev3dTechEngine.WEBGL_2 -> "THREE.JS r187 • WEBGL2 PBR"
               }
             },
             label = {
@@ -854,6 +856,12 @@ fun Pev3dGarageViewer(
                   yawVelocityDegPerSec = lastDragSpeedYaw
                 }
                 if (totalMoved < 16f) {
+                  if (activeTechEngine == Pev3dTechEngine.WEBGL_2 && viewportSize.width > 0 && viewportSize.height > 0) {
+                    val nx = (downPos.x / viewportSize.width.toFloat()).coerceIn(0f, 1f)
+                    val ny = (downPos.y / viewportSize.height.toFloat()).coerceIn(0f, 1f)
+                    raycastTapSeq++
+                    raycastTapRequest = raycastTapSeq to (nx to ny)
+                  }
                   val hit =
                     latestHotspots
                       .map { it to hypot(it.screenPos.x - downPos.x, it.screenPos.y - downPos.y) }
@@ -919,6 +927,7 @@ fun Pev3dGarageViewer(
           Pev3dTechEngine.WEBGL_2 -> {
             Pev3dWebGlViewport(
               archetype = archetype,
+              modelName = currentModel.name,
               renderMode = renderMode,
               lightingPreset = lightingPreset,
               yawDeg = modelYawDeg,
@@ -934,6 +943,12 @@ fun Pev3dGarageViewer(
               bodyRgb = finish.bodyRgb,
               caliperRgb = finish.caliperRgb,
               ambientTempC = ambientTempC,
+              raycastTapRequest = raycastTapRequest,
+              onPartTapped = { tappedKey ->
+                PEV_COMPONENT_PARTS.firstOrNull { it.key == tappedKey }?.let { matched ->
+                  selectedPart = matched
+                }
+              },
               onBackendChanged = { gpuBackendLabel = it },
               modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
               finish = finish,
@@ -992,7 +1007,7 @@ fun Pev3dGarageViewer(
             }
           }
 
-          Spacer(Modifier.width(8.dp))
+          Spacer(Modifier.width(12.dp))
 
           Surface(
             shape = RoundedCornerShape(10.dp),
@@ -1102,6 +1117,7 @@ fun Pev3dGarageViewer(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Row(
+              modifier = Modifier.weight(1f),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1111,12 +1127,18 @@ fun Pev3dGarageViewer(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = primaryCol,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
               )
             }
+            Spacer(Modifier.width(8.dp))
             Text(
               "${PEV_COMPONENT_PARTS.size} Systems",
               fontSize = 10.sp,
               color = Color.White.copy(alpha = 0.65f),
+              maxLines = 1,
+              softWrap = false,
             )
           }
 

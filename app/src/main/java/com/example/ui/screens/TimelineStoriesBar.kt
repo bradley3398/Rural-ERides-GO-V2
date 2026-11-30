@@ -1,9 +1,12 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +58,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.example.core.MediaUploadCompressor
 import com.example.ui.components.CloudImage
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.PilotAvatarThumb
@@ -72,6 +83,7 @@ data class TimelineStoryItem(
   val authorCallsign: String,
   val avatarBase64: String,
   val mediaUrl: String,
+  val videoUrl: String = "",
   val caption: String,
   val batteryStatus: String,
   val timestampEpoch: Long,
@@ -83,7 +95,7 @@ fun TimelineStoriesBar(
   myAvatar: String,
   stories: List<TimelineStoryItem>,
   cloudSyncReady: Boolean = true,
-  onAddStory: (caption: String, photoBitmap: Bitmap?, mediaUrl: String) -> Unit,
+  onAddStory: (caption: String, photoBitmap: Bitmap?, mediaUrl: String, mediaUri: Uri?) -> Unit,
   onViewStory: (TimelineStoryItem) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -188,32 +200,50 @@ fun TimelineStoriesBar(
     var caption by remember { mutableStateOf("") }
     var mediaUrl by remember { mutableStateOf("") }
     var pickedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var pickedUri by remember { mutableStateOf<Uri?>(null) }
+    var isVideoStory by remember { mutableStateOf(false) }
 
     val storyPhotoPicker =
       rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-          pickedBitmap = decodeSampledBitmap(ctx, uri)
+          pickedUri = uri
+          if (MediaUploadCompressor.isVideoUri(ctx, uri)) {
+            isVideoStory = true
+            pickedBitmap =
+              runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                  retriever.setDataSource(ctx, uri)
+                  retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                  runCatching { retriever.release() }
+                }
+              }.getOrNull()
+          } else {
+            isVideoStory = false
+            pickedBitmap = decodeSampledBitmap(ctx, uri)
+          }
         }
       }
 
     TacticalDialog(
       onDismissRequest = { showAddStoryDialog = false },
       title = "Publish Timeline Story",
-      subtitle = "Live 24-Hour Firestore Trail Highlight",
+      subtitle = "Live 24-Hour Cloud Storage Trail Highlight",
       icon = Icons.Default.ElectricBolt,
       badgeText = "LIVE STORY",
       confirmButton = {
         TacticalButton(
           onClick = {
-            onAddStory(caption.trim(), pickedBitmap, mediaUrl.trim())
+            onAddStory(caption.trim(), if (isVideoStory) null else pickedBitmap, mediaUrl.trim(), pickedUri)
             showAddStoryDialog = false
           },
           enabled = caption.isNotBlank(),
           modifier = Modifier.testTag("publish_story_confirm_button"),
-        ) { Text("Post Story") }
+        ) { Text("Post Story", maxLines = 1, softWrap = false) }
       },
       dismissButton = {
-        TacticalOutlinedButton(onClick = { showAddStoryDialog = false }) { Text("Cancel") }
+        TacticalOutlinedButton(onClick = { showAddStoryDialog = false }) { Text("Cancel", maxLines = 1, softWrap = false) }
       },
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,18 +256,26 @@ fun TimelineStoriesBar(
         )
         TacticalOutlinedButton(
           onClick = {
-            storyPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            storyPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
           },
           modifier = Modifier.fillMaxWidth().testTag("story_pick_photo_button"),
         ) {
-          Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(
+            if (isVideoStory) Icons.Default.Videocam else Icons.Default.PhotoLibrary,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
           Spacer(Modifier.width(6.dp))
-          Text(if (pickedBitmap != null) "Change Selected Photo" else "Pick Trail Photo (Photo Picker)")
+          Text(
+            if (pickedUri != null) "Swap Story Photo / Video" else "Pick Trail Photo or Video",
+            maxLines = 1,
+            softWrap = false,
+          )
         }
         pickedBitmap?.let { bmp ->
           Image(
             bitmap = bmp.asImageBitmap(),
-            contentDescription = "Selected story photo",
+            contentDescription = "Selected story media",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp)),
           )
@@ -255,11 +293,13 @@ fun TimelineStoriesBar(
   }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun StoryViewerDialog(
   story: TimelineStoryItem,
   onDismiss: () -> Unit,
 ) {
+  val ctx = LocalContext.current
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -272,7 +312,28 @@ fun StoryViewerDialog(
           .fillMaxSize()
           .background(Color.Black),
     ) {
-      if (story.mediaUrl.isNotBlank()) {
+      if (story.videoUrl.isNotBlank()) {
+        val exoPlayer =
+          remember(story.videoUrl) {
+            ExoPlayer.Builder(ctx).build().apply {
+              setMediaItem(MediaItem.fromUri(story.videoUrl))
+              prepare()
+              playWhenReady = true
+            }
+          }
+        DisposableEffect(exoPlayer) {
+          onDispose { runCatching { exoPlayer.release() } }
+        }
+        AndroidView(
+          factory = { context ->
+            PlayerView(context).apply {
+              player = exoPlayer
+              useController = true
+            }
+          },
+          modifier = Modifier.fillMaxSize(),
+        )
+      } else if (story.mediaUrl.isNotBlank()) {
         CloudImage(
           source = story.mediaUrl,
           contentDescription = story.caption,

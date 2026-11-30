@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.LiveTelemetrySnapshot
 import com.example.data.MasterSettings
@@ -368,35 +369,49 @@ fun RadarProControlDeck(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           Text(
-            "Pack Avg: ${"%.1f".format(formatSpeedValue(avgPackSpeedKmh, settings.distanceUnit))} ${speedUnitLabel(settings.distanceUnit)}",
+            "Pack Avg: ${"%.1f".format(formatSpeedValue(avgPackSpeedKmh, settings.distanceUnit))} ${speedUnitLabel(settings.distanceUnit)} • Spread: ${"%.1f".format(formatDistValue(convoySpreadKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)}",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
           )
           Text(
-            "Spread: ${"%.1f".format(formatDistValue(convoySpreadKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)}",
-            style = MaterialTheme.typography.labelSmall,
-          )
-          Text(
-            "Range Ring: ${"%.0f".format(formatDistValue(estRangeKm, settings.distanceUnit))}${distUnitLabel(settings.distanceUnit)}",
+            "Range Ring: ${"%.0f".format(formatDistValue(estRangeKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
           )
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           Text(
             text =
               if (lowestBatRider != null) "Lowest Pack: ${lowestBatRider.callsign} (${lowestBatRider.batteryPct}%)"
               else "Convoy Standby (${nearbyRiders.size} active)",
             style = MaterialTheme.typography.labelSmall,
             color = if ((lowestBatRider?.batteryPct ?: 100L) <= 25L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
           )
           Text(
             text = "SOS: $sosCount • Pins: ${meetups.size + hazards.size + waypoints.size}",
             style = MaterialTheme.typography.labelSmall,
             color = if (sosCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            softWrap = false,
           )
         }
       }

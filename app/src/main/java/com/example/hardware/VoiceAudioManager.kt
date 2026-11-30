@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -99,6 +100,8 @@ class VoiceAudioManager(private val context: Context) {
   private var recordingBuffer = ByteArrayOutputStream()
   private var recordingThread: Thread? = null
   @Volatile private var isRecording = false
+  private var voiceFocusRequest: AudioFocusRequest? = null
+  private val voiceFocusChangeListener = AudioManager.OnAudioFocusChangeListener { /* Keep transient voice session */ }
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var activeRingtone: Ringtone? = null
@@ -1836,6 +1839,7 @@ class VoiceAudioManager(private val context: Context) {
   }
 
   fun resetAudioMode() {
+    abandonVoiceAudioFocus()
     runCatching {
       val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1844,6 +1848,51 @@ class VoiceAudioManager(private val context: Context) {
       @Suppress("DEPRECATION")
       runCatching { am.isSpeakerphoneOn = false }
       am.mode = AudioManager.MODE_NORMAL
+    }
+  }
+
+  fun requestVoiceAudioFocus(): Boolean {
+    return try {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val attrs =
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val req =
+          voiceFocusRequest
+            ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+              .setAudioAttributes(attrs)
+              .setAcceptsDelayedFocusGain(false)
+              .setWillPauseWhenDucked(false)
+              .setOnAudioFocusChangeListener(voiceFocusChangeListener)
+              .build()
+              .also { voiceFocusRequest = it }
+        am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+      } else {
+        @Suppress("DEPRECATION")
+        am.requestAudioFocus(
+          voiceFocusChangeListener,
+          AudioManager.STREAM_VOICE_CALL,
+          AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+        ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "AudioFocus request skipped: ${e.message}")
+      false
+    }
+  }
+
+  fun abandonVoiceAudioFocus() {
+    runCatching {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        voiceFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+      } else {
+        @Suppress("DEPRECATION")
+        am.abandonAudioFocus(voiceFocusChangeListener)
+      }
     }
   }
 
@@ -2036,18 +2085,36 @@ class VoiceAudioManager(private val context: Context) {
         AudioFormat.ENCODING_PCM_16BIT,
       )
     if (minBuf <= 0) return false
+    requestVoiceAudioFocus()
     return try {
       playSquelchChirp(isEnd = false, volumePct = volumePct)
-      val rec =
-        AudioRecord(
+      val candidateSources =
+        listOf(
+          MediaRecorder.AudioSource.VOICE_COMMUNICATION,
           MediaRecorder.AudioSource.MIC,
-          voiceSampleRate,
-          AudioFormat.CHANNEL_IN_MONO,
-          AudioFormat.ENCODING_PCM_16BIT,
-          minBuf * 2,
         )
-      if (rec.state != AudioRecord.STATE_INITIALIZED) {
-        rec.release()
+      var initializedRec: AudioRecord? = null
+      for (src in candidateSources) {
+        val candidate =
+          runCatching {
+            AudioRecord(
+              src,
+              voiceSampleRate,
+              AudioFormat.CHANNEL_IN_MONO,
+              AudioFormat.ENCODING_PCM_16BIT,
+              minBuf * 2,
+            )
+          }.getOrNull()
+        if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
+          initializedRec = candidate
+          break
+        } else {
+          runCatching { candidate?.release() }
+        }
+      }
+      val rec = initializedRec
+      if (rec == null) {
+        abandonVoiceAudioFocus()
         return false
       }
       recordingBuffer = ByteArrayOutputStream()
@@ -2066,9 +2133,11 @@ class VoiceAudioManager(private val context: Context) {
       true
     } catch (e: SecurityException) {
       Log.w(TAG, "Mic permission denied: ${e.message}")
+      abandonVoiceAudioFocus()
       false
     } catch (e: Exception) {
       Log.w(TAG, "PTT start error: ${e.message}")
+      abandonVoiceAudioFocus()
       false
     }
   }
@@ -2081,6 +2150,7 @@ class VoiceAudioManager(private val context: Context) {
       recordingThread?.join(400L)
       audioRecord?.release()
       audioRecord = null
+      abandonVoiceAudioFocus()
       playSquelchChirp(isEnd = true, volumePct = volumePct)
       val pcm = recordingBuffer.toByteArray()
       if (pcm.size < 1600) return null
@@ -2089,6 +2159,7 @@ class VoiceAudioManager(private val context: Context) {
       b64 to durationMs
     } catch (e: Exception) {
       Log.w(TAG, "PTT stop error: ${e.message}")
+      abandonVoiceAudioFocus()
       null
     }
   }

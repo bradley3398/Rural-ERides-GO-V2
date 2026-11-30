@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
@@ -127,6 +128,7 @@ fun BoardPostFeedCard(
   onRunSosTriage: () -> Unit,
   onOpenShare: (SocialSharePayload) -> Unit,
   onInspectImage: (String) -> Unit,
+  onInspectVideo: (String, String) -> Unit = { _, _ -> },
   onCopyNotice: (String) -> Unit,
 ) {
   val ctx = LocalContext.current
@@ -496,8 +498,53 @@ fun BoardPostFeedCard(
       }
     }
 
-    // 5. FULL-WIDTH RICH PHOTO MEDIA (TAP TO LIGHTBOX)
-    if (post.imageUrl.isNotBlank()) {
+    // 5. FULL-WIDTH RICH VIDEO OR PHOTO MEDIA
+    val thumbSource = post.thumbnailUrl.ifBlank { post.imageUrl }
+    if (post.videoUrl.isNotBlank()) {
+      Spacer(Modifier.height(10.dp))
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .clickable { onInspectVideo(post.videoUrl, post.title) },
+        contentAlignment = Alignment.Center,
+      ) {
+        if (thumbSource.isNotBlank()) {
+          CloudImage(
+            source = thumbSource,
+            contentDescription = post.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+        Surface(
+          color = Color.Black.copy(alpha = 0.72f),
+          shape = CircleShape,
+          border = BorderStroke(1.5.dp, Color.White),
+          modifier = Modifier.size(58.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "Play Video", tint = Color.White, modifier = Modifier.size(34.dp))
+          }
+        }
+        Surface(
+          color = Color.Black.copy(alpha = 0.65f),
+          shape = RoundedCornerShape(8.dp),
+          modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+        ) {
+          Text(
+            text = "720p Video • Tap to play",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+    } else if (post.imageUrl.isNotBlank()) {
       Spacer(Modifier.height(10.dp))
       Box(
         modifier =

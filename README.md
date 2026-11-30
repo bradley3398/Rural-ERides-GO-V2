@@ -6,16 +6,17 @@
 
   <p>
     <a href="https://bradley3398.github.io/Rural-ERides-GO-V2/"><img src="https://img.shields.io/badge/GitHub%20Pages-Live%20Site-10B981?style=for-the-badge&logo=githubpages&logoColor=white" alt="GitHub Pages" /></a>
-    <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest"><img src="https://img.shields.io/badge/Release-v66.0%20(Build%2066)-6366F1?style=for-the-badge&logo=android&logoColor=white" alt="Release v66.0" /></a>
+    <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest"><img src="https://img.shields.io/badge/Release-v69.0%20(Build%2069)-6366F1?style=for-the-badge&logo=android&logoColor=white" alt="Release v69.0" /></a>
     <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20M3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin & Jetpack Compose" />
-    <img src="https://img.shields.io/badge/3D%20Engine-Hardware%20OpenGL%20ES%20GGX%20PBR-06B6D4?style=for-the-badge" alt="Hardware OpenGL ES GGX PBR" />
+    <img src="https://img.shields.io/badge/3D%20Engine-Three.js%20r187%20WebGL%202-06B6D4?style=for-the-badge" alt="Three.js r187 WebGL 2" />
     <img src="https://img.shields.io/badge/Backend-Firebase%20%26%20Gemini%203.1%20Flash--Lite-F59E0B?style=for-the-badge&logo=firebase&logoColor=white" alt="Firebase & Gemini 3.1 Flash-Lite" />
   </p>
 
   <p>
     <a href="https://bradley3398.github.io/Rural-ERides-GO-V2/">🌐 User Website (GitHub Pages)</a> •
+    <a href="https://bradley3398.github.io/Rural-ERides-GO-V2/privacy.html">🔒 Privacy Policy</a> •
     <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest">📦 Download Latest APK</a> •
-    <a href="#-live-app-screenshots-v660">📸 Screenshots</a> •
+    <a href="#-live-app-screenshots">📸 Screenshots</a> •
     <a href="#-core-features">⚡ Features</a> •
     <a href="#-building-from-source">🛠️ Build Guide</a> •
     <a href="#-release-history">📜 Changelog</a>
@@ -30,7 +31,7 @@
 
 ---
 
-## 📸 Live App Screenshots (v66.0)
+## 📸 Live App Screenshots
 
 <table>
   <tr>
@@ -102,12 +103,12 @@
 | Layer | Technology |
 | :--- | :--- |
 | **UI & Navigation** | Kotlin, Jetpack Compose Material 3, Navigation Compose (`@Serializable` type-safe routes), Adaptive Layouts |
-| **3D PBR Graphics** | Multi-Pipeline 3D Engine: Studio 3D PBR, OpenGL ES 3.0 GGX PBR & WebGL 2.0 GLB Clearcoat (88 Models + 3D Knobby Tires) |
-| **Cloud & Auth** | Firebase Authentication (Google Sign-In via Jetpack `CredentialManager`), Cloud Firestore, Firebase App Check |
-| **Generative AI** | Firebase AI Logic (`Firebase.ai` — Gemini multimodal text, vision, voice, PEV quiz generation & fleet debriefs) |
-| **Maps & Live Data** | OSMDroid, FusedLocationProvider, Open-Meteo, RainViewer, Nominatim, Overpass OSM, OSRM, Open-Elevation |
+| **3D PBR Graphics** | **Three.js r187 (0.187.0) WebGL 2** Showroom (`WebViewAssetLoader` + `.glb` archetypes, ACES Filmic PBR, `PCFShadowMap`, `Raycaster`) + OpenGL ES 3.0 GGX PBR (88 Models) |
+| **Cloud, Auth & Media Storage** | Firebase Authentication (Google Sign-In via `CredentialManager`), Cloud Firestore, Supabase GoTrue Sync, **Firebase Cloud Storage** (EXIF-stripped **WebP** images + **Media3 Transformer** 720p MP4 video & Frame #1 WebP thumbnails) |
+| **Generative AI** | **Direct Google Cloud Console Gemini 3.1 Flash-Lite** (`DirectGeminiRestClient` over HTTPS with model fallback, vision AR inspection, Live Web Grounding, Co-Pilot, and Family-Friendly Safety Shield) |
+| **Maps & Live Telemetry** | **TomTom Live** road speed limits, **Mapbox** Radar & Directions layers, OSMDroid, FusedLocationProvider, 9-DOF AHRS, Open-Meteo, RainViewer, Overpass OSM, OSRM, Open-Elevation |
 | **Local Storage** | Native SQLite Vault (offline cache), Jetpack DataStore (preferences) |
-| **Camera & Media** | CameraX, Android Photo Picker (`PickVisualMedia`), Media3 / ExoPlayer, Coil |
+| **Camera, Audio & Media** | CameraX, Android Photo Picker (`PickVisualMedia`), Android Media3 (`ExoPlayer` / `Transformer`), WebRTC Walkie-Talkie Mesh, Coil |
 
 ---
 
@@ -115,29 +116,30 @@
 
 ### Prerequisites
 - **JDK 21**, **Gradle 9.3.1**, and **Android SDK** (`compileSdk 36`, `targetSdk 36`, `minSdk 24`)
-- Firebase project configured with `app/google-services.json` (Authentication + Firestore + AI Logic + App Check)
+- Firebase project configured with `app/google-services.json` (Authentication + Firestore + Cloud Storage)
 - Optional API keys configured in `.env` (see `.env.example` — never hardcode keys in source files)
 
 ### Commands
 ```bash
-# Build Release AAB & APK
-gradle :app:bundleRelease :app:assembleRelease
+# Build Debug & Release APKs / AABs
+./gradlew :app:assembleDebug :app:bundleRelease :app:assembleRelease
 
 # Run Local JVM & Robolectric Unit Tests
-gradle :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest
 ```
 
 ### Automated GitHub Actions Releases & GitHub Pages
-- **Publish a New Release (`.github/workflows/android-release-sign.yml`)**: Open **Actions → Build, Sign & Publish Release → Run workflow** (or push a tag like `git tag v59.0 && git push origin v59.0`) to build, sign, and verify the Release AAB & APK and publish a GitHub Release with SHA-256 checksums.
-- **Deploy User Website (`.github/workflows/deploy-github-pages.yml`)**: Automatically deploys `./public` to `https://bradley3398.github.io/Rural-ERides-GO-V2/` on pushes to `main` or manual dispatch.
+- **Publish a New Release (`.github/workflows/android-release-sign.yml`)**: Open **Actions → Android Signed Release (Google Play) → Run workflow** (or push a tag like `git tag v69.0 && git push origin v69.0`) to build, sign, and verify the Release AAB & APK and publish a GitHub Release with SHA-256 checksums.
+- **Deploy User Website (`.github/workflows/deploy-github-pages.yml`)**: Automatically deploys `./public` (`index.html` + `privacy.html`) to `https://bradley3398.github.io/Rural-ERides-GO-V2/` on pushes to `main` or manual dispatch.
 
-> **Note:** Configure optional CI signing & cloud secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, `GOOGLE_SERVICES_JSON_BASE64`, `ENV_FILE_BASE64`) in GitHub **Settings → Secrets and variables → Actions**. Never commit credentials or modify keystore files.
+> **Note:** Configure optional CI signing & cloud secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, `GOOGLE_SERVICES_JSON_BASE64`, `ENV_FILE_BASE64`) in GitHub **Settings → Secrets and variables → Actions**. Never commit credentials or modify keystore files.
 
 ---
 
 ## 📜 Release History
 
-- **v66.0 (Latest — Build 66)**: Updated Play Console release build (`versionCode = 66`, `versionName = "66.0"`), verified live direct Google Cloud Console Gemini REST integration (`gemini-3.1-flash-lite` default + live web grounding, Barn Mechanic AI, Backroad Co-Pilot, Live Board AI Polish & Family-Friendly Media Shield), and refreshed the GitHub Pages showcase & README with all 12 real-device v66.0 screenshots.
+- **v69.0 (Latest — Build 69)**: Upgraded the 88-model 3D Garage Showroom to **Three.js r187 WebGL 2 PBR** via `WebViewAssetLoader`, replaced legacy Base64 post/story/DM uploads with **Firebase Cloud Storage** (**EXIF-stripped WebP** photos + **Media3 Transformer** 720p MP4 videos & thumbnails), fixed Walkie-Talkie microphone `AudioFocus` & PTT layout, fixed HUD/Radar text wrapping, added Google Play `public/privacy.html`, and streamlined the mobile GitHub Pages header & dynamic version sync.
+- **v66.0–v68.0 (Builds 66–68)**: Verified live direct Google Cloud Console Gemini 3.1 Flash-Lite REST integration (Barn Mechanic AI, Backroad Co-Pilot, Live Board AI Polish & Family-Friendly Media Shield), TomTom Live speed limits, Mapbox Radar, and refreshed the GitHub Pages showcase with 12 real-device screenshots.
 - **v65.0 (Build 65)**: Switched all Gemini AI, Vision AR, Co-Pilot, Studio Hub, Family Safety, and Neural TTS calls to direct Cloud Console Gemini REST (`DirectGeminiRestClient.kt`) using `gemini-3.1-flash-lite` as the app-wide default model.
 - **v60.0–v61.0 (Builds 60–61)**: Rebuilt live two-way CameraX video & G.711 voice calling, fixed YouTube in-app playback with hardware-accelerated WebView + Mobile Web fallback, added HUD Sensor Info & Multi-Axis Calibration, redesigned Settings & Rider Profile, added Family-Friendly Safety Shield, and rolled out universal phone & tablet safe-area layout framing.
 - **v59.0 (Build 59)**: Permanently purged stale/orphaned Play Pre-Launch test pilots (`SHADOW_*`, `VALKYRIEONE`) from DMs, Boards, and Cloud Firestore `radar_riders` with admin cleanup rules and strict 5-minute live radar freshness; upgraded the pre-login Startup Loading Screen with new golden-hour driving-horizon artwork, a live forward-driving perspective road & headlight motion animation, dynamic current-theme color matching, full Holiday canopy garlands & particles, and a live Android `SensorManager` hardware sensor counter (`X / Y Sensors Loaded`) with armed subsystem chips; and added an interactive App Screenshot Carousel to the GitHub Pages site.

@@ -61,6 +61,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -128,6 +130,7 @@ fun WalkieTalkieSheet(
   LaunchedEffect(activeChannel, hasMic, myUid) {
     radarVm.joinWalkiePresence(myCallsign, true)
     if (hasMic && myUid.isNotBlank()) {
+      radarVm.audio.requestVoiceAudioFocus()
       radarVm.audio.setCallSpeakerphone(speakerphoneOn)
       radarVm.sendWalkieWebRtcSignal(
         callsign = myCallsign,
@@ -388,11 +391,17 @@ fun WalkieTalkieSheet(
             border = BorderStroke(4.dp, MaterialTheme.colorScheme.outline),
             modifier =
               Modifier
-                .size(138.dp)
+                .size(168.dp)
                 .testTag("walkie_ptt_button")
-                .pointerInput(activeChannel, myCallsign, settings.globalVolume) {
+                .pointerInput(activeChannel, myCallsign, settings.globalVolume, hasMic) {
                   detectTapGestures(
                     onPress = {
+                      if (!hasMic) {
+                        micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        return@detectTapGestures
+                      }
+                      radarVm.audio.requestVoiceAudioFocus()
+                      radarVm.audio.setCallSpeakerphone(speakerphoneOn)
                       livePttHeld = true
                       radarVm.setLiveChannelSpeaker(myCallsign, true, settings.globalVolume)
                       tryAwaitRelease()
@@ -405,7 +414,7 @@ fun WalkieTalkieSheet(
                 },
           ) {
             Column(
-              modifier = Modifier.fillMaxSize(),
+              modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
               verticalArrangement = Arrangement.Center,
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -415,16 +424,25 @@ fun WalkieTalkieSheet(
                 modifier = Modifier.size(38.dp),
                 tint = MaterialTheme.colorScheme.onPrimary,
               )
+              Spacer(Modifier.height(4.dp))
               Text(
                 if (livePttHeld) "LIVE TX" else if (handsFreeOpenMic) "OPEN MIC" else "HOLD TO TALK",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
               )
               Text(
                 "WebRTC Zero-Delay",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -440,7 +458,12 @@ fun WalkieTalkieSheet(
           FilterChip(
             selected = transmitting && !livePttHeld && !handsFreeOpenMic,
             onClick = {
-              if (!transmitting) {
+              if (!hasMic) {
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+              } else if (!transmitting) {
+                livePttHeld = false
+                handsFreeOpenMic = false
+                webViewRef?.evaluateJavascript("window.releaseWalkieMic && window.releaseWalkieMic();", null)
                 radarVm.beginPtt(myCallsign, settings.globalVolume)
               } else {
                 radarVm.endPtt(myCallsign, settings.globalVolume)
@@ -527,7 +550,13 @@ function reportStatus(msg) {
 }
 
 async function ensureLocalAudio() {
-  if (localStream) return localStream;
+  if (localStream && localStream.getAudioTracks().some(t => t.readyState === 'live')) {
+    return localStream;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    reportStatus('WebRTC Audio Standby (Mic unavailable)');
+    return null;
+  }
   try {
     localStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -537,10 +566,27 @@ async function ensureLocalAudio() {
     reportStatus('WebRTC Audio Ready • Hold PTT or Open-Mic');
     return localStream;
   } catch (e) {
-    reportStatus('Mic Error: ' + e.message);
-    return null;
+    try {
+      await new Promise(r => setTimeout(r, 180));
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      localStream.getAudioTracks().forEach(t => t.enabled = micEnabled);
+      reportStatus('WebRTC Audio Ready • Hold PTT or Open-Mic');
+      return localStream;
+    } catch (fallbackErr) {
+      reportStatus('WebRTC Mic Standby (' + (fallbackErr.name || 'busy') + ')');
+      return null;
+    }
   }
 }
+
+window.releaseWalkieMic = () => {
+  micEnabled = false;
+  if (localStream) {
+    localStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+    localStream = null;
+  }
+  reportStatus('Async Voice Note Recording...');
+};
 
 async function getOrCreatePeer(peerUid) {
   if (peers[peerUid]) return peers[peerUid];
@@ -641,6 +687,7 @@ window.onWalkieSignal = async (fromUid, fromCallsign, type, payloadStr) => {
 
 window.setWalkieMicEnabled = async (enabled) => {
   micEnabled = !!enabled;
+  if (!micEnabled && !localStream) return;
   const s = await ensureLocalAudio();
   if (s) s.getAudioTracks().forEach(t => t.enabled = micEnabled);
 };
@@ -650,7 +697,7 @@ window.setWalkieSpeakerMuted = (muted) => {
   document.querySelectorAll('#audioPool audio').forEach(a => a.muted = speakerMuted);
 };
 
-ensureLocalAudio();
+reportStatus('WebRTC Audio Ready • Hold PTT or Open-Mic');
 </script>
 </body>
 </html>

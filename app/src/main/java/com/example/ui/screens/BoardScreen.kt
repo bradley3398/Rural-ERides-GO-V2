@@ -167,6 +167,7 @@ fun BoardScreen(
   var activeCommentPost by remember { mutableStateOf<BoardPost?>(null) }
   var inspectedPilot by remember { mutableStateOf<PublicPilotProfile?>(null) }
   var lightboxImageUrl by remember { mutableStateOf<String?>(null) }
+  var activeVideoPlayback by remember { mutableStateOf<Pair<String, String>?>(null) }
   var translatedPosts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var socialSharePayload by remember { mutableStateOf<SocialSharePayload?>(null) }
   var localNotice by remember { mutableStateOf("") }
@@ -253,7 +254,7 @@ fun BoardScreen(
             (selectedCategory == "ALL" || p.category == selectedCategory) &&
             (!urgentOnly || p.helpNeeded || p.speedTrap || p.stolenAlert || p.category == "SOS" || p.category == "STOLEN") &&
             (!hasPollOnly || p.pollQuestion.isNotBlank()) &&
-            (!withPhotoOnly || p.imageUrl.isNotBlank()) &&
+            (!withPhotoOnly || p.imageUrl.isNotBlank() || p.videoUrl.isNotBlank()) &&
             (maxMarketPrice <= 0.0 || (p.priceUsd > 0.0 && p.priceUsd <= maxMarketPrice)) &&
             (searchQuery.isBlank() ||
               p.title.contains(searchQuery, true) ||
@@ -743,7 +744,7 @@ fun BoardScreen(
                       .filter { p ->
                         val createdSec = p.createdAt?.seconds ?: 0L
                         val isRecent = createdSec == 0L || createdSec >= cutoffSec
-                        isRecent && (p.body.contains("#TrailStory", ignoreCase = true) || p.imageUrl.isNotBlank() || p.telemetrySummary.isNotBlank())
+                        isRecent && (p.body.contains("#TrailStory", ignoreCase = true) || p.imageUrl.isNotBlank() || p.videoUrl.isNotBlank() || p.telemetrySummary.isNotBlank())
                       }
                       .take(15)
                       .map { p ->
@@ -752,7 +753,8 @@ fun BoardScreen(
                           userId = p.userId,
                           authorCallsign = p.authorCallsign.ifBlank { "PILOT" },
                           avatarBase64 = pilotsByUid[p.userId]?.avatarBase64.orEmpty(),
-                          mediaUrl = p.imageUrl,
+                          mediaUrl = p.thumbnailUrl.ifBlank { p.imageUrl },
+                          videoUrl = p.videoUrl,
                           caption = p.body.replace("#TrailStory", "").trim().ifBlank { p.title },
                           batteryStatus = p.telemetrySummary,
                           timestampEpoch = p.createdAt?.seconds ?: (System.currentTimeMillis() / 1000L),
@@ -764,7 +766,7 @@ fun BoardScreen(
                   myAvatar = myAvatar,
                   stories = liveStories,
                   cloudSyncReady = cloudSyncReady,
-                  onAddStory = { caption, photoBmp, mediaUrl ->
+                  onAddStory = { caption, photoBmp, mediaUrl, storyUri ->
                     socialVm.createPost(
                       callsign = callsign,
                       badge = settings.pilotRankBadge,
@@ -781,7 +783,9 @@ fun BoardScreen(
                       speedTrap = false,
                       stolenAlert = false,
                       externalImageUrl = mediaUrl,
-                      onDone = { localNotice = "Live 24h Trail Story published to Firestore!" },
+                      mediaUri = storyUri,
+                      isStory = true,
+                      onDone = { localNotice = "Live 24h Trail Story published!" },
                     )
                   },
                   onViewStory = { story -> activeStory = story },
@@ -1349,6 +1353,7 @@ fun BoardScreen(
                   onRunSosTriage = { socialVm.runSosAiTriage(post, settings.aiModelId) },
                   onOpenShare = { socialSharePayload = it },
                   onInspectImage = { url -> lightboxImageUrl = url },
+                  onInspectVideo = { vUrl, vTitle -> activeVideoPlayback = vUrl to vTitle },
                   onCopyNotice = { msg -> localNotice = msg },
                 )
               }
@@ -1373,7 +1378,7 @@ fun BoardScreen(
       initialHelpNeeded = composerHelp,
       initialStolenAlert = composerStolen,
       onDismiss = { showComposer = false },
-      onPublish = { cat, title, body, bmp, pollQ, pollOpts, price, loc, tel, help, trap, stolen ->
+      onPublish = { cat, title, body, bmp, pickedUri, pollQ, pollOpts, price, loc, tel, help, trap, stolen ->
         socialVm.createPost(
           callsign = callsign,
           badge = settings.pilotRankBadge,
@@ -1389,6 +1394,7 @@ fun BoardScreen(
           helpNeeded = help,
           speedTrap = trap,
           stolenAlert = stolen,
+          mediaUri = pickedUri,
           onDone = { showComposer = false },
         )
       },
@@ -1411,6 +1417,14 @@ fun BoardScreen(
 
   lightboxImageUrl?.let { url ->
     PostImageLightboxDialog(imageUrl = url, onDismiss = { lightboxImageUrl = null })
+  }
+
+  activeVideoPlayback?.let { (vUrl, vTitle) ->
+    com.example.ui.components.CloudVideoPlayerDialog(
+      videoUrl = vUrl,
+      title = vTitle,
+      onDismiss = { activeVideoPlayback = null },
+    )
   }
 
   activeCommentPost?.let { p ->

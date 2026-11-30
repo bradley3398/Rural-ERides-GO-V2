@@ -17,6 +17,9 @@ local.properties
 .env
 .aistudio/
 public/assets/aistudio/
+gradle/release-keystore.base64
+*.jks
+*.keystore
 debug.keystore
 *.apk
 *.aab

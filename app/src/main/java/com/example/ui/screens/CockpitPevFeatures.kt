@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.PevBatteryPhysics
 import com.example.data.LiveTelemetrySnapshot
@@ -451,11 +452,21 @@ fun PevAccelBrakeTimerCard(
   }
 
   TacticalCard(highlight = armed, title = "Acceleration & Braking Timer") {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.Timer, null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(6.dp))
-        Text("GPS + IMU PERFORMANCE BENCHMARK", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(
+          "GPS + IMU PERFORMANCE BENCHMARK",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
       Text(
         when {
@@ -465,6 +476,8 @@ fun PevAccelBrakeTimerCard(
         },
         style = MaterialTheme.typography.labelSmall,
         color = if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
       )
     }
     Spacer(Modifier.height(6.dp))

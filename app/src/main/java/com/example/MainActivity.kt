@@ -600,6 +600,7 @@ fun VoltTrailRootApp(
                                   .widthIn(max = 760.dp)
                               else ->
                                 Modifier
+                                  .navigationBarsPadding()
                                   .padding(bottom = miniPlayerBottomOffset)
                                   .widthIn(max = 760.dp)
                             }

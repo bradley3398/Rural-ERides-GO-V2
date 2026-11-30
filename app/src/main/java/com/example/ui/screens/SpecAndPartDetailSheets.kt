@@ -308,12 +308,19 @@ fun ExpandedPevSpecDetailSheet(
         // 1. MULTI-PHOTO LIVE GALLERY
         item {
           TacticalCard(highlight = true) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(
+              Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
               Text(
                 "PRODUCT PHOTO GALLERY (${galleryImages.size} PHOTOS)",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
               )
               TextButton(
                 onClick = {
@@ -327,7 +334,7 @@ fun ExpandedPevSpecDetailSheet(
                   Icon(Icons.Default.Refresh, null, Modifier.size(15.dp))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text("Refresh Photos", style = MaterialTheme.typography.labelSmall)
+                Text("Refresh Photos", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
               }
             }
             Spacer(Modifier.height(6.dp))

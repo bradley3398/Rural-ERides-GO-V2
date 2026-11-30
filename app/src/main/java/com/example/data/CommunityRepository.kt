@@ -164,6 +164,9 @@ class CommunityRepository(
     title: String,
     body: String,
     imageUrl: String = "",
+    videoUrl: String = "",
+    thumbnailUrl: String = "",
+    mediaType: String = "",
     pollQuestion: String = "",
     pollOptions: List<String> = emptyList(),
     priceUsd: Double = 0.0,
@@ -200,6 +203,14 @@ class CommunityRepository(
           category
         } else "UNIVERSAL"
 
+      val normalizedMediaType =
+        when {
+          mediaType in listOf("NONE", "IMAGE", "VIDEO") -> mediaType
+          videoUrl.isNotBlank() -> "VIDEO"
+          imageUrl.isNotBlank() -> "IMAGE"
+          else -> "NONE"
+        }
+
       db.collection("board_posts")
         .document(postId)
         .set(
@@ -211,6 +222,9 @@ class CommunityRepository(
             "title" to title.trim().take(120).ifBlank { "Transmission" },
             "body" to body.trim().take(3000),
             "imageUrl" to imageUrl.take(175_000),
+            "videoUrl" to videoUrl.take(2048),
+            "thumbnailUrl" to thumbnailUrl.take(2048),
+            "mediaType" to normalizedMediaType,
             "pollQuestion" to pollQuestion.trim().take(160),
             "pollOptions" to pollOptions.take(6),
             "priceUsd" to priceUsd.coerceIn(0.0, 100000.0),

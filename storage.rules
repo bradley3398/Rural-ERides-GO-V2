@@ -1,0 +1,80 @@
+rules_version = '2';
+
+// Firebase Cloud Storage Security Rules for Rural ERides GO V2
+// Paths match MediaUploadCompressor.kt:
+//   posts/images/{userId}/{fileName}
+//   posts/videos/{userId}/{fileName}
+//   stories/{userId}/{fileName}
+//   dms/{userId}/{fileName}
+//   avatars/{userId}/{fileName}
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isSafeImage() {
+      return request.resource != null &&
+             request.resource.size <= 2 * 1024 * 1024 &&
+             request.resource.contentType.matches('image/(webp|jpeg|png)');
+    }
+
+    function isSafeVideo() {
+      return request.resource != null &&
+             request.resource.size <= 25 * 1024 * 1024 &&
+             request.resource.contentType == 'video/mp4';
+    }
+
+    function isSafeStoryMedia() {
+      return request.resource != null &&
+             request.resource.size <= 15 * 1024 * 1024 &&
+             (request.resource.contentType.matches('image/(webp|jpeg|png)') ||
+              request.resource.contentType == 'video/mp4');
+    }
+
+    // Porch Talk Post Images (<= 2 MB WebP/JPEG/PNG)
+    match /posts/images/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isSafeImage();
+      allow delete: if isOwner(userId);
+    }
+
+    // Porch Talk Post Videos (<= 25 MB H.264/AAC MP4)
+    match /posts/videos/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isSafeVideo();
+      allow delete: if isOwner(userId);
+    }
+
+    // 24-Hour Timeline Stories (<= 15 MB WebP image or MP4 video)
+    match /stories/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isSafeStoryMedia();
+      allow delete: if isOwner(userId);
+    }
+
+    // Direct Message Images (<= 2 MB WebP/JPEG/PNG)
+    match /dms/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isSafeImage();
+      allow delete: if isOwner(userId);
+    }
+
+    // Pilot & Vehicle Avatars / Rig Photos (<= 2 MB WebP/JPEG/PNG)
+    match /avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isSafeImage();
+      allow delete: if isOwner(userId);
+    }
+
+    // Deny all other paths by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

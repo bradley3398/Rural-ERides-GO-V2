@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,9 +32,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,12 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.MediaUploadCompressor
 import com.example.data.BoardPost
 import com.example.ui.components.TacticalButton
 import com.example.ui.components.TacticalCard
@@ -98,6 +105,7 @@ fun PostComposerDialog(
     title: String,
     body: String,
     bitmap: Bitmap?,
+    mediaUri: Uri?,
     pollQ: String,
     pollOpts: List<String>,
     priceUsd: Double,
@@ -110,10 +118,13 @@ fun PostComposerDialog(
 ) {
   val ctx = LocalContext.current
   val chrome = LocalTacticalChrome.current
+  val uploadProgress by socialVm.mediaUploadProgress.collectAsStateWithLifecycle()
   var category by remember(initialCategory) { mutableStateOf(initialCategory.ifBlank { "UNIVERSAL" }) }
   var title by remember(initialTitle) { mutableStateOf(initialTitle) }
   var body by remember(initialBody) { mutableStateOf(initialBody) }
   var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var mediaUri by remember { mutableStateOf<Uri?>(null) }
+  var isVideoSelected by remember { mutableStateOf(false) }
   var pollQ by remember { mutableStateOf("") }
   var pollOpt1 by remember { mutableStateOf("") }
   var pollOpt2 by remember { mutableStateOf("") }
@@ -129,7 +140,26 @@ fun PostComposerDialog(
 
   val picker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri != null) bitmap = decodeSampledBitmap(ctx, uri)
+      if (uri != null) {
+        mediaUri = uri
+        if (MediaUploadCompressor.isVideoUri(ctx, uri)) {
+          isVideoSelected = true
+          val thumb =
+            runCatching {
+              val retriever = MediaMetadataRetriever()
+              try {
+                retriever.setDataSource(ctx, uri)
+                retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+              } finally {
+                runCatching { retriever.release() }
+              }
+            }.getOrNull()
+          bitmap = thumb
+        } else {
+          isVideoSelected = false
+          bitmap = decodeSampledBitmap(ctx, uri)
+        }
+      }
     }
 
   val hashtagSuggestions =
@@ -153,7 +183,8 @@ fun PostComposerDialog(
             category,
             title,
             body,
-            bitmap,
+            if (isVideoSelected) null else bitmap,
+            mediaUri,
             pollQ,
             listOf(pollOpt1, pollOpt2, pollOpt3, pollOpt4).filter { it.isNotBlank() },
             priceStr.toDoubleOrNull() ?: 0.0,
@@ -164,12 +195,16 @@ fun PostComposerDialog(
             stolenAlert,
           )
         },
-        enabled = (title.isNotBlank() || body.isNotBlank()) && draftSafetyCheck.allowed,
+        enabled = uploadProgress == null && (title.isNotBlank() || body.isNotBlank()) && draftSafetyCheck.allowed,
         modifier = Modifier.testTag("composer_transmit_button"),
       ) {
         Icon(Icons.Default.Send, null, Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text("Transmit Live", maxLines = 1, softWrap = false)
+        Text(
+          text = if (uploadProgress != null) "Uploading..." else "Transmit Live",
+          maxLines = 1,
+          softWrap = false,
+        )
       }
     },
     dismissButton = {
@@ -267,16 +302,39 @@ fun PostComposerDialog(
           Text("AI Polish", maxLines = 1, softWrap = false)
         }
         TacticalOutlinedButton(
-          onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+          onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
           modifier = Modifier.weight(1f),
         ) {
-          Icon(Icons.Default.PhotoLibrary, null, Modifier.size(16.dp))
+          Icon(
+            if (isVideoSelected) Icons.Default.Videocam else Icons.Default.PhotoLibrary,
+            null,
+            Modifier.size(16.dp),
+          )
           Spacer(Modifier.width(4.dp))
-          Text(if (bitmap != null) "Swap Photo" else "Add Photo", maxLines = 1, softWrap = false)
+          Text(
+            if (mediaUri != null || bitmap != null) "Swap Media" else "Photo / Video",
+            maxLines = 1,
+            softWrap = false,
+          )
         }
       }
 
-      if (bitmap != null) {
+      uploadProgress?.let { progress ->
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            if (isVideoSelected) "Transcoding 720p H.264 & Uploading (${(progress * 100).toInt()}%)..."
+            else "Optimizing WebP & Uploading to Cloud Storage...",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          LinearProgressIndicator(
+            progress = { progress.coerceIn(0.05f, 1f) },
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+
+      if (bitmap != null || mediaUri != null) {
         Box(
           modifier =
             Modifier
@@ -284,14 +342,41 @@ fun PostComposerDialog(
               .clip(chrome.smallShape)
               .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), chrome.smallShape),
         ) {
-          Image(
-            bitmap = bitmap!!.asImageBitmap(),
-            contentDescription = "Attached photo preview",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(130.dp),
-          )
+          if (bitmap != null) {
+            Image(
+              bitmap = bitmap!!.asImageBitmap(),
+              contentDescription = if (isVideoSelected) "Attached video frame preview" else "Attached photo preview",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxWidth().height(130.dp),
+            )
+          } else {
+            Box(
+              modifier = Modifier.fillMaxWidth().height(90.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text("Video Clip Ready (720p H.264 Compress)", style = MaterialTheme.typography.labelMedium)
+            }
+          }
+          if (isVideoSelected) {
+            Surface(
+              color = Color.Black.copy(alpha = 0.72f),
+              shape = chrome.smallShape,
+              modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+            ) {
+              Text(
+                "720p H.264 • Max 60s",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+              )
+            }
+          }
           IconButton(
-            onClick = { bitmap = null },
+            onClick = {
+              bitmap = null
+              mediaUri = null
+              isVideoSelected = false
+            },
             modifier =
               Modifier
                 .align(Alignment.TopEnd)
@@ -300,7 +385,7 @@ fun PostComposerDialog(
                 .clip(chrome.smallShape)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
           ) {
-            Icon(Icons.Default.Close, contentDescription = "Remove Photo", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Close, contentDescription = "Remove Media", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
           }
         }
       }

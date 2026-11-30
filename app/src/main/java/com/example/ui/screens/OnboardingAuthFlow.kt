@@ -947,14 +947,30 @@ fun AuthLoginScreen(
           }
 
           Spacer(Modifier.height(6.dp))
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Text(
               "v${BuildConfig.VERSION_NAME} • GPS • Offline Vault • Cloud Sync",
               style = MaterialTheme.typography.labelSmall,
               color = Color(0xFF94A3B8),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { showPrivacyInfo = !showPrivacyInfo }) {
-              Text(if (showPrivacyInfo) "Hide Info" else "Privacy & Safety", fontSize = 11.sp, color = accentEmerald)
+            TextButton(
+              onClick = { showPrivacyInfo = !showPrivacyInfo },
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+              Text(
+                if (showPrivacyInfo) "Hide Info" else "Privacy & Safety",
+                fontSize = 11.sp,
+                color = accentEmerald,
+                maxLines = 1,
+                softWrap = false,
+              )
             }
           }
           AnimatedVisibility(visible = showPrivacyInfo) {

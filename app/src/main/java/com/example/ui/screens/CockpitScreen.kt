@@ -1413,19 +1413,19 @@ fun CockpitScreen(
           }
           Spacer(Modifier.height(6.dp))
           SpeedometerHudGauge(telemetry = telemetry, settings = settings)
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            StatPill("TRIP", "${"%.2f".format(dispDist)} ${distUnitLabel(settings.distanceUnit)}")
-            StatPill("AVG", "${"%.1f".format(formatSpeedValue(telemetry.avgSpeedKmh, settings.distanceUnit))} ${speedUnitLabel(settings.distanceUnit)}")
-            StatPill("RANGE", "${"%.1f".format(formatDistValue(estRemKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)}")
-            StatPill("TIME", "%02d:%02d".format(telemetry.elapsedSec / 60, telemetry.elapsedSec % 60))
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatPill("TRIP", "${"%.2f".format(dispDist)} ${distUnitLabel(settings.distanceUnit)}", Modifier.weight(1f))
+            StatPill("AVG", "${"%.1f".format(formatSpeedValue(telemetry.avgSpeedKmh, settings.distanceUnit))} ${speedUnitLabel(settings.distanceUnit)}", Modifier.weight(1f))
+            StatPill("RANGE", "${"%.1f".format(formatDistValue(estRemKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)}", Modifier.weight(1f))
+            StatPill("TIME", "%02d:%02d".format(telemetry.elapsedSec / 60, telemetry.elapsedSec % 60), Modifier.weight(1f))
           }
           if (settings.dashboardDensity != "minimal") {
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-              StatPill("EFFICIENCY", effStr)
-              StatPill("ENERGY LEFT", "${remWh.toInt()} Wh")
-              StatPill("LEAN / G", "${telemetry.rollDeg.toInt()}° / ${"%.1f".format(telemetry.peakG)}G")
-              StatPill("GPS SATS", if (telemetry.satellitesVisible > 0) "${telemetry.satellitesUsed}/${telemetry.satellitesVisible}" else "±${telemetry.gpsAccuracyM.toInt()}m")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              StatPill("EFFICIENCY", effStr, Modifier.weight(1f))
+              StatPill("ENERGY LEFT", "${remWh.toInt()} Wh", Modifier.weight(1f))
+              StatPill("LEAN / G", "${telemetry.rollDeg.toInt()}° / ${"%.1f".format(telemetry.peakG)}G", Modifier.weight(1f))
+              StatPill("GPS SATS", if (telemetry.satellitesVisible > 0) "${telemetry.satellitesUsed}/${telemetry.satellitesVisible}" else "±${telemetry.gpsAccuracyM.toInt()}m", Modifier.weight(1f))
             }
           }
           if (settings.legalComplianceMode) {
@@ -1555,22 +1555,26 @@ fun CockpitScreen(
 
             if (settings.showEnvironmentSensorsOnDash) {
               Spacer(Modifier.height(10.dp))
-              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatPill(
                   "BAROMETER",
                   if (telemetry.barometerHpa > 0f) "${"%.0f".format(telemetry.barometerHpa)} hPa" else "N/A",
+                  Modifier.weight(1f),
                 )
                 StatPill(
                   "LIGHT",
                   if (telemetry.ambientLightLux >= 0f) "${telemetry.ambientLightLux.toInt()} lux" else "N/A",
+                  Modifier.weight(1f),
                 )
                 StatPill(
                   "ROAD BUMP",
                   "${"%.2f".format(telemetry.roadRoughnessG)} G",
+                  Modifier.weight(1f),
                 )
                 StatPill(
                   "COMPASS",
                   if (telemetry.magMicroTesla > 0f) "${telemetry.magMicroTesla.toInt()} µT" else "${telemetry.bearingDeg.toInt()}°",
+                  Modifier.weight(1f),
                 )
               }
               if (telemetry.activeSensorsList.isNotEmpty()) {
@@ -2249,20 +2253,20 @@ fun CockpitScreen(
 }
 
 @Composable
-private fun StatPill(label: String, value: String) {
+private fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
   val settings = LocalTacticalSettings.current
   val isClassic = isWindowsClassicActive(settings)
   if (isClassic) {
     Column(
       modifier =
-        Modifier
+        modifier
           .background(MaterialTheme.colorScheme.surfaceVariant)
           .windowsClassicBevel(sunken = true)
-          .padding(horizontal = 8.dp, vertical = 5.dp),
+          .padding(horizontal = 6.dp, vertical = 5.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+      Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
     return
   }
@@ -2270,10 +2274,11 @@ private fun StatPill(label: String, value: String) {
     color = MaterialTheme.colorScheme.surfaceVariant,
     border = BorderStroke(LocalTacticalChrome.current.buttonBorderWidth, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
     shape = LocalTacticalChrome.current.smallShape,
+    modifier = modifier,
   ) {
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
   }
 }
