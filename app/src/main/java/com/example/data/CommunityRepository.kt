@@ -136,15 +136,20 @@ class CommunityRepository(
   // --------------------------------------------------------------------------
   fun observeBoardPosts(): Flow<List<BoardPost>> =
     db.collection("board_posts").whereEqualTo("visibility", "PUBLIC").snapshots().map { snap ->
+      val currentUid = auth.currentUser?.uid
       snap
         .toObjects(BoardPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        .filter { p -> isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign, requireFirebaseUid = true) }
+        .filter { p ->
+          p.userId.isNotBlank() &&
+            (p.userId == currentUid || isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign))
+        }
         .sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
 
   suspend fun fetchBoardPostsFromServer(): Result<List<BoardPost>> =
     try {
       requireUid()
+      val currentUid = auth.currentUser?.uid
       val snap =
         db.collection("board_posts")
           .whereEqualTo("visibility", "PUBLIC")
@@ -153,7 +158,10 @@ class CommunityRepository(
       val posts =
         snap
           .toObjects(BoardPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-          .filter { p -> isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign, requireFirebaseUid = true) }
+          .filter { p ->
+            p.userId.isNotBlank() &&
+              (p.userId == currentUid || isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign))
+          }
           .sortedByDescending { it.createdAt?.seconds ?: 0L }
       Result.success(posts)
     } catch (e: CancellationException) {

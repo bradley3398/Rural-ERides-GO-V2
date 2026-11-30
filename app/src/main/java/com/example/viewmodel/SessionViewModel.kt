@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -434,15 +435,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
       silentGoogleJob?.cancel()
       runCatching { silentGoogleJob?.join() }
       _authBusy.value = true
-      _authStatusMessage.value = "Requesting Google Identity..."
+      _authStatusMessage.value = "Requesting Google Sign-In..."
       when (val res = authRepo.signInWithGoogleInteractive(activity)) {
         is SignInResult.Success -> {
           _authStatusMessage.value = ""
           _authBusy.value = false
         }
         is SignInResult.Cancelled -> {
-          _authStatusMessage.value =
-            "Google Sign-In dismissed. Try 'Google Account Picker' or 'Google Browser Sign-In' below."
+          _authStatusMessage.value = "Google Sign-In cancelled."
           _authBusy.value = false
         }
         is SignInResult.NoSavedCredential,
@@ -452,52 +452,27 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             _authStatusMessage.value = "Opening Google Account Picker..."
             runCatching { onLaunchLegacyPicker(pickerIntent) }
               .onFailure { err ->
-                _authStatusMessage.value =
-                  "Could not open Google Account Picker (${err.localizedMessage}). Trying Browser Sign-In..."
-                val webRes = authRepo.signInWithGoogleWebOAuth(activity)
-                _authStatusMessage.value =
-                  when (webRes) {
-                    is SignInResult.Success -> ""
-                    is SignInResult.Cancelled -> "Google Browser Sign-In dismissed."
-                    is SignInResult.Error -> webRes.message
-                    else -> "Could not retrieve Google account."
-                  }
+                _authStatusMessage.value = "Google Account Picker failed (${err.localizedMessage})."
                 _authBusy.value = false
               }
           } else {
-            val webRes = authRepo.signInWithGoogleWebOAuth(activity)
-            _authStatusMessage.value =
-              when (webRes) {
-                is SignInResult.Success -> ""
-                is SignInResult.Cancelled -> "Google Browser Sign-In dismissed."
-                is SignInResult.Error -> webRes.message
-                else -> "Could not retrieve Google account."
-              }
+            _authStatusMessage.value = "Google Sign-In unavailable."
             _authBusy.value = false
           }
         }
         is SignInResult.FallbackToWebOAuth -> {
-          _authStatusMessage.value = "${res.reason} — switching to secure Google Browser Sign-In..."
-          val webRes = authRepo.signInWithGoogleWebOAuth(activity)
-          val shaHint = res.appSha1?.let { " (APK SHA-1: $it)" }.orEmpty()
-          if (webRes is SignInResult.Error &&
-            webRes.message.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) &&
-            supabaseService.isConfigured()
-          ) {
-            _authStatusMessage.value = "Switching to Non-Play Google Browser Sign-In..."
-            supabaseService.launchGoogleOAuthInBrowser(activity).onFailure {
-              _authStatusMessage.value = "${webRes.message}$shaHint"
-            }
-          } else {
-            _authStatusMessage.value =
-              when (webRes) {
-                is SignInResult.Success -> ""
-                is SignInResult.Cancelled -> "Google Browser Sign-In dismissed.$shaHint"
-                is SignInResult.Error -> "${webRes.message}$shaHint"
-                else -> "Could not retrieve Google account.$shaHint"
+          val pickerIntent = authRepo.buildGoogleSignInIntent(activity)
+          if (pickerIntent != null) {
+            _authStatusMessage.value = "Opening Google Account Picker..."
+            runCatching { onLaunchLegacyPicker(pickerIntent) }
+              .onFailure { err ->
+                _authStatusMessage.value = res.reason
+                _authBusy.value = false
               }
+          } else {
+            _authStatusMessage.value = res.reason
+            _authBusy.value = false
           }
-          _authBusy.value = false
         }
         is SignInResult.Error -> {
           _authStatusMessage.value = res.message
@@ -524,7 +499,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             _authBusy.value = false
           }
       } else {
-        _authStatusMessage.value = "OAuth Web Client ID missing; try Google Browser Sign-In below."
+        _authStatusMessage.value = "Google Sign-In configuration missing."
       }
     }
   }
@@ -539,34 +514,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
       when (val res = authRepo.handleGoogleSignInActivityResult(resultCode, data, activity)) {
         is SignInResult.Success -> _authStatusMessage.value = ""
         is SignInResult.Cancelled ->
-          _authStatusMessage.value =
-            "Google Account Picker dismissed. Try again or use Google Browser Sign-In below."
+          _authStatusMessage.value = "Google Account Picker cancelled."
         is SignInResult.FallbackToWebOAuth -> {
-          val shaHint = res.appSha1?.let { " (APK SHA-1: $it)" }.orEmpty()
-          if (activity != null) {
-            _authStatusMessage.value = "${res.reason} — switching to secure Google Browser Sign-In..."
-            val webRes = authRepo.signInWithGoogleWebOAuth(activity)
-            if (webRes is SignInResult.Error &&
-              webRes.message.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) &&
-              supabaseService.isConfigured()
-            ) {
-              _authStatusMessage.value = "Switching to Non-Play Google Browser Sign-In..."
-              supabaseService.launchGoogleOAuthInBrowser(activity).onFailure {
-                _authStatusMessage.value = "${webRes.message}$shaHint"
-              }
-            } else {
-              _authStatusMessage.value =
-                when (webRes) {
-                  is SignInResult.Success -> ""
-                  is SignInResult.Cancelled -> "Google Browser Sign-In dismissed.$shaHint"
-                  is SignInResult.Error -> "${webRes.message}$shaHint"
-                  else -> "${res.reason}$shaHint"
-                }
-            }
-          } else {
-            _authStatusMessage.value =
-              "${res.reason}$shaHint. Use Google Browser Sign-In (Backup) below."
-          }
+          _authStatusMessage.value = "${res.reason}. Try Email Sign-In or select your Google Account again."
         }
         is SignInResult.Error -> _authStatusMessage.value = res.message
         else -> _authStatusMessage.value = ""
@@ -580,24 +530,18 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
       silentGoogleJob?.cancel()
       runCatching { silentGoogleJob?.join() }
       _authBusy.value = true
-      _authStatusMessage.value = "Opening secure Google Browser Sign-In..."
+      _authStatusMessage.value = "Opening Google Sign-In..."
       when (val res = authRepo.signInWithGoogleWebOAuth(activity)) {
         is SignInResult.Success -> _authStatusMessage.value = ""
         is SignInResult.Cancelled ->
-          _authStatusMessage.value =
-            "Google Browser Sign-In dismissed. Try Google Account Picker above."
+          _authStatusMessage.value = "Google Sign-In cancelled."
         is SignInResult.NoSavedCredential,
         is SignInResult.FallbackToLegacyPicker,
         is SignInResult.FallbackToWebOAuth ->
           _authStatusMessage.value = "Could not retrieve Google account."
         is SignInResult.Error -> {
-          if (res.message.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) &&
-            supabaseService.isConfigured()
-          ) {
-            _authStatusMessage.value = "Switching to Non-Play Google Browser Sign-In..."
-            supabaseService.launchGoogleOAuthInBrowser(activity).onFailure {
-              _authStatusMessage.value = res.message
-            }
+          if (res.message.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true)) {
+            _authStatusMessage.value = "Use Google Account Picker or Email Sign-In."
           } else {
             _authStatusMessage.value = res.message
           }
@@ -610,11 +554,23 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
   fun signInWithSupabase(email: String, password: String) {
     viewModelScope.launch {
       _authBusy.value = true
-      _authStatusMessage.value = "Authenticating with Supabase GoTrue..."
-      when (val res = supabaseService.signInWithSupabasePassword(email, password)) {
-        is SupabaseAuthResult.Success -> _authStatusMessage.value = ""
-        is SupabaseAuthResult.EmailConfirmationRequired -> _authStatusMessage.value = res.message
-        is SupabaseAuthResult.Error -> _authStatusMessage.value = res.message
+      val cleanEmail = email.trim()
+      if (supabaseService.isConfigured()) {
+        _authStatusMessage.value = "Authenticating with Supabase GoTrue..."
+        when (val res = supabaseService.signInWithSupabasePassword(cleanEmail, password)) {
+          is SupabaseAuthResult.Success -> _authStatusMessage.value = ""
+          is SupabaseAuthResult.EmailConfirmationRequired -> _authStatusMessage.value = res.message
+          is SupabaseAuthResult.Error -> _authStatusMessage.value = res.message
+        }
+      } else {
+        _authStatusMessage.value = "Signing in with email..."
+        runCatching {
+          auth.signInWithEmailAndPassword(cleanEmail, password).await()
+        }.onSuccess {
+          _authStatusMessage.value = ""
+        }.onFailure { e ->
+          _authStatusMessage.value = e.localizedMessage ?: "Invalid email or password."
+        }
       }
       _authBusy.value = false
     }
@@ -623,11 +579,30 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
   fun signUpWithSupabase(email: String, password: String, callsign: String) {
     viewModelScope.launch {
       _authBusy.value = true
-      _authStatusMessage.value = "Registering pilot account on Supabase GoTrue..."
-      when (val res = supabaseService.signUpWithSupabase(email, password, callsign)) {
-        is SupabaseAuthResult.Success -> _authStatusMessage.value = ""
-        is SupabaseAuthResult.EmailConfirmationRequired -> _authStatusMessage.value = res.message
-        is SupabaseAuthResult.Error -> _authStatusMessage.value = res.message
+      val cleanEmail = email.trim()
+      if (supabaseService.isConfigured()) {
+        _authStatusMessage.value = "Registering pilot account on Supabase GoTrue..."
+        when (val res = supabaseService.signUpWithSupabase(cleanEmail, password, callsign)) {
+          is SupabaseAuthResult.Success -> _authStatusMessage.value = ""
+          is SupabaseAuthResult.EmailConfirmationRequired -> _authStatusMessage.value = res.message
+          is SupabaseAuthResult.Error -> _authStatusMessage.value = res.message
+        }
+      } else {
+        _authStatusMessage.value = "Creating pilot account..."
+        runCatching {
+          val res = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+          res.user?.sendEmailVerification()
+          if (callsign.isNotBlank()) {
+            val change = com.google.firebase.auth.UserProfileChangeRequest.Builder()
+              .setDisplayName(callsign.uppercase().take(24))
+              .build()
+            res.user?.updateProfile(change)?.await()
+          }
+        }.onSuccess {
+          _authStatusMessage.value = "Account created! Check your email to verify."
+        }.onFailure { e ->
+          _authStatusMessage.value = e.localizedMessage ?: "Could not create account."
+        }
       }
       _authBusy.value = false
     }

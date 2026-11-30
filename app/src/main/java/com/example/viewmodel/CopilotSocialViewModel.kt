@@ -1637,7 +1637,37 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
           speedTrap = speedTrap,
           stolenAlert = stolenAlert,
         )
-          .onSuccess {
+          .onSuccess { newPostId ->
+            val localCreated =
+              BoardPost(
+                id = newPostId,
+                userId = boundUid.ifBlank { storageUid },
+                authorCallsign = safeCallsign,
+                authorBadge = badge.take(40).ifBlank { "Rookie Pilot" },
+                authorEmailLinked = true,
+                category = category,
+                title = title.trim().take(120).ifBlank { "Transmission" },
+                body = body.trim().take(3000),
+                imageUrl = uploadedUrl,
+                videoUrl = uploadedVideoUrl,
+                thumbnailUrl = uploadedThumbnailUrl,
+                mediaType = uploadedMediaType,
+                pollQuestion = pollQuestion.trim().take(160),
+                pollOptions = formattedPoll,
+                priceUsd = priceUsd.coerceIn(0.0, 100000.0),
+                locationLabel = location.trim().take(100),
+                telemetrySummary = telemetrySummary.trim().take(200),
+                helpNeeded = helpNeeded,
+                speedTrap = speedTrap,
+                stolenAlert = stolenAlert,
+                likesCount = 0L,
+                commentsCount = 0L,
+                flaggedCount = 0L,
+                visibility = "PUBLIC",
+                createdAt = com.google.firebase.Timestamp.now(),
+                updatedAt = com.google.firebase.Timestamp.now(),
+              )
+            _boardPosts.value = listOf(localCreated) + _boardPosts.value.filterNot { it.id == newPostId }
             _socialNotice.value = if (isStory) "Live 24h Trail Story published!" else "Live Porch Talk transmission published!"
             onDone()
           }

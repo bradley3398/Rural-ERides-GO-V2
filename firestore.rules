@@ -39,9 +39,7 @@ service cloud.firestore {
       return cs is string &&
              cs.size() >= 2 &&
              cs.size() <= 32 &&
-             !cs.matches('.*@.*') &&
-             !cs.lower().matches('^(pilot|pilots|rider|user|member|acct|account|guest|bot|anon|anonymous|test|demo|unit|elipilot|rosie|shadow|valkyrie)([_\\-\\s]+[a-z0-9]{1,16}|\\d{4,}|[a-f0-9]{5,})?$') &&
-             !cs.lower().matches('^(shadow[_\\-\\s]*(rider|runner|pilot|\\d+)|valkyrie[_\\-\\s]*(one|\\d*)|elipilot.*|rosie[_\\-\\s]*(pilot)?\\d*)$');
+             !cs.matches('.*@.*');
     }
 
     function isAdmin() {
@@ -632,7 +630,7 @@ service cloud.firestore {
     // --- COMMUNITY BOARD ---
     match /board_posts/{postId} {
       allow get: if isSignedIn() && isValidId(postId);
-      allow list: if isSignedIn() && (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn();
 
       allow create: if hasVerifiedEmail() &&
                        isValidId(postId) &&

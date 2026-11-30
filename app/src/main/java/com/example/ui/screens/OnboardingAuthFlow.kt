@@ -218,22 +218,13 @@ fun AuthLoginScreen(
 
   val isCertOrPlayIssue =
     remember(statusMessage) {
-      statusMessage.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) ||
-        statusMessage.contains("SHA-1", ignoreCase = true) ||
-        statusMessage.contains("12500") ||
-        statusMessage.contains("[10]") ||
-        statusMessage.contains("dismissed", ignoreCase = true)
+      statusMessage.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true)
     }
   val friendlyStatusMessage =
-    remember(statusMessage, isCertOrPlayIssue, supabaseConfigured) {
+    remember(statusMessage, isCertOrPlayIssue) {
       when {
         statusMessage.isBlank() -> ""
-        isCertOrPlayIssue ->
-          if (supabaseConfigured) {
-            "One-tap Play sign-in isn't verified on this build. Use Browser Sign-In or Email & Password below."
-          } else {
-            "One-tap Play sign-in needs certificate verification on this build. Try Browser Sign-In below."
-          }
+        isCertOrPlayIssue -> "One-tap Google sign-in requires certificate verification. You can use Email Sign-In below."
         else -> statusMessage
       }
     }
@@ -536,21 +527,22 @@ fun AuthLoginScreen(
 
           if (selectedProvider == 0) {
             Text(
-              if (supabaseConfigured) "Sign in with email & password or continue with browser-based Google account access."
-              else "Add SUPABASE_URL and SUPABASE_ANON_KEY in Secrets to enable email accounts and browser Google OAuth.",
+              "Sign in with your email & password or create a verified pilot account.",
               style = MaterialTheme.typography.bodySmall,
               color = Color(0xFFCBD5E1),
             )
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-              onClick = onSupabaseGoogleOAuth,
-              enabled = !busy && supabaseConfigured,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("supabase_google_oauth_button"),
-            ) {
-              Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(Modifier.width(8.dp))
-              Text("Continue with Google (Browser)")
+            if (supabaseConfigured) {
+              Spacer(Modifier.height(10.dp))
+              OutlinedButton(
+                onClick = onSupabaseGoogleOAuth,
+                enabled = !busy,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("supabase_google_oauth_button"),
+              ) {
+                Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Continue with Google (Browser)")
+              }
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
