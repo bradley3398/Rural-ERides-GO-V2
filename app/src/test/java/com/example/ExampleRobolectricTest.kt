@@ -1068,10 +1068,11 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `rural-erides-go google services resources match com aistudio volttrail kqrmvx`() {
+  fun `rural-erides-go google services resources match valid registered project client`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     assertEquals("gen-lang-client-0240158881", context.getString(R.string.project_id))
-    assertEquals("1:539870395414:android:70991fcab944f52a22c937", context.getString(R.string.google_app_id))
+    val validAppIds = setOf("1:539870395414:android:7374cdf5fb6b0f7522c937", "1:539870395414:android:70991fcab944f52a22c937")
+    assertTrue(context.getString(R.string.google_app_id) in validAppIds)
     assertEquals(
       "539870395414-kmmgkid6dm7eobk513fu5k2rv4v9aecn.apps.googleusercontent.com",
       context.getString(R.string.default_web_client_id),

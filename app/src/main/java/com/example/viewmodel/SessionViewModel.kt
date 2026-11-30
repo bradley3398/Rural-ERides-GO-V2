@@ -516,7 +516,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         is SignInResult.Cancelled ->
           _authStatusMessage.value = "Google Account Picker cancelled."
         is SignInResult.FallbackToWebOAuth -> {
-          _authStatusMessage.value = "${res.reason}. Try Email Sign-In or select your Google Account again."
+          val shaSuffix = res.appSha1?.let { " [SHA-1: $it]" } ?: ""
+          _authStatusMessage.value = "${res.reason}$shaSuffix. Try Email Sign-In or select your Google Account again."
         }
         is SignInResult.Error -> _authStatusMessage.value = res.message
         else -> _authStatusMessage.value = ""

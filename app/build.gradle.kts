@@ -12,11 +12,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.volttrail.kqrmvx"
+    applicationId = "com.aistudio.ruralerides.k7m2xp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 71
-    versionName = "71.0"
+    versionCode = 73
+    versionName = "73.0"
 
     buildConfigField("Boolean", "LEGAL_COMPLIANCE_MODE", "true")
 
