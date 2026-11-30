@@ -1110,12 +1110,24 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `hud style catalog includes 20 huds including oem pev controller displays`() {
+  fun `hud style catalog includes 32 huds including all hardware ebike and scooter displays`() {
     val names = HudStyle.entries.map { it.name }.toSet()
-    assertTrue("Expected at least 20 HUD styles, got ${names.size}", names.size >= 20)
+    assertTrue("Expected at least 32 HUD styles, got ${names.size}", names.size >= 32)
     listOf(
       "S866_LCD",
+      "G51_ICE_LCD",
+      "GD01_ICE_LCD",
       "TF11_LCD",
+      "HEX_MOPED_CLUSTER",
+      "M5_WIDE_LCD",
+      "S900_WHITE_LCD",
+      "S830_VERTICAL",
+      "UKC1_COLOR_TFT",
+      "UKC3_SPLIT_TFT",
+      "T8_WIDE_TFT",
+      "S966_RING_TFT",
+      "M6C_PORTRAIT_VA",
+      "T1_PORTRAIT_VA",
       "BAFANG_DPC18",
       "ISINWHEEL_TFT",
       "NINEBOT_MATRIX",
@@ -1124,6 +1136,7 @@ class ExampleRobolectricTest {
     ).forEach { expectedOemHud ->
       assertTrue("Missing OEM HUD style $expectedOemHud", expectedOemHud in names)
     }
+    assertEquals(19, HudStyle.entries.count { it.isHardwareDisplay })
   }
 
   @Test

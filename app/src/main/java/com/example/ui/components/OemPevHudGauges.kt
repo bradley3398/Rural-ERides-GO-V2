@@ -51,7 +51,7 @@ import com.example.data.LiveTelemetrySnapshot
 import com.example.data.MasterSettings
 import kotlin.math.roundToInt
 
-private fun deriveGearLevel(rideMode: String, speedKmh: Double): Int =
+internal fun deriveGearLevel(rideMode: String, speedKmh: Double): Int =
   when {
     rideMode.equals("ECO", ignoreCase = true) -> if (speedKmh > 18.0) 2 else 1
     rideMode.equals("SPORT", ignoreCase = true) || rideMode.equals("TURBO", ignoreCase = true) ->
@@ -59,14 +59,14 @@ private fun deriveGearLevel(rideMode: String, speedKmh: Double): Int =
     else -> if (speedKmh > 25.0) 3 else 2
   }
 
-private fun estPowerWatts(telemetry: LiveTelemetrySnapshot): Int {
+internal fun estPowerWatts(telemetry: LiveTelemetrySnapshot): Int {
   if (telemetry.powerWatts > 10.0) return telemetry.powerWatts.roundToInt().coerceIn(0, 18000)
   val speedTerm = telemetry.speedKmh * 18.5
   val gradeBoost = telemetry.pitchDeg.coerceIn(0f, 25f) * 32.0
   return if (telemetry.speedKmh < 1.0) 0 else (speedTerm + gradeBoost).roundToInt().coerceIn(45, 8500)
 }
 
-private fun estControllerTempC(telemetry: LiveTelemetrySnapshot): Double {
+internal fun estControllerTempC(telemetry: LiveTelemetrySnapshot): Double {
   val ambient = telemetry.ambientTempC?.toDouble() ?: 22.0
   val loadRise = (estPowerWatts(telemetry) / 280.0).coerceIn(2.0, 42.0)
   return ambient + loadRise
@@ -140,7 +140,7 @@ private fun DrawScope.drawBeveledVerticalSeg(
  * authentic 7° italic slant, unlit liquid-crystal / smoked-acrylic ghost segments, and optional LED glow.
  */
 @Composable
-private fun HardwareSevenSegmentRow(
+internal fun HardwareSevenSegmentRow(
   text: String,
   digitHeight: Dp,
   activeColor: Color,
@@ -216,7 +216,7 @@ private fun HardwareSevenSegmentRow(
 }
 
 @Composable
-private fun BezelCornerScrew(modifier: Modifier = Modifier) {
+internal fun BezelCornerScrew(modifier: Modifier = Modifier) {
   Canvas(modifier = modifier.size(7.dp)) {
     drawCircle(Color(0xFF27303F))
     drawCircle(Color(0xFF475569), style = Stroke(width = 1.dp.toPx()))
@@ -225,7 +225,7 @@ private fun BezelCornerScrew(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun OemBatterySegments(
+internal fun OemBatterySegments(
   batteryPct: Int,
   activeColor: Color,
   inactiveColor: Color,
@@ -294,7 +294,7 @@ private fun OemBatterySegments(
 }
 
 @Composable
-private fun OemBezelButton(
+internal fun OemBezelButton(
   label: String,
   accent: Color = Color(0xFF64748B),
   modifier: Modifier = Modifier,
@@ -322,9 +322,10 @@ private fun OemBezelButton(
 }
 
 /**
- * 1. Authentic S866 Reflective Monochrome Olive-Gray STN E-Bike Handlebar LCD
- * True physical reflective liquid-crystal substrate (#A0B49B -> #859A82) with jet-black LCD ink segments,
- * faint unlit 88.8 crystal ghosting, LCD segment divider hairlines, and left 3-button rubber switch pod.
+ * 1. Authentic S866 Negative Backlit E-Bike Handlebar LCD
+ * Exact hardware match to the iconic JN S866: matte-black chamfered ABS housing with slanted left
+ * `+ / ⏻ / -` rubber keypad wing, dark olive-black negative STN liquid crystal glass, green 5-bar battery,
+ * luminous lime-yellow 7-segment speed, boxed PAS digit, VOL readout, `THL PAS` flags, and `ODO` register.
  */
 @Composable
 fun S866LcdHud(
@@ -333,26 +334,27 @@ fun S866LcdHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
-  val lcdGlassTop = Color(0xFFA7B9A2)
-  val lcdGlassBottom = Color(0xFF879B84)
-  val lcdInk = Color(0xFF101914)
-  val lcdGhost = Color(0xFF101914).copy(alpha = 0.10f)
+  val glassTop = Color(0xFF141E15)
+  val glassBot = Color(0xFF0A100B)
+  val limeSeg = Color(0xFFD8FF2A)
+  val limeGhost = Color(0xFF26381D)
+  val batGreen = Color(0xFF22C55E)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
-  val watts = estPowerWatts(telemetry)
   val tripDisp = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
+  val voltInt = telemetry.estimatedVoltage.roundToInt().coerceIn(0, 999)
 
   Row(
-    modifier = Modifier.fillMaxWidth().height(206.dp).padding(horizontal = 4.dp).testTag("hud_s866_lcd"),
+    modifier = Modifier.fillMaxWidth().height(210.dp).padding(horizontal = 4.dp).testTag("hud_s866_lcd"),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    // Left Handlebar 3-Button Molded Rubber Remote Pod (+ / M / -)
+    // Left Molded Handlebar Control Pod (+ / ⏻ / -)
     Surface(
-      color = Color(0xFF14171D),
-      shape = RoundedCornerShape(10.dp),
-      border = BorderStroke(1.5.dp, Color(0xFF2D3644)),
-      modifier = Modifier.width(34.dp).height(146.dp),
+      color = Color(0xFF15181F),
+      shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 4.dp, bottomEnd = 4.dp),
+      border = BorderStroke(1.5.dp, Color(0xFF333B4A)),
+      modifier = Modifier.width(38.dp).height(152.dp),
     ) {
       Column(
         modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -360,145 +362,140 @@ fun S866LcdHud(
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         OemBezelButton("+", Color(0xFF64748B), Modifier.fillMaxWidth())
-        OemBezelButton("M", Color(0xFF94A3B8), Modifier.fillMaxWidth())
+        OemBezelButton("⏻", Color(0xFF94A3B8), Modifier.fillMaxWidth())
         OemBezelButton("-", Color(0xFF64748B), Modifier.fillMaxWidth())
       }
     }
 
-    // Main S866 Matte Black ABS Bezel + Reflective Monochrome Liquid-Crystal Glass
+    // Main S866 Matte-Black Chamfered Bezel + Dark Olive Negative STN Backlit Glass
     Surface(
-      color = Color(0xFF13161C),
-      shape = RoundedCornerShape(16.dp),
-      border = BorderStroke(2.5.dp, Color(0xFF2E3745)),
+      color = Color(0xFF111419),
+      shape = RoundedCornerShape(14.dp),
+      border = BorderStroke(2.5.dp, Color(0xFF2E3644)),
       modifier = Modifier.weight(1f).fillMaxHeight(),
     ) {
-      Box(Modifier.fillMaxSize().padding(8.dp)) {
+      Box(Modifier.fillMaxSize().padding(9.dp)) {
         Column(
           modifier =
             Modifier
               .fillMaxSize()
-              .clip(RoundedCornerShape(8.dp))
-              .background(Brush.verticalGradient(listOf(lcdGlassTop, lcdGlassBottom)))
-              .border(2.dp, Color(0xFF475547), RoundedCornerShape(8.dp))
+              .clip(RoundedCornerShape(6.dp))
+              .background(Brush.verticalGradient(listOf(glassTop, glassBot)))
+              .border(1.5.dp, Color(0xFF2B3E2A), RoundedCornerShape(6.dp))
               .drawBehind {
-                // Polarizer glass highlight + subtle pixel matrix scan
                 val glare = Path().apply {
                   moveTo(0f, 0f)
-                  lineTo(size.width * 0.45f, 0f)
-                  lineTo(0f, size.height * 0.55f)
+                  lineTo(size.width * 0.42f, 0f)
+                  lineTo(0f, size.height * 0.58f)
                   close()
                 }
-                drawPath(glare, Color.White.copy(alpha = 0.14f))
+                drawPath(glare, Color.White.copy(alpha = 0.055f))
               }
               .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.SpaceBetween,
         ) {
-          // Top LCD Status Band: 5-Bar Battery Icon | Voltage | Headlight + Model Stamp
+          // Top LCD Row: Green 5-bar Battery | Voltage (e.g. 040 VOL) | S866 stamp
           Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-              OemBatterySegments(telemetry.batteryPct, lcdInk, lcdGhost, segments = 5)
+              OemBatterySegments(telemetry.batteryPct, batGreen, limeGhost, segments = 5)
               Text(
                 "${telemetry.batteryPct}%",
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Black,
-                fontSize = 11.sp,
-                color = lcdInk,
+                fontSize = 10.sp,
+                color = batGreen,
               )
             }
-            Text(
-              "VOL ${"%.1f".format(telemetry.estimatedVoltage)}V",
-              fontFamily = FontFamily.Monospace,
-              fontWeight = FontWeight.Black,
-              fontSize = 11.5.sp,
-              color = lcdInk,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              Icon(Icons.Default.WbIncandescent, contentDescription = null, tint = lcdInk, modifier = Modifier.size(13.dp))
-              Text("S866", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 9.5.sp, color = lcdInk)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+              HardwareSevenSegmentRow(
+                text = "%03d".format(voltInt),
+                digitHeight = 20.dp,
+                activeColor = limeSeg,
+                ghostColor = limeGhost,
+                ledGlow = true,
+              )
+              Text("VOL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 9.sp, color = limeSeg)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+              Icon(Icons.Default.WbIncandescent, contentDescription = null, tint = limeSeg, modifier = Modifier.size(12.dp))
+              Text("S866", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 9.sp, color = Color(0xFF94A3B8))
             }
           }
 
-          HorizontalDivider(color = lcdInk.copy(alpha = 0.30f), thickness = 1.dp)
+          HorizontalDivider(color = limeSeg.copy(alpha = 0.25f), thickness = 1.dp)
 
-          // Center Monochrome 7-Segment Speed & Boxed PAS Level
+          // Middle Row: Giant PAS digit + THL/PAS flag | Big Lime 7-Segment Speed + KM/H
           Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(
-              horizontalAlignment = Alignment.CenterHorizontally,
-              modifier = Modifier
-                .border(1.4.dp, lcdInk.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-              Text("PAS", fontFamily = FontFamily.Monospace, fontSize = 8.5.sp, fontWeight = FontWeight.Black, color = lcdInk)
-              Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               HardwareSevenSegmentRow(
                 text = "$pas",
-                digitHeight = 28.dp,
-                activeColor = lcdInk,
-                ghostColor = lcdGhost,
+                digitHeight = 46.dp,
+                activeColor = limeSeg,
+                ghostColor = limeGhost,
+                ledGlow = true,
               )
-            }
-
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-              HardwareSevenSegmentRow(
-                text = "%4.1f".format(dispSpeed),
-                digitHeight = 52.dp,
-                activeColor = lcdInk,
-                ghostColor = lcdGhost,
-              )
-              Column(modifier = Modifier.padding(bottom = 4.dp)) {
-                Text("CUR", fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = lcdInk.copy(alpha = 0.72f))
-                Text(unitLbl, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp, color = lcdInk)
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(bottom = 2.dp)) {
+                Text("THL", fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Black, color = limeSeg.copy(alpha = 0.78f))
+                Text("PAS", fontFamily = FontFamily.Monospace, fontSize = 8.5.sp, fontWeight = FontWeight.Black, color = limeSeg)
               }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-              Text("${watts}W", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 12.sp, color = lcdInk)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+              Column(horizontalAlignment = Alignment.End) {
+                Text("SPEED", fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Black, color = limeSeg.copy(alpha = 0.78f))
+                HardwareSevenSegmentRow(
+                  text = "%4.1f".format(dispSpeed),
+                  digitHeight = 52.dp,
+                  activeColor = limeSeg,
+                  ghostColor = limeGhost,
+                  ledGlow = true,
+                )
+              }
               Text(
-                "TM %02d:%02d".format(telemetry.elapsedSec / 60, telemetry.elapsedSec % 60),
+                unitLbl.uppercase(),
                 fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = lcdInk.copy(alpha = 0.85f),
+                fontWeight = FontWeight.Black,
+                fontSize = 10.sp,
+                color = limeSeg,
+                modifier = Modifier.padding(bottom = 5.dp),
               )
             }
           }
 
-          HorizontalDivider(color = lcdInk.copy(alpha = 0.30f), thickness = 1.dp)
+          HorizontalDivider(color = limeSeg.copy(alpha = 0.25f), thickness = 1.dp)
 
-          // Bottom LCD Register Strip (TRIP | MAX | AVG)
+          // Bottom Register: ODO 00004.1 KM + MAX
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+              Surface(color = Color.Transparent, shape = RoundedCornerShape(3.dp), border = BorderStroke(1.dp, limeSeg.copy(alpha = 0.65f))) {
+                Text("ODO", fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Black, color = limeSeg, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+              }
+              HardwareSevenSegmentRow(
+                text = "%05.1f".format(tripDisp.coerceIn(0.0, 999.9)),
+                digitHeight = 19.dp,
+                activeColor = limeSeg,
+                ghostColor = limeGhost,
+              )
+              Text(distLbl, fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Black, color = limeSeg)
+            }
             Text(
-              "TRIP ${"%.2f".format(tripDisp)} $distLbl",
+              "MAX ${"%.1f".format(formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit))}",
               fontFamily = FontFamily.Monospace,
               fontSize = 9.5.sp,
               fontWeight = FontWeight.Black,
-              color = lcdInk,
-            )
-            Text(
-              "MAX ${"%.1f".format(formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit))} $unitLbl",
-              fontFamily = FontFamily.Monospace,
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.Black,
-              color = lcdInk,
-            )
-            Text(
-              "AVG ${"%.1f".format(formatSpeedValue(telemetry.avgSpeedKmh, settings.distanceUnit))}",
-              fontFamily = FontFamily.Monospace,
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.Black,
-              color = lcdInk,
+              color = limeSeg.copy(alpha = 0.88f),
             )
           }
         }
@@ -508,9 +505,11 @@ fun S866LcdHud(
 }
 
 /**
- * 2. Authentic QS-S4 / TF-100 Round Finger-Throttle Scooter LCD
- * Circular matte-black CNC throttle bezel, right-hand index-finger trigger lever,
- * perimeter segmented bar, crisp hardware 7-segment speed numerals, and physical PWR / MODE buttons.
+ * 2. Authentic Teewing / TF-100 Round Index-Trigger Scooter Display
+ * Matches the real TF-100 unit: matte black housing with signature red anodized outer ring,
+ * right-hand thumb trigger lever curving upward, red Power button & gray MODE button,
+ * handlebar clamp stem with 4 hex bolts, top `GEAR` box, `START`/`ZERO`, lime 7-segment speed,
+ * `ODO` readout, and bright cyan 5-bar battery bar.
  */
 @Composable
 fun Tf11LcdHud(
@@ -521,114 +520,187 @@ fun Tf11LcdHud(
   settings: MasterSettings,
 ) {
   val gear = ((deriveGearLevel(settings.rideMode, telemetry.speedKmh) + 1) / 2).coerceIn(1, 3)
-  val cyanGlow = Color(0xFF42F2FF)
-  val amberGlow = Color(0xFFFFB020)
-  val redGlow = Color(0xFFFF3B5C)
-  val watts = estPowerWatts(telemetry)
+  val redAccent = Color(0xFFD92B2B)
+  val limeSeg = Color(0xFFC4F53A)
+  val limeGhost = Color(0xFF283724)
+  val cyanBat = Color(0xFF47C7FC)
+  val distVal = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
+  val distLbl = distUnitLabel(settings.distanceUnit).lowercase()
 
   Box(
     contentAlignment = Alignment.Center,
-    modifier = Modifier.size(216.dp).testTag("hud_tf11_lcd"),
+    modifier = Modifier.fillMaxWidth().height(216.dp).testTag("hud_tf11_lcd"),
   ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val cx = size.width / 2f
-      val cy = size.height / 2f
-      val outerR = size.minDimension * 0.46f
+    // Hardware Silhouette: Clamp Stem, Right Control Wing (`TF-100`), Curved Thumb Trigger Paddle
+    Canvas(modifier = Modifier.width(310.dp).height(216.dp)) {
+      val cx = size.width * 0.37f
+      val cy = size.height * 0.44f
+      val outerR = size.height * 0.38f
 
-      // Right-hand index-finger trigger throttle paddle silhouette
-      val triggerPath = Path().apply {
-        moveTo(cx + outerR * 0.72f, cy - outerR * 0.14f)
-        lineTo(cx + outerR * 1.07f, cy + outerR * 0.28f)
-        lineTo(cx + outerR * 0.90f, cy + outerR * 0.58f)
-        lineTo(cx + outerR * 0.50f, cy + outerR * 0.34f)
+      // Curved Right Index Trigger Lever
+      val lever = Path().apply {
+        moveTo(cx + outerR * 1.45f, cy + outerR * 0.08f)
+        quadraticTo(cx + outerR * 2.02f, cy + outerR * 0.02f, cx + outerR * 2.15f, cy - outerR * 0.48f)
+        lineTo(cx + outerR * 2.30f, cy - outerR * 0.42f)
+        quadraticTo(cx + outerR * 2.18f, cy + outerR * 0.24f, cx + outerR * 1.42f, cy + outerR * 0.34f)
         close()
       }
-      drawPath(triggerPath, Color(0xFF1F2633))
-      drawPath(triggerPath, Color(0xFF3E4A5E), style = Stroke(1.5.dp.toPx()))
+      drawPath(lever, Color(0xFF171A21))
+      drawPath(lever, Color(0xFF39414F), style = Stroke(1.3.dp.toPx()))
 
-      // Molded ABS outer bezel & recessed circular LCD lens
-      drawCircle(color = Color(0xFF131720), radius = outerR, center = Offset(cx, cy))
-      drawCircle(color = Color(0xFF394456), radius = outerR, center = Offset(cx, cy), style = Stroke(4.5.dp.toPx()))
-      drawCircle(color = Color(0xFF06111F), radius = outerR - 8.dp.toPx(), center = Offset(cx, cy))
-
-      // Segmented perimeter tachometer blocks (real QS-S4 LCD)
-      val arcR = outerR - 15.dp.toPx()
-      val totalBlocks = 22
-      for (i in 0 until totalBlocks) {
-        val frac = i.toFloat() / totalBlocks
-        val angle = 140f + frac * 260f
-        val lit = frac <= progress
-        val segColor =
-          when {
-            !lit -> Color(0xFF10253A)
-            frac > 0.78f -> redGlow
-            frac > 0.48f -> amberGlow
-            else -> cyanGlow
-          }
-        drawArc(
-          color = segColor,
-          startAngle = angle,
-          sweepAngle = 8.5f,
-          useCenter = false,
-          topLeft = Offset(cx - arcR, cy - arcR),
-          size = Size(arcR * 2f, arcR * 2f),
-          style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Butt),
-        )
+      // Lower Handlebar Clamp Stem with 4 Hex Bolts
+      val stemW = outerR * 0.62f
+      val stemLeft = cx - stemW * 0.5f
+      val stemTop = cy + outerR * 0.88f
+      drawRoundRect(
+        color = Color(0xFF181C24),
+        topLeft = Offset(stemLeft, stemTop),
+        size = Size(stemW, size.height - stemTop - 4.dp.toPx()),
+        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+      )
+      drawRoundRect(
+        color = Color(0xFF3A4352),
+        topLeft = Offset(stemLeft, stemTop),
+        size = Size(stemW, size.height - stemTop - 4.dp.toPx()),
+        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+        style = Stroke(1.3.dp.toPx()),
+      )
+      val boltPts = listOf(
+        Offset(stemLeft + stemW * 0.26f, stemTop + 10.dp.toPx()),
+        Offset(stemLeft + stemW * 0.74f, stemTop + 10.dp.toPx()),
+        Offset(stemLeft + stemW * 0.26f, stemTop + 26.dp.toPx()),
+        Offset(stemLeft + stemW * 0.74f, stemTop + 26.dp.toPx()),
+      )
+      boltPts.forEach { pt ->
+        drawCircle(Color(0xFF94A3B8), radius = 3.2.dp.toPx(), center = pt)
+        drawCircle(Color(0xFF1E293B), radius = 1.4.dp.toPx(), center = pt)
       }
+
+      // Extended Right Control Wing Body
+      drawRoundRect(
+        color = Color(0xFF171A21),
+        topLeft = Offset(cx + outerR * 0.25f, cy - outerR * 0.42f),
+        size = Size(outerR * 1.38f, outerR * 1.15f),
+        cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+      )
+      drawRoundRect(
+        color = Color(0xFF39414F),
+        topLeft = Offset(cx + outerR * 0.25f, cy - outerR * 0.42f),
+        size = Size(outerR * 1.38f, outerR * 1.15f),
+        cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+        style = Stroke(1.5.dp.toPx()),
+      )
+
+      // Circular Bezel Body + Signature Red Outer Ring + Olive-Charcoal LCD Face
+      drawCircle(color = Color(0xFF15181F), radius = outerR, center = Offset(cx, cy))
+      drawCircle(color = Color(0xFF39414F), radius = outerR, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
+      drawCircle(color = redAccent, radius = outerR - 8.dp.toPx(), center = Offset(cx, cy), style = Stroke(3.8.dp.toPx()))
+      drawCircle(
+        brush = Brush.verticalGradient(listOf(Color(0xFF28332E), Color(0xFF1A221E))),
+        radius = outerR - 12.dp.toPx(),
+        center = Offset(cx, cy),
+      )
+
+      // Subtle Progress Glow Ring just inside red trim
+      drawArc(
+        color = limeSeg.copy(alpha = 0.28f),
+        startAngle = 140f,
+        sweepAngle = 260f * progress.coerceIn(0.02f, 1f),
+        useCenter = false,
+        topLeft = Offset(cx - (outerR - 14.dp.toPx()), cy - (outerR - 14.dp.toPx())),
+        size = Size((outerR - 14.dp.toPx()) * 2f, (outerR - 14.dp.toPx()) * 2f),
+        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
+      )
     }
 
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(3.dp),
-      modifier = Modifier.padding(20.dp),
+    // Positioned Inner Circular LCD Text & Right Control Wing Buttons
+    Row(
+      modifier = Modifier.width(292.dp).height(190.dp).padding(bottom = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("QS-S4", fontFamily = FontFamily.Monospace, fontSize = 8.5.sp, fontWeight = FontWeight.Black, color = cyanGlow.copy(alpha = 0.8f))
-        Surface(
-          color = amberGlow.copy(alpha = 0.16f),
-          shape = RoundedCornerShape(4.dp),
-          border = BorderStroke(1.dp, amberGlow),
+      // Circular LCD Contents (Centered inside the red ring)
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.width(172.dp).padding(start = 10.dp),
+      ) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          modifier = Modifier
+            .border(1.dp, Color(0xFF94A3B8), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
         ) {
-          Text(
-            "GEAR $gear",
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Black,
-            color = amberGlow,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+          Text("GEAR", fontFamily = FontFamily.Monospace, fontSize = 7.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2E8F0))
+          HardwareSevenSegmentRow(
+            text = "$gear",
+            digitHeight = 14.dp,
+            activeColor = limeSeg,
+            ghostColor = limeGhost,
           )
         }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          HardwareSevenSegmentRow(
+            text = "%.0f".format(dispSpeed).padStart(2, '0'),
+            digitHeight = 40.dp,
+            activeColor = limeSeg,
+            ghostColor = limeGhost,
+            ledGlow = true,
+          )
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Surface(color = Color(0xFFCBD5E1), shape = RoundedCornerShape(2.dp)) {
+              Text("START", fontSize = 5.5.sp, fontWeight = FontWeight.Black, color = Color(0xFF111827), modifier = Modifier.padding(horizontal = 2.dp))
+            }
+            Surface(color = Color(0xFF475569), shape = RoundedCornerShape(2.dp)) {
+              Text("ZERO", fontSize = 5.5.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2E8F0), modifier = Modifier.padding(horizontal = 2.dp))
+            }
+            Text(unitLbl.lowercase(), fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0))
+          }
+        }
+
+        HorizontalDivider(color = limeSeg.copy(alpha = 0.45f), thickness = 1.dp, modifier = Modifier.width(114.dp))
+
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+          Text("ODO", fontFamily = FontFamily.Monospace, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0))
+          HardwareSevenSegmentRow(
+            text = "%05d".format((distVal * 10.0).roundToInt().coerceIn(0, 99999)),
+            digitHeight = 13.dp,
+            activeColor = Color(0xFFE2E8F0),
+            ghostColor = limeGhost,
+          )
+          Text(distLbl, fontFamily = FontFamily.Monospace, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0))
+        }
+
+        OemBatterySegments(telemetry.batteryPct, cyanBat, Color(0xFF1E293B), segments = 5)
       }
 
-      HardwareSevenSegmentRow(
-        text = "%4.1f".format(dispSpeed),
-        digitHeight = 38.dp,
-        activeColor = Color(0xFFEAFBFF),
-        ghostColor = Color(0xFF153247),
-        ledGlow = true,
-      )
-
-      Text(
-        "$unitLbl • ${watts}W",
-        fontFamily = FontFamily.Monospace,
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = cyanGlow,
-      )
-
-      OemBatterySegments(telemetry.batteryPct, cyanGlow, Color(0xFF132D3E), segments = 6)
-
-      Text(
-        text = "${"%.1f".format(telemetry.estimatedVoltage)}V • ${"%.1f".format(formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit))}${distUnitLabel(settings.distanceUnit).uppercase()}",
-        fontFamily = FontFamily.Monospace,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        color = amberGlow,
-      )
-
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 1.dp)) {
-        OemBezelButton("⏻ PWR", cyanGlow)
-        OemBezelButton("MODE", amberGlow)
+      // Right Wing: TF-100 Label + Red ⏻ Button + Gray MODE Button
+      Column(
+        modifier = Modifier.weight(1f).padding(start = 6.dp, top = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text("TF-100", fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Black, color = Color(0xFF94A3B8))
+        Surface(
+          color = redAccent,
+          shape = CircleShape,
+          border = BorderStroke(1.5.dp, Color(0xFFFCA5A5)),
+          modifier = Modifier.size(28.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text("⏻", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color.White)
+          }
+        }
+        Surface(
+          color = Color(0xFF94A3B8),
+          shape = CircleShape,
+          border = BorderStroke(1.5.dp, redAccent),
+          modifier = Modifier.size(28.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text("MODE", fontFamily = FontFamily.Monospace, fontSize = 6.5.sp, fontWeight = FontWeight.Black, color = Color(0xFF0F172A))
+          }
+        }
       }
     }
   }

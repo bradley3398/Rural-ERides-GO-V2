@@ -21,14 +21,18 @@ enum class Pev3dBlueprintType(
   val chassisClass: String,
 ) {
   EMOTO_MX_DIRT("MX Dirt Enduro", "Perimeter + High Beak"),
+  EMOTO_STEALTH_MONOCOQUE("Stealth / Exo Moto", "Monocoque + Wide Tire"),
   EMOTO_STREET_NAKED("Street / Café Moto", "Sculpted Tank + Hugger"),
+  EMOTO_MAXI_SCOOTER("Futuristic Maxi-Scooter", "Slab Body + Disc Wheels"),
   EBIKE_SCRAMBLER_MOPED("Scrambler Moped", "Moto Halo + Fat 20x4"),
+  EBIKE_FAT_ALLTERRAIN("26x4 All-Terrain e-Bike", "Hydroformed + 26x4 Fat"),
   EBIKE_MOUNTAIN_FULLSUSP("Enduro e-MTB", "Diamond 29er + Horst Link"),
   EBIKE_COMPACT_FOLDING("Utility / Folding", "Step-Thru + Rear Rack"),
   SCOOTER_DUAL_STEM_OFFROAD("Dual-Stem Off-Road", "Twin Fork + Crash Bars"),
   SCOOTER_TUBULAR_RACING("Tubular Racing", "Trellis Neck + C-Arm"),
   SCOOTER_MONOCOQUE_AERO("Aero Monocoque", "Sculpted Fairing + LED"),
   EUC_ARMORED_ROLLCAGE("Armored Roll-Cage", "Twin Bumper + Top Seat"),
+  EUC_SLIM_TOWER_SUSP("Tower / Quad EUC", "Dual/Quad Stanchion"),
   EUC_AERO_TRAIL("Aero Suspension", "Molded Shell + Power Pads"),
   HYDROFOIL_EFOIL("Carbon eFoil", "Hydrofoil Mast + Wings"),
 }
@@ -113,6 +117,20 @@ data class Pev3dModelFinish(
   val secondaryRgb: FloatArray = floatArrayOf(0.24f, 0.26f, 0.29f),
   val paintMetallic: Float = 0.52f,
   val blueprintType: Pev3dBlueprintType = Pev3dBlueprintType.EMOTO_MX_DIRT,
+  val variant: String = "",
+  val frameRgb: FloatArray = floatArrayOf(0.16f, 0.18f, 0.21f),
+  val seatRgb: FloatArray = floatArrayOf(0.13f, 0.13f, 0.15f),
+  val rimRgb: FloatArray = floatArrayOf(0.16f, 0.17f, 0.20f),
+  val tireWidthScale: Float = 1.0f,
+  val hasWindscreen: Boolean = false,
+  val hasDualHeadlights: Boolean = false,
+  val hasRoundHeadlight: Boolean = false,
+  val hasRgbDeckStrip: Boolean = false,
+  val hasRollCage: Boolean = false,
+  val hasRearRack: Boolean = false,
+  val hasWoodTank: Boolean = false,
+  val hasSolidDiscWheels: Boolean = false,
+  val hasHollowFrame: Boolean = false,
 )
 
 /**
@@ -238,6 +256,7 @@ internal object Pev3dEngine {
     val c = category.lowercase()
     return when {
       c.contains("unicycle") || c.contains("euc") -> Pev3dArchetype.EUC
+      c.contains("bmw") || c.contains("ce 04") || c.contains("maxi-scooter") -> Pev3dArchetype.EMOTO
       c.contains("scooter") -> Pev3dArchetype.SCOOTER
       c.contains("hydrofoil") || c.contains("efoil") -> Pev3dArchetype.HYDROFOIL
       c.contains("dirt") || c.contains("moto") || c.contains("enduro") || c.contains("mx") ||
@@ -258,155 +277,53 @@ internal object Pev3dEngine {
       Pev3dArchetype.HYDROFOIL -> "hydrofoil.glb"
     }
 
-  fun resolveBlueprint(name: String, category: String): Pev3dBlueprintType {
-    val n = name.lowercase()
-    val c = category.lowercase()
-    val arch = archetypeForCategory("$name $category")
-    return when (arch) {
-      Pev3dArchetype.HYDROFOIL -> Pev3dBlueprintType.HYDROFOIL_EFOIL
-      Pev3dArchetype.EUC -> {
-        if (n.contains("sherman") || n.contains("patton") || n.contains("lynx") || n.contains("v13") || n.contains("leaperkim")) {
-          Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE
-        } else {
-          Pev3dBlueprintType.EUC_AERO_TRAIL
-        }
-      }
-      Pev3dArchetype.SCOOTER -> {
-        when {
-          n.contains("kaabo") || n.contains("wolf") || n.contains("dualtron") || n.contains("zero 11") ->
-            Pev3dBlueprintType.SCOOTER_DUAL_STEM_OFFROAD
-          n.contains("nami") || n.contains("rion") || n.contains("vsett") || n.contains("teverun") ->
-            Pev3dBlueprintType.SCOOTER_TUBULAR_RACING
-          else -> Pev3dBlueprintType.SCOOTER_MONOCOQUE_AERO
-        }
-      }
-      Pev3dArchetype.EBIKE -> {
-        when {
-          n.contains("turbo levo") || c.contains("mountain") ->
-            Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP
-          n.contains("lectric") || n.contains("rad") || c.contains("folding") || c.contains("utility") ->
-            Pev3dBlueprintType.EBIKE_COMPACT_FOLDING
-          else -> Pev3dBlueprintType.EBIKE_SCRAMBLER_MOPED
-        }
-      }
-      Pev3dArchetype.EMOTO -> {
-        if (n.contains("sondors") || n.contains("metacycle") || n.contains("ryvid") || n.contains("bmw") ||
-          n.contains("cake") || c.contains("motorcycle")
-        ) {
-          Pev3dBlueprintType.EMOTO_STREET_NAKED
-        } else {
-          Pev3dBlueprintType.EMOTO_MX_DIRT
-        }
-      }
-    }
-  }
+  fun resolveBlueprint(name: String, category: String): Pev3dBlueprintType =
+    Pev3dRealWorldCatalog.specFor(name, category, 72).blueprint
 
   fun blueprintSpecsFor(type: Pev3dBlueprintType): Pev3dBlueprintSpecs =
     when (type) {
       Pev3dBlueprintType.EMOTO_MX_DIRT -> Pev3dBlueprintSpecs(type, 1380, 220, "19\"/18\" MX Knobby")
+      Pev3dBlueprintType.EMOTO_STEALTH_MONOCOQUE -> Pev3dBlueprintSpecs(type, 1390, 200, "19\"/16\" Moto Wide")
       Pev3dBlueprintType.EMOTO_STREET_NAKED -> Pev3dBlueprintSpecs(type, 1410, 145, "17\" Street Sport")
+      Pev3dBlueprintType.EMOTO_MAXI_SCOOTER -> Pev3dBlueprintSpecs(type, 1675, 110, "15\" Solid Aero Disc")
       Pev3dBlueprintType.EBIKE_SCRAMBLER_MOPED -> Pev3dBlueprintSpecs(type, 1280, 120, "20x4.0\" Fat All-Terrain")
+      Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN -> Pev3dBlueprintSpecs(type, 1210, 100, "26x4.0\" Fat Knobby")
       Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP -> Pev3dBlueprintSpecs(type, 1245, 160, "29\"/27.5\" Trail Mullet")
       Pev3dBlueprintType.EBIKE_COMPACT_FOLDING -> Pev3dBlueprintSpecs(type, 1120, 80, "20x3.0\" Utility Cargo")
       Pev3dBlueprintType.SCOOTER_DUAL_STEM_OFFROAD -> Pev3dBlueprintSpecs(type, 1160, 165, "11\" Deep-Lug Off-Road")
       Pev3dBlueprintType.SCOOTER_TUBULAR_RACING -> Pev3dBlueprintSpecs(type, 1190, 160, "11\"/13\" PMT Track Slick")
       Pev3dBlueprintType.SCOOTER_MONOCOQUE_AERO -> Pev3dBlueprintSpecs(type, 1140, 125, "11\" Self-Sealing Aero")
       Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE -> Pev3dBlueprintSpecs(type, 0, 90, "20\"/22\" Armored Trail")
+      Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP -> Pev3dBlueprintSpecs(type, 0, 90, "16\"/22\" Twin/Quad Stanchion")
       Pev3dBlueprintType.EUC_AERO_TRAIL -> Pev3dBlueprintSpecs(type, 0, 130, "16\"/20\" Linkage Trail")
       Pev3dBlueprintType.HYDROFOIL_EFOIL -> Pev3dBlueprintSpecs(type, 0, 0, "4'9\" Carbon Hydrofoil")
     }
 
   fun finishForModel(name: String, category: String, voltage: Int): Pev3dModelFinish {
-    val n = name.lowercase()
-    val c = category.lowercase()
-    val blueprint = resolveBlueprint(name, category)
-    // Authentic OEM automotive/motorcycle sRGB paint palettes (converted to linear for GLTF PBR)
-    val bodyRgb =
-      when {
-        n.contains("rion") || n.contains("stealth") || n.contains("black") || n.contains("dualtron") || n.contains("nami") || n.contains("weped") || n.contains("zooz") ->
-          floatArrayOf(0.18f, 0.19f, 0.22f) // Obsidian Metallic Carbon
-        n.contains("stark") || n.contains("red") || n.contains("ducati") || n.contains("zero 11") || n.contains("altis") || n.contains("goat") || n.contains("energica") ->
-          floatArrayOf(0.70f, 0.10f, 0.11f) // Factory Corsa Metallic Red
-        n.contains("bmw") || n.contains("ryvid") || n.contains("apollo") || n.contains("white") || n.contains("lectric") || n.contains("livewire") || n.contains("rawrr") ->
-          floatArrayOf(0.84f, 0.85f, 0.87f) // Mineral Pearl White
-        n.contains("ultra bee") || n.contains("kaabo") || n.contains("green") || n.contains("aventon") || n.contains("vsett") || n.contains("santa cruz") || n.contains("tern") ->
-          floatArrayOf(0.20f, 0.34f, 0.23f) // Satin Forest Olive Metallic
-        n.contains("storm bee") || n.contains("talaria") || n.contains("amber") || n.contains("ktm") || n.contains("komodo") || n.contains("arctic") || n.contains("waydoo") ->
-          floatArrayOf(0.82f, 0.31f, 0.09f) // Factory Moto Burnt Orange
-        n.contains("fliteboard") || n.contains("inmotion") || n.contains("blue") || n.contains("eride") || n.contains("e-ride") || n.contains("lift") || n.contains("yeti") ->
-          floatArrayOf(0.11f, 0.27f, 0.44f) // Deep Marine Metallic Navy / Turquoise
-        n.contains("sherman") || n.contains("patton") || n.contains("lynx") || n.contains("veteran") || n.contains("teverun") || n.contains("oryx") || n.contains("nosfet") ->
-          floatArrayOf(0.26f, 0.28f, 0.32f) // Forged Titanium Graphite
-        n.contains("onyx") || n.contains("cake") || n.contains("volcon") || n.contains("super73") || n.contains("revv") || n.contains("anza") || n.contains("zero") ->
-          floatArrayOf(0.56f, 0.44f, 0.28f) // Matte Desert Bronze / Satin Copper
-        n.contains("light bee") || n.contains("sur-ron") || n.contains("surron") || n.contains("segway") || n.contains("niu") || n.contains("79bike") ->
-          floatArrayOf(0.24f, 0.27f, 0.31f) // Satin Gunmetal Slate
-        n.contains("begode") || n.contains("kingsong") || n.contains("slack") || n.contains("trek") || n.contains("mukuta") ->
-          floatArrayOf(0.22f, 0.24f, 0.28f) // Forged Basalt Slate
-        voltage >= 100 ->
-          floatArrayOf(0.21f, 0.24f, 0.29f) // Anthracite Metallic
-        else ->
-          floatArrayOf(0.22f, 0.30f, 0.40f) // Deep Steel Metallic Blue
-      }
-    // Realistic anodized CNC forks, shock springs, triple clamps, and hub trim
-    val accentRgb =
-      when {
-        n.contains("ultra bee") || n.contains("lynx") || n.contains("sherman") || n.contains("patton") || n.contains("cake") || n.contains("sur-ron") || n.contains("vsett") ->
-          floatArrayOf(0.80f, 0.64f, 0.28f) // Ohlins Champagne Anodized Gold
-        n.contains("stark") || n.contains("dualtron") || n.contains("nami") || n.contains("kaabo") || n.contains("altis") || n.contains("teverun") ->
-          floatArrayOf(0.74f, 0.16f, 0.16f) // Anodized Factory Crimson
-        n.contains("bmw") || n.contains("ryvid") || n.contains("storm") || n.contains("talaria") || n.contains("inmotion") ->
-          floatArrayOf(0.82f, 0.40f, 0.14f) // Anodized Burnt Copper
-        n.contains("fliteboard") || n.contains("segway") || n.contains("lectric") || n.contains("aventon") ->
-          floatArrayOf(0.74f, 0.78f, 0.82f) // Brushed Marine Aluminum
-        else ->
-          floatArrayOf(0.76f, 0.62f, 0.30f) // CNC Titanium Gold
-      }
-    val caliperRgb =
-      when {
-        n.contains("stark") || n.contains("dualtron") || n.contains("nami") || n.contains("rion") || n.contains("altis") ->
-          floatArrayOf(0.78f, 0.12f, 0.14f) // Brembo Racing Red
-        n.contains("lynx") || n.contains("storm") || n.contains("ultra bee") || n.contains("sherman") || n.contains("eride") ->
-          floatArrayOf(0.80f, 0.63f, 0.24f) // Brembo Anodized Gold
-        n.contains("bmw") || n.contains("fliteboard") || n.contains("lectric") ->
-          floatArrayOf(0.32f, 0.35f, 0.40f) // Billet Titanium Slate
-        else ->
-          floatArrayOf(0.74f, 0.14f, 0.15f) // Anodized Red Caliper
-      }
-    val secondaryRgb =
-      when {
-        n.contains("bmw") || n.contains("ryvid") || n.contains("lectric") -> floatArrayOf(0.22f, 0.24f, 0.28f)
-        n.contains("stark") || n.contains("talaria") -> floatArrayOf(0.20f, 0.21f, 0.24f)
-        else -> floatArrayOf(0.25f, 0.27f, 0.30f)
-      }
-    val paintMetallic =
-      when {
-        n.contains("onyx") || n.contains("cake") || n.contains("volcon") || n.contains("revv") -> 0.34f
-        n.contains("bmw") || n.contains("stark") || n.contains("fliteboard") || n.contains("altis") -> 0.68f
-        else -> 0.54f
-      }
-    val wheelScale =
-      when {
-        c.contains("utility") || c.contains("fat") -> 1.10f
-        n.contains("master pro") || n.contains("v13") || n.contains("sherman") -> 1.07f
-        n.contains("climber") || n.contains("p100s") -> 0.90f
-        else -> 1.0f
-      }
-    val bodyLengthScale =
-      when {
-        n.contains("storm") || n.contains("stark") || n.contains("metacycle") -> 1.06f
-        n.contains("climber") || n.contains("lectric") -> 0.92f
-        else -> 1.0f
-      }
+    val spec = Pev3dRealWorldCatalog.specFor(name, category, voltage)
     return Pev3dModelFinish(
-      bodyRgb = bodyRgb,
-      accentRgb = accentRgb,
-      caliperRgb = caliperRgb,
-      wheelScale = wheelScale,
-      bodyLengthScale = bodyLengthScale,
-      secondaryRgb = secondaryRgb,
-      paintMetallic = paintMetallic,
-      blueprintType = blueprint,
+      bodyRgb = spec.bodyRgb,
+      accentRgb = spec.accentRgb,
+      caliperRgb = spec.caliperRgb,
+      wheelScale = spec.wheelScale,
+      bodyLengthScale = spec.bodyLengthScale,
+      secondaryRgb = spec.secondaryRgb,
+      paintMetallic = spec.paintMetallic,
+      blueprintType = spec.blueprint,
+      variant = spec.variant,
+      frameRgb = spec.frameRgb,
+      seatRgb = spec.seatRgb,
+      rimRgb = spec.rimRgb,
+      tireWidthScale = spec.tireWidthScale,
+      hasWindscreen = spec.hasWindscreen,
+      hasDualHeadlights = spec.hasDualHeadlights,
+      hasRoundHeadlight = spec.hasRoundHeadlight,
+      hasRgbDeckStrip = spec.hasRgbDeckStrip,
+      hasRollCage = spec.hasRollCage,
+      hasRearRack = spec.hasRearRack,
+      hasWoodTank = spec.hasWoodTank,
+      hasSolidDiscWheels = spec.hasSolidDiscWheels,
+      hasHollowFrame = spec.hasHollowFrame,
     )
   }
 

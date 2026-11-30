@@ -507,9 +507,12 @@ fun DisplayThemesSettingsContent(
         }
       }
       Spacer(Modifier.height(6.dp))
-      Text("Speedometer Gauge Look (${HudStyle.entries.size} HUDs)", style = MaterialTheme.typography.labelSmall)
+      Text("Speedometer Gauge Look (${HudStyle.entries.size} HUDs • Real-World Displays First)", style = MaterialTheme.typography.labelSmall)
+      val orderedSettingsHuds = remember {
+        HudStyle.entries.filter { it.isHardwareDisplay } + HudStyle.entries.filterNot { it.isHardwareDisplay }
+      }
       LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(HudStyle.entries) { style ->
+        items(orderedSettingsHuds) { style ->
           com.example.ui.components.TacticalFilterChip(
             selected = settings.hudStyle == style,
             onClick = { sessionVm.updateSettings { it.copy(hudStyle = style) } },

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Rural ERides Three.js r187 Showroom</title>
+  <title>Rural ERides Three.js r187 Real-World Showroom</title>
   <style>
     html, body {
       margin: 0;
@@ -24,7 +24,7 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://appassets.androidplatform.net/assets/three/build/three.module.min.js"
+        "three": "https://appassets.androidplatform.net/assets/three/lib/three.module.js"
       }
     }
   </script>
@@ -33,9 +33,8 @@
   <canvas id="glCanvas"></canvas>
   <script type="module">
     import * as THREE from 'three';
-    import { GLTFLoader } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/loaders/GLTFLoader.js';
-    import { OrbitControls } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/controls/OrbitControls.js';
     import { RoomEnvironment } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/environments/RoomEnvironment.js';
+    import { buildRealWorldPev, createPevTextures } from 'https://appassets.androidplatform.net/assets/three/pev_builder.js';
 
     const canvas = document.getElementById('glCanvas');
     const context = canvas.getContext('webgl2', {
@@ -56,7 +55,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.18;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const scene = new THREE.Scene();
@@ -74,20 +73,12 @@
     );
     camera.position.set(2.4, 1.1, 2.8);
 
-    const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.enablePan = false;
-    controls.enableZoom = false;
-    controls.enableRotate = false;
-    controls.target.set(0, 0.42, 0);
-
     // Three-point studio & showroom lighting rig
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.90);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
-    keyLight.position.set(3.2, 5.2, 3.6);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.45);
+    keyLight.position.set(3.4, 5.4, 3.8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
@@ -100,21 +91,21 @@
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.35);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.45);
     rimLight.position.set(-3.4, 2.4, -3.2);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.75);
-    fillLight.position.set(-2.2, 1.2, 2.8);
+    const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.85);
+    fillLight.position.set(-2.2, 1.3, 2.9);
     scene.add(fillLight);
 
-    // Subtle reflective showroom turntable plinth + ground shadow catcher
+    // Reflective showroom turntable plinth + ground shadow catcher
     const stageGroup = new THREE.Group();
     const shadowFloorGeo = new THREE.CircleGeometry(2.35, 64);
     const shadowFloorMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      metalness: 0.45,
-      roughness: 0.35,
+      metalness: 0.48,
+      roughness: 0.34,
       transparent: true,
       opacity: 0.55,
     });
@@ -137,48 +128,22 @@
     stageGroup.add(ringMesh);
     scene.add(stageGroup);
 
-    // Procedural 2x2 twill carbon-fiber canvas texture for Carbon Gloss mode
-    function createCarbonTexture() {
-      const c = document.createElement('canvas');
-      c.width = 64;
-      c.height = 64;
-      const g = c.getContext('2d');
-      g.fillStyle = '#111419';
-      g.fillRect(0, 0, 64, 64);
-      for (let y = 0; y < 64; y += 8) {
-        for (let x = 0; x < 64; x += 8) {
-          const offset = (y / 8) % 2 === 0 ? 0 : 4;
-          g.fillStyle = '#252a33';
-          g.fillRect((x + offset) % 64, y, 4, 6);
-          g.fillStyle = '#171a20';
-          g.fillRect((x + offset + 4) % 64, y + 2, 4, 6);
-        }
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(8, 8);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-    const carbonMap = createCarbonTexture();
+    const textures = createPevTextures(THREE);
 
-    const gltfLoader = new GLTFLoader();
-    const glbCache = new Map();
     let currentVehicleRoot = null;
-    let vehicleHolder = new THREE.Group();
+    const vehicleHolder = new THREE.Group();
     scene.add(vehicleHolder);
 
-    let wheelAxis = 'z';
-    let frontWheelGroup = null;
-    let rearWheelGroup = null;
-    let spinMeshes = [];
+    let spinPivots = [];
     let partNodes = [];
+    let currentModelSignature = '';
+
     let latestConfig = {
       glbFile: 'emoto.glb',
       modelName: 'Sur-Ron Light Bee X',
       archetype: 'EMOTO',
       blueprintType: 'EMOTO_MX_DIRT',
+      variant: 'SURRON_LIGHT_BEE',
       renderMode: 'SOLID',
       lightingPreset: 'STUDIO',
       yawDeg: -28,
@@ -191,159 +156,131 @@
       selectedPartKey: 'battery',
       ambientTempC: 22.0,
       wheelScale: 1.0,
+      tireWidthScale: 1.0,
       bodyLengthScale: 1.0,
       paintMetallic: 0.54,
       bodyRgb: [0.24, 0.27, 0.31],
       accentRgb: [0.80, 0.64, 0.28],
       caliperRgb: [0.74, 0.14, 0.15],
       secondaryRgb: [0.25, 0.27, 0.30],
+      frameRgb: [0.14, 0.16, 0.20],
+      seatRgb: [0.12, 0.13, 0.15],
+      rimRgb: [0.16, 0.17, 0.20],
+      hasWindscreen: false,
+      hasDualHeadlights: false,
+      hasRoundHeadlight: false,
+      hasRgbDeckStrip: false,
+      hasRollCage: false,
+      hasRearRack: false,
+      hasWoodTank: false,
+      hasSolidDiscWheels: false,
+      hasHollowFrame: false,
     };
-
-    let currentGlbLoaded = '';
-    let loadSeq = 0;
-
-    function inferPartKey(nodeName, matName) {
-      const s = ((nodeName || '') + ' ' + (matName || '')).toLowerCase();
-      if (s.includes('battery')) return 'battery';
-      if (s.includes('motor') || s.includes('hub')) return 'motor';
-      if (s.includes('brake') || s.includes('caliper') || s.includes('rotor')) return 'brakes';
-      if (s.includes('fork') || s.includes('stanchion') || s.includes('mast') || s.includes('suspension')) return 'suspension';
-      if (s.includes('controller') || s.includes('inverter') || s.includes('mainboard') || s.includes('esc')) return 'controller';
-      if (s.includes('cockpit') || s.includes('tft') || s.includes('grip') || s.includes('headlight') || s.includes('taillight') || s.includes('signal') || s.includes('remote')) return 'cockpit';
-      return 'frame';
-    }
 
     function explodeDirectionForPart(partKey) {
       switch (partKey) {
         case 'battery': return new THREE.Vector3(0, 0.42, 0);
-        case 'motor': return new THREE.Vector3(-0.22, -0.26, 0);
-        case 'brakes': return new THREE.Vector3(0.24, -0.14, 0.26);
+        case 'motor': return new THREE.Vector3(-0.22, -0.22, 0);
+        case 'brakes': return new THREE.Vector3(0.24, -0.14, 0.22);
         case 'suspension': return new THREE.Vector3(0.26, 0.22, 0);
-        case 'controller': return new THREE.Vector3(0.12, -0.24, -0.22);
-        case 'cockpit': return new THREE.Vector3(0.18, 0.38, 0);
+        case 'controller': return new THREE.Vector3(0.14, -0.24, -0.20);
+        case 'cockpit': return new THREE.Vector3(0.18, 0.36, 0);
         default: return new THREE.Vector3(0, 0.04, 0);
       }
     }
 
-    function rgbToColor(rgb) {
-      const r = Array.isArray(rgb) && rgb.length >= 3 ? rgb[0] : 0.3;
-      const g = Array.isArray(rgb) && rgb.length >= 3 ? rgb[1] : 0.35;
-      const b = Array.isArray(rgb) && rgb.length >= 3 ? rgb[2] : 0.4;
-      return new THREE.Color(r, g, b);
+    function rgbToColor(rgb, fallbackHex = 0x334155) {
+      if (Array.isArray(rgb) && rgb.length >= 3) {
+        return new THREE.Color(rgb[0], rgb[1], rgb[2]);
+      }
+      return new THREE.Color(fallbackHex);
+    }
+
+    function disposeObjectTree(obj) {
+      if (!obj) return;
+      const seenGeos = new Set();
+      const seenMats = new Set();
+      obj.traverse((child) => {
+        if (child.isMesh) {
+          if (child.geometry && !seenGeos.has(child.geometry)) {
+            seenGeos.add(child.geometry);
+            child.geometry.dispose();
+          }
+          if (child.material && !seenMats.has(child.material)) {
+            seenMats.add(child.material);
+            child.material.dispose();
+          }
+        }
+      });
     }
 
     function normalizeVehicle(root) {
       const box = new THREE.Box3().setFromObject(root);
       const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
       box.getSize(size);
-      box.getCenter(center);
-
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const normScale = 2.05 / maxDim;
+      const normScale = 2.08 / maxDim;
       root.scale.setScalar(normScale);
       root.updateMatrixWorld(true);
 
       const scaledBox = new THREE.Box3().setFromObject(root);
       const scaledCenter = new THREE.Vector3();
       scaledBox.getCenter(scaledCenter);
-      root.position.set(-scaledCenter.x, -scaledBox.min.y + 0.015, -scaledCenter.z);
+      root.position.set(-scaledCenter.x, -scaledBox.min.y + 0.014, -scaledCenter.z);
       root.updateMatrixWorld(true);
-
-      // Determine wheel axle axis based on longest chassis axis
-      const scaledSize = new THREE.Vector3();
-      scaledBox.getSize(scaledSize);
-      wheelAxis = scaledSize.x >= scaledSize.z ? 'z' : 'x';
     }
 
-    function setupWheelSubtrees(root) {
-      spinMeshes = [];
+    function indexVehicleParts(root) {
+      spinPivots = [];
       partNodes = [];
-      const wheelBuckets = { front: [], rear: [], main: [], prop: [] };
 
       root.traverse((obj) => {
+        if (obj.userData?.isSpinWheel || obj.userData?.isProp) {
+          obj.userData.origPos = obj.position.clone();
+          spinPivots.push(obj);
+        }
         if (!obj.isMesh) return;
         obj.castShadow = true;
         obj.receiveShadow = true;
-
-        const nameL = (obj.name || '').toLowerCase();
-        const matNameL = (obj.material?.name || '').toLowerCase();
-        const partKey = inferPartKey(obj.name, obj.material?.name);
-        obj.userData.partKey = partKey;
         obj.userData.origPos = obj.position.clone();
-        obj.userData.matName = matNameL;
-        obj.userData.nodeName = nameL;
+        obj.userData.nodeName = (obj.name || '').toLowerCase();
+        obj.userData.matRole = (obj.userData.matRole || obj.material?.name || 'frame').toLowerCase();
+        obj.userData.partKey = obj.userData.partKey || 'frame';
 
-        // Clone material per mesh so shader mode & selection highlight never bleed across meshes
+        // Clone material per mesh so shader modes, signals & highlights never bleed
         if (obj.material) {
-          obj.material = new THREE.MeshPhysicalMaterial({
-            name: obj.material.name || '',
-            color: obj.material.color ? obj.material.color.clone() : new THREE.Color(0xcccccc),
-            metalness: typeof obj.material.metalness === 'number' ? obj.material.metalness : 0.4,
-            roughness: typeof obj.material.roughness === 'number' ? obj.material.roughness : 0.4,
-            clearcoat: 0.4,
-            clearcoatRoughness: 0.16,
-          });
+          obj.material = obj.material.clone();
+          obj.userData.baseColor = obj.material.color.clone();
+          obj.userData.baseMap = obj.material.map || null;
+          obj.userData.baseBump = obj.material.bumpMap || null;
+          obj.userData.baseMetalness = obj.material.metalness;
+          obj.userData.baseRoughness = obj.material.roughness;
+          obj.userData.baseClearcoat = obj.material.clearcoat || 0;
+          obj.userData.baseOpacity = obj.material.opacity;
+          obj.userData.baseTransparent = obj.material.transparent;
         }
         partNodes.push(obj);
-
-        if (nameL.includes('front_wheel')) wheelBuckets.front.push(obj);
-        else if (nameL.includes('rear_wheel')) wheelBuckets.rear.push(obj);
-        else if (nameL.includes('main_wheel')) wheelBuckets.main.push(obj);
-        else if (nameL.includes('prop')) wheelBuckets.prop.push(obj);
       });
-
-      const createPivotForBucket = (meshes, isProp = false) => {
-        if (!meshes.length) return;
-        const bucketBox = new THREE.Box3();
-        meshes.forEach((m) => bucketBox.expandByObject(m));
-        const pivotWorld = new THREE.Vector3();
-        bucketBox.getCenter(pivotWorld);
-
-        const pivot = new THREE.Group();
-        root.worldToLocal(pivotWorld);
-        pivot.position.copy(pivotWorld);
-        pivot.userData.isProp = isProp;
-        pivot.userData.origPos = pivot.position.clone();
-        pivot.userData.partKey = isProp ? 'motor' : 'brakes';
-        root.add(pivot);
-
-        meshes.forEach((m) => {
-          root.attach(m);
-          pivot.attach(m);
-          m.userData.origPos = m.position.clone();
-        });
-        spinMeshes.push(pivot);
-      };
-
-      createPivotForBucket(wheelBuckets.front, false);
-      createPivotForBucket(wheelBuckets.rear, false);
-      createPivotForBucket(wheelBuckets.main, false);
-      createPivotForBucket(wheelBuckets.prop, true);
     }
 
     function applyModelConfig(cfg) {
       latestConfig = { ...latestConfig, ...cfg };
-      const bodyCol = rgbToColor(latestConfig.bodyRgb);
-      const accentCol = rgbToColor(latestConfig.accentRgb);
-      const caliperCol = rgbToColor(latestConfig.caliperRgb);
-      const secondaryCol = rgbToColor(latestConfig.secondaryRgb);
+      const bodyCol = rgbToColor(latestConfig.bodyRgb, 0x252a33);
+      const accentCol = rgbToColor(latestConfig.accentRgb, 0xd4af37);
+      const caliperCol = rgbToColor(latestConfig.caliperRgb, 0xdc2626);
+      const frameCol = rgbToColor(latestConfig.frameRgb, 0x20242c);
+      const seatCol = rgbToColor(latestConfig.seatRgb, 0x1a1c22);
+      const rimCol = rgbToColor(latestConfig.rimRgb, 0x20242c);
+      const secondaryCol = rgbToColor(latestConfig.secondaryRgb, 0x3b4252);
+
       const mode = latestConfig.renderMode || 'SOLID';
       const explodePct = Math.max(0, Math.min(1, Number(latestConfig.explodePct) || 0));
       const lightsOn = !!latestConfig.lightsOn;
       const selectedKey = latestConfig.selectedPartKey || '';
-      const thermalNorm = Math.max(0, Math.min(1, (Number(latestConfig.throttlePct) || 0) * 0.78 + ((Number(latestConfig.ambientTempC) || 22) - 10) / 70));
-
-      // Apply per-model chassis proportions cleanly
-      if (currentVehicleRoot) {
-        const lenScale = Number(latestConfig.bodyLengthScale) || 1.0;
-        const wScale = Number(latestConfig.wheelScale) || 1.0;
-        vehicleHolder.scale.set(
-          wheelAxis === 'z' ? lenScale : wScale,
-          wScale,
-          wheelAxis === 'z' ? wScale : lenScale
-        );
-      }
+      const thermalNorm = Math.max(0, Math.min(1,
+        (Number(latestConfig.throttlePct) || 0) * 0.78 +
+        ((Number(latestConfig.ambientTempC) || 22) - 10) / 70
+      ));
 
       // Lighting preset tuning
       const lp = latestConfig.lightingPreset || 'STUDIO';
@@ -357,111 +294,143 @@
       } else if (lp === 'SUNSET') {
         scene.background = null;
         keyLight.color.setHex(0xfdba74);
-        keyLight.intensity = 2.45;
+        keyLight.intensity = 2.55;
         rimLight.color.setHex(0x60a5fa);
-        rimLight.intensity = 1.4;
+        rimLight.intensity = 1.45;
         ringMat.color.setHex(0xf59e0b);
       } else if (lp === 'NEON') {
         scene.background = null;
         keyLight.color.setHex(0xe0f2fe);
-        keyLight.intensity = 1.85;
+        keyLight.intensity = 1.90;
         rimLight.color.setHex(0xd946ef);
-        rimLight.intensity = 2.15;
+        rimLight.intensity = 2.25;
         ringMat.color.setHex(0x22d3ee);
       } else {
         scene.background = null;
         keyLight.color.setHex(0xffffff);
-        keyLight.intensity = 2.3;
+        keyLight.intensity = 2.45;
         rimLight.color.setHex(0x38bdf8);
-        rimLight.intensity = 1.35;
+        rimLight.intensity = 1.45;
         ringMat.color.setHex(0x38bdf8);
       }
 
-      // Apply materials & explode offsets per subsystem
+      // Explode spin pivots cleanly
+      spinPivots.forEach((pivot) => {
+        if (pivot.userData.origPos) {
+          const dir = explodeDirectionForPart(pivot.userData.partKey || 'brakes');
+          pivot.position.copy(pivot.userData.origPos).addScaledVector(dir, explodePct * 0.45);
+        }
+      });
+
+      // Apply PBR materials & shader mode overrides
       partNodes.forEach((mesh) => {
         const mat = mesh.material;
         if (!mat) return;
-        const mName = mesh.userData.matName || '';
-        const nName = mesh.userData.nodeName || '';
+        const role = mesh.userData.matRole || 'frame';
         const pKey = mesh.userData.partKey || 'frame';
 
-        // Explode offset on non-pivoted meshes (or adjust pivot if parent isn't root)
         if (mesh.parent === currentVehicleRoot && mesh.userData.origPos) {
           const dir = explodeDirectionForPart(pKey);
           mesh.position.copy(mesh.userData.origPos).addScaledVector(dir, explodePct * 0.55);
         }
 
-        // Base material defaults
+        // Restore defaults
         mat.wireframe = false;
-        mat.transparent = false;
-        mat.opacity = 1.0;
-        mat.depthWrite = true;
-        mat.map = null;
+        mat.transparent = !!mesh.userData.baseTransparent;
+        mat.opacity = mesh.userData.baseOpacity ?? 1.0;
+        mat.depthWrite = !mat.transparent;
+        mat.map = mesh.userData.baseMap || null;
+        mat.bumpMap = mesh.userData.baseBump || null;
         mat.emissive.setHex(0x000000);
         mat.emissiveIntensity = 0.0;
-        mat.clearcoat = 0.25;
-        mat.clearcoatRoughness = 0.22;
+        mat.clearcoat = mesh.userData.baseClearcoat ?? 0.25;
+        mat.clearcoatRoughness = 0.16;
 
-        if (mName.includes('body_paint')) {
+        if (role === 'body_paint') {
           mat.color.copy(bodyCol);
-          mat.metalness = Number(latestConfig.paintMetallic) || 0.54;
-          mat.roughness = 0.24;
+          mat.metalness = Number(latestConfig.paintMetallic) || 0.56;
+          mat.roughness = 0.22;
           mat.clearcoat = 1.0;
           mat.clearcoatRoughness = 0.07;
-        } else if (mName.includes('fork_anodized')) {
+        } else if (role === 'frame') {
+          mat.color.copy(frameCol);
+          mat.metalness = 0.65;
+          mat.roughness = 0.34;
+        } else if (role === 'fork_anodized') {
           mat.color.copy(accentCol);
-          mat.metalness = 0.86;
+          mat.metalness = 0.85;
           mat.roughness = 0.22;
           mat.clearcoat = 0.65;
-        } else if (mName.includes('caliper')) {
+        } else if (role === 'caliper') {
           mat.color.copy(caliperCol);
           mat.metalness = 0.78;
           mat.roughness = 0.20;
           mat.clearcoat = 0.90;
-        } else if (mName.includes('chrome') || mName.includes('stanchion')) {
+        } else if (role === 'chrome') {
           mat.color.setHex(0xe5e7eb);
           mat.metalness = 0.96;
           mat.roughness = 0.08;
-        } else if (mName.includes('tire_rubber')) {
+        } else if (role === 'tire_rubber') {
           mat.color.setHex(0x181a1f);
           mat.metalness = 0.04;
           mat.roughness = 0.88;
           mat.clearcoat = 0.0;
-        } else if (mName.includes('rim_disc') || mName.includes('rotor')) {
-          mat.color.setHex(0xcbd5e1);
-          mat.metalness = 0.88;
+        } else if (role === 'rim_disc') {
+          mat.color.copy(rimCol);
+          mat.metalness = 0.82;
           mat.roughness = 0.26;
-        } else if (mName.includes('seat_leather')) {
-          mat.color.setHex(0x1f242d);
+        } else if (role === 'rotor') {
+          mat.color.setHex(0xdbe4f0);
+          mat.map = textures.rotorMap;
+          mat.metalness = 0.92;
+          mat.roughness = 0.24;
+        } else if (role === 'seat_leather') {
+          mat.color.copy(seatCol);
           mat.metalness = 0.06;
           mat.roughness = 0.72;
-          mat.clearcoat = 0.08;
-        } else if (mName.includes('battery')) {
-          mat.color.setHex(0x1e293b);
-          mat.metalness = 0.55;
-          mat.roughness = 0.35;
-        } else if (mName.includes('motor') || mName.includes('controller')) {
-          mat.color.copy(secondaryCol);
-          mat.metalness = 0.82;
+        } else if (role === 'wood_tank') {
+          mat.color.setHex(0xffffff);
+          mat.map = textures.woodMap;
+          mat.metalness = 0.08;
           mat.roughness = 0.28;
-        } else if (mName.includes('headlight') || nName.includes('headlight')) {
+          mat.clearcoat = 0.92;
+        } else if (role === 'battery') {
+          mat.color.setHex(0x1e2530);
+          mat.metalness = 0.52;
+          mat.roughness = 0.36;
+        } else if (role === 'motor' || role === 'controller') {
+          mat.color.copy(secondaryCol);
+          mat.metalness = 0.80;
+          mat.roughness = 0.28;
+        } else if (role === 'headlight') {
           mat.color.setHex(lightsOn ? 0xf8fafc : 0x475569);
           mat.emissive.setHex(lightsOn ? 0xe0f2fe : 0x000000);
-          mat.emissiveIntensity = lightsOn ? 2.4 : 0.0;
-        } else if (mName.includes('taillight') || nName.includes('taillight')) {
+          mat.emissiveIntensity = lightsOn ? 2.6 : 0.0;
+        } else if (role === 'taillight') {
           mat.color.setHex(lightsOn ? 0xef4444 : 0x450a0a);
           mat.emissive.setHex(lightsOn ? 0xdc2626 : 0x000000);
-          mat.emissiveIntensity = lightsOn ? 2.1 : 0.0;
-        } else if (mName.includes('tft')) {
-          mat.color.setHex(0x0284c7);
+          mat.emissiveIntensity = lightsOn ? 2.2 : 0.0;
+        } else if (role === 'rgb_strip') {
+          mat.color.copy(accentCol);
+          mat.emissive.copy(accentCol);
+          mat.emissiveIntensity = lightsOn ? 2.4 : 0.45;
+        } else if (role === 'tft') {
+          mat.color.setHex(0xffffff);
+          mat.map = textures.tftMap;
           mat.emissive.setHex(lightsOn ? 0x38bdf8 : 0x0369a1);
+          mat.emissiveMap = textures.tftMap;
           mat.emissiveIntensity = lightsOn ? 1.2 : 0.35;
+        } else if (role === 'windscreen') {
+          mat.color.setHex(0x93c5fd);
+          mat.transparent = true;
+          mat.opacity = 0.34;
+          mat.depthWrite = false;
         }
 
         // Shader Mode Overrides
         if (mode === 'CARBON_SHOWROOM') {
-          if (mName.includes('body_paint') || pKey === 'frame') {
-            mat.map = carbonMap;
+          if (role === 'body_paint' || role === 'frame') {
+            mat.map = textures.carbonMap;
             mat.color.copy(bodyCol).lerp(new THREE.Color(0x9ca3af), 0.35);
             mat.metalness = 0.42;
             mat.roughness = 0.22;
@@ -482,7 +451,7 @@
           const isInternal = pKey === 'battery' || pKey === 'motor' || pKey === 'controller';
           if (!isInternal) {
             mat.transparent = true;
-            mat.opacity = 0.22;
+            mat.opacity = 0.20;
             mat.depthWrite = false;
             mat.color.setHex(0x7dd3fc);
           } else {
@@ -511,47 +480,40 @@
           }
         }
 
-        // Subtle highlight ring on actively inspected subsystem
-        if (selectedKey && pKey === selectedKey && !mName.includes('headlight') && !mName.includes('taillight') && !mName.includes('signal')) {
-          mat.emissive.lerp(new THREE.Color(0x38bdf8), 0.38);
-          mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 0.38);
+        // Subtle selection highlight on actively inspected subsystem
+        if (selectedKey && pKey === selectedKey && role !== 'headlight' && role !== 'taillight' && !role.includes('signal')) {
+          mat.emissive.lerp(new THREE.Color(0x38bdf8), 0.35);
+          mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 0.36);
         }
 
         mat.needsUpdate = true;
       });
     }
 
-    async function loadVehicleGlb(cfg) {
-      const targetFile = cfg.glbFile || 'emoto.glb';
-      const mySeq = ++loadSeq;
-      if (targetFile === currentGlbLoaded && currentVehicleRoot) {
-        applyModelConfig(cfg);
+    function loadOrBuildVehicle(cfg) {
+      const merged = { ...latestConfig, ...cfg };
+      const sig = `${merged.blueprintType || 'EMOTO_MX_DIRT'}|${merged.variant || ''}|${merged.modelName || ''}`;
+      if (sig === currentModelSignature && currentVehicleRoot) {
+        applyModelConfig(merged);
         return;
       }
 
       try {
-        let cachedScene = glbCache.get(targetFile);
-        if (!cachedScene) {
-          const url = 'https://appassets.androidplatform.net/assets/models/' + targetFile;
-          const gltf = await gltfLoader.loadAsync(url);
-          cachedScene = gltf.scene;
-          glbCache.set(targetFile, cachedScene);
-        }
-        if (mySeq !== loadSeq) return;
-
         if (currentVehicleRoot) {
           vehicleHolder.remove(currentVehicleRoot);
+          disposeObjectTree(currentVehicleRoot);
+          currentVehicleRoot = null;
         }
-        const clone = cachedScene.clone(true);
-        normalizeVehicle(clone);
-        setupWheelSubtrees(clone);
-        currentVehicleRoot = clone;
-        currentGlbLoaded = targetFile;
-        vehicleHolder.add(clone);
-        applyModelConfig(cfg);
+        const built = buildRealWorldPev(THREE, merged, textures);
+        normalizeVehicle(built);
+        indexVehicleParts(built);
+        currentVehicleRoot = built;
+        currentModelSignature = sig;
+        vehicleHolder.add(built);
+        applyModelConfig(merged);
 
         if (window.AndroidThreeBridge && window.AndroidThreeBridge.onModelReady) {
-          window.AndroidThreeBridge.onModelReady(targetFile);
+          window.AndroidThreeBridge.onModelReady(sig);
         }
       } catch (err) {
         if (window.AndroidThreeBridge && window.AndroidThreeBridge.onError) {
@@ -567,8 +529,7 @@
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObjects(partNodes, false);
       if (hits.length > 0) {
-        const hitObj = hits[0].object;
-        const key = hitObj.userData?.partKey;
+        const key = hits[0].object.userData?.partKey;
         if (key && window.AndroidThreeBridge && window.AndroidThreeBridge.onPartTapped) {
           window.AndroidThreeBridge.onPartTapped(key);
         }
@@ -578,7 +539,7 @@
     window.updateShowroomState = function (jsonPayload) {
       try {
         const cfg = typeof jsonPayload === 'string' ? JSON.parse(jsonPayload) : jsonPayload;
-        loadVehicleGlb(cfg);
+        loadOrBuildVehicle(cfg);
       } catch (e) {
         if (window.AndroidThreeBridge && window.AndroidThreeBridge.onError) {
           window.AndroidThreeBridge.onError(String(e));
@@ -608,9 +569,10 @@
     window.disposeShowroom = function () {
       paused = true;
       if (rafId) cancelAnimationFrame(rafId);
+      if (currentVehicleRoot) disposeObjectTree(currentVehicleRoot);
       pmremGenerator.dispose();
       envTarget.dispose();
-      carbonMap.dispose();
+      textures.dispose();
       renderer.dispose();
     };
 
@@ -621,9 +583,9 @@
       const radius = 3.25 / zoom;
       const target = new THREE.Vector3(0, 0.44, 0);
 
-      const cx = target.x + radius * Math.cos(pitchRad) * Math.cos(yawRad);
+      const cx = target.x + radius * Math.cos(pitchRad) * Math.sin(yawRad);
       const cy = Math.max(0.18, target.y + radius * Math.sin(pitchRad));
-      const cz = target.z + radius * Math.cos(pitchRad) * Math.sin(yawRad);
+      const cz = target.z + radius * Math.cos(pitchRad) * Math.cos(yawRad);
       camera.position.set(cx, cy, cz);
       camera.lookAt(target);
     }
@@ -640,15 +602,13 @@
 
       // Spin wheels / hydrofoil prop smoothly from Dyno throttle
       const throttle = Math.max(0, Math.min(1, Number(latestConfig.throttlePct) || 0));
-      if (throttle > 0.01 && spinMeshes.length > 0) {
+      if (throttle > 0.01 && spinPivots.length > 0) {
         const spinDelta = dt * (2.2 + throttle * 20.0);
-        spinMeshes.forEach((pivot) => {
+        spinPivots.forEach((pivot) => {
           if (pivot.userData.isProp) {
-            pivot.rotation.x += spinDelta * 1.4;
-          } else if (wheelAxis === 'z') {
-            pivot.rotation.z -= spinDelta;
+            pivot.rotation.x += spinDelta * 1.6;
           } else {
-            pivot.rotation.x -= spinDelta;
+            pivot.rotation.z -= spinDelta;
           }
         });
       }
@@ -657,14 +617,13 @@
       const sigMode = latestConfig.turnSignalMode || 'OFF';
       const blinkOn = Math.floor(elapsed * 2.2) % 2 === 0;
       partNodes.forEach((mesh) => {
-        const nName = mesh.userData.nodeName || '';
-        const mName = mesh.userData.matName || '';
-        if (nName.includes('signal_left') || mName.includes('signal_left')) {
+        const role = mesh.userData.matRole || '';
+        if (role.includes('signal_left')) {
           const on = (sigMode === 'LEFT' || sigMode === 'HAZARD') && blinkOn;
           mesh.material.color.setHex(on ? 0xf59e0b : 0x334155);
           mesh.material.emissive.setHex(on ? 0xffb020 : 0x000000);
           mesh.material.emissiveIntensity = on ? 2.6 : 0.0;
-        } else if (nName.includes('signal_right') || mName.includes('signal_right')) {
+        } else if (role.includes('signal_right')) {
           const on = (sigMode === 'RIGHT' || sigMode === 'HAZARD') && blinkOn;
           mesh.material.color.setHex(on ? 0xf59e0b : 0x334155);
           mesh.material.emissive.setHex(on ? 0xffb020 : 0x000000);
@@ -683,7 +642,7 @@
       renderer.setSize(w, h, false);
     });
 
-    loadVehicleGlb(latestConfig);
+    loadOrBuildVehicle(latestConfig);
     rafId = requestAnimationFrame(animate);
   </script>
 </body>

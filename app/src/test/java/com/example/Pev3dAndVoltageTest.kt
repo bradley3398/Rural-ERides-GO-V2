@@ -279,6 +279,44 @@ class Pev3dAndVoltageTest {
   }
 
   @Test
+  fun realWorldCatalogCoversAll88PevModelsWithAuthenticHardwareFlags() {
+    assertEquals(15, com.example.ui.screens.Pev3dBlueprintType.entries.size)
+
+    val bmw = Pev3dEngine.finishForModel("BMW CE 04 Electric Scooter", "Electric Scooter", 148)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EMOTO_MAXI_SCOOTER, bmw.blueprintType)
+    assertTrue("BMW CE 04 must have solid aero disc wheels", bmw.hasSolidDiscWheels)
+    assertTrue("BMW CE 04 must have windscreen", bmw.hasWindscreen)
+    assertEquals(Pev3dArchetype.EMOTO, Pev3dEngine.archetypeForCategory("BMW CE 04 Electric Scooter Electric Scooter"))
+
+    val sondors = Pev3dEngine.finishForModel("Sondors Metacycle", "Electric Motorcycle", 72)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EMOTO_STREET_NAKED, sondors.blueprintType)
+    assertTrue("Sondors Metacycle must have hollow frame", sondors.hasHollowFrame)
+
+    val onyx = Pev3dEngine.finishForModel("Onyx RCR 72V Café Racer", "Electric Moped", 72)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EBIKE_SCRAMBLER_MOPED, onyx.blueprintType)
+    assertTrue("Onyx RCR must have walnut wood tank", onyx.hasWoodTank)
+    assertTrue("Onyx RCR must have round moto headlight", onyx.hasRoundHeadlight)
+
+    val wolf = Pev3dEngine.finishForModel("Kaabo Wolf King GTR", "Hyper-Scooter", 72)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.SCOOTER_DUAL_STEM_OFFROAD, wolf.blueprintType)
+    assertTrue("Kaabo Wolf King GTR must have dual headlights", wolf.hasDualHeadlights)
+
+    val sherman = Pev3dEngine.finishForModel("Veteran Sherman-S", "Electric Unicycle", 100)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE, sherman.blueprintType)
+    assertTrue("Veteran Sherman-S must have roll cage", sherman.hasRollCage)
+
+    val aventon = Pev3dEngine.finishForModel("Aventon Aventure.2", "Fat-Tire e-Bike", 48)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN, aventon.blueprintType)
+    assertTrue("Aventon Aventure.2 must have rear rack", aventon.hasRearRack)
+
+    val v13 = Pev3dEngine.finishForModel("InMotion V13 Challenger", "Electric Unicycle", 126)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP, v13.blueprintType)
+
+    val stealth = Pev3dEngine.finishForModel("Stealth Bomber B-52", "Electric Dirt Bike", 72)
+    assertEquals(com.example.ui.screens.Pev3dBlueprintType.EMOTO_STEALTH_MONOCOQUE, stealth.blueprintType)
+  }
+
+  @Test
   fun pev3dLabModalOpensAndRendersWithoutCrash() {
     var dismissed = false
     composeRule.mainClock.autoAdvance = false

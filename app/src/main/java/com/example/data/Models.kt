@@ -101,7 +101,7 @@ enum class ColorModeOverride(val id: String, val label: String) {
   SYSTEM("system", "System"),
 }
 
-enum class HudStyle(val id: String, val label: String) {
+enum class HudStyle(val id: String, val label: String, val isHardwareDisplay: Boolean = false) {
   ORB("orb", "Neon Orb"),
   ANALOG("analog", "Analog Dial"),
   CYBER("cyber", "Cyber Arc"),
@@ -115,13 +115,25 @@ enum class HudStyle(val id: String, val label: String) {
   DUAL_TWIN("dual_twin", "Dual Twin Cluster"),
   RETRO_SYNTH("retro_synth", "Retro Synth"),
   EUC_LEAN("euc_lean", "EUC Lean Carver"),
-  S866_LCD("s866_lcd", "S866 LCD"),
-  TF11_LCD("tf11_lcd", "TF-100 / TF11"),
-  BAFANG_DPC18("bafang_dpc18", "Bafang DPC18"),
-  ISINWHEEL_TFT("isinwheel_tft", "iSinwheel TFT"),
-  NINEBOT_MATRIX("ninebot_matrix", "Ninebot Matrix"),
-  SW900_LCD("sw900_lcd", "SW900 Display"),
-  VSETT_EY3("vsett_ey3", "Vsett / EY3"),
+  S866_LCD("s866_lcd", "S866 LCD", isHardwareDisplay = true),
+  G51_ICE_LCD("g51_ice_lcd", "G51 Ice LCD", isHardwareDisplay = true),
+  GD01_ICE_LCD("gd01_ice_lcd", "GD01 Ice LCD", isHardwareDisplay = true),
+  TF11_LCD("tf11_lcd", "TF-100 / TF11", isHardwareDisplay = true),
+  HEX_MOPED_CLUSTER("hex_moped_cluster", "Hex Moped HUD", isHardwareDisplay = true),
+  M5_WIDE_LCD("m5_wide_lcd", "EK6 / M5 Wide", isHardwareDisplay = true),
+  S900_WHITE_LCD("s900_white_lcd", "S900 White LCD", isHardwareDisplay = true),
+  S830_VERTICAL("s830_vertical", "S830 Vertical", isHardwareDisplay = true),
+  UKC1_COLOR_TFT("ukc1_color_tft", "UKC1 Color TFT", isHardwareDisplay = true),
+  UKC3_SPLIT_TFT("ukc3_split_tft", "UKC3 Split TFT", isHardwareDisplay = true),
+  T8_WIDE_TFT("t8_wide_tft", "T8 Wide TFT", isHardwareDisplay = true),
+  S966_RING_TFT("s966_ring_tft", "S966 Sport TFT", isHardwareDisplay = true),
+  M6C_PORTRAIT_VA("m6c_portrait_va", "M6C Ring VA", isHardwareDisplay = true),
+  T1_PORTRAIT_VA("t1_portrait_va", "T1 Black VA", isHardwareDisplay = true),
+  BAFANG_DPC18("bafang_dpc18", "Bafang DPC18", isHardwareDisplay = true),
+  ISINWHEEL_TFT("isinwheel_tft", "iSinwheel TFT", isHardwareDisplay = true),
+  NINEBOT_MATRIX("ninebot_matrix", "Ninebot Matrix", isHardwareDisplay = true),
+  SW900_LCD("sw900_lcd", "SW900 Display", isHardwareDisplay = true),
+  VSETT_EY3("vsett_ey3", "Vsett / EY3", isHardwareDisplay = true),
 }
 
 enum class FontPreset(val id: String, val label: String, val familyName: String = label) {

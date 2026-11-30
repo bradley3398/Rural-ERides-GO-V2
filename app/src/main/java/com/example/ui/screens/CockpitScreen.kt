@@ -1393,6 +1393,9 @@ fun CockpitScreen(
               cockpitView.keepScreenOn = false
             }
           }
+          val orderedHuds = remember {
+            HudStyle.entries.filter { it.isHardwareDisplay } + HudStyle.entries.filterNot { it.isHardwareDisplay }
+          }
           LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
               TacticalFilterChip(
@@ -1403,7 +1406,7 @@ fun CockpitScreen(
                 modifier = Modifier.testTag("toggle_ahrs_dashboard_chip"),
               )
             }
-            items(HudStyle.entries) { style ->
+            items(orderedHuds) { style ->
               TacticalFilterChip(
                 selected = settings.hudStyle == style,
                 onClick = { sessionVm.updateSettings { it.copy(hudStyle = style) } },

@@ -1385,10 +1385,12 @@ internal object Pev3dGltfBuilder {
       }
 
       Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE,
+      Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP,
       Pev3dBlueprintType.EUC_AERO_TRAIL -> {
         val isArmored = bp == Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE
-        val wheelR = (if (isArmored) 0.57f else 0.54f) * ws
-        addDetailedWheel("wheel_rear", 0f, -0.12f, 0f, wheelR, 0.25f, "motor", true)
+        val isTower = bp == Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP
+        val wheelR = (if (isArmored || isTower) 0.57f else 0.54f) * ws
+        addDetailedWheel("wheel_rear", 0f, -0.12f, 0f, wheelR, 0.25f * finish.tireWidthScale.coerceIn(0.85f, 1.35f), "motor", true)
 
         newBucket("battery", "battery", PevPbrMaterialId.BATTERY_PACK, batteryAlloy, 0.68f, 0.34f) {
           for (zSign in listOf(-1f, 1f)) {
@@ -1507,12 +1509,13 @@ internal object Pev3dGltfBuilder {
         }
 
         newBucket("suspension", "suspension", PevPbrMaterialId.BRUSHED_METAL, finish.accentRgb, 0.93f, 0.18f, clearcoat = 0.45f) {
-          if (isArmored) {
-            // Vertical Fastace CNC side stanchions
-            addTube(Vec3(-0.20f, -0.18f, 0.26f), Vec3(-0.20f, 0.54f, 0.26f), 0.036f, 16)
-            addTube(Vec3(-0.20f, -0.18f, -0.26f), Vec3(-0.20f, 0.54f, -0.26f), 0.036f, 16)
-            addTube(Vec3(0.20f, -0.18f, 0.26f), Vec3(0.20f, 0.54f, 0.26f), 0.030f, 14)
-            addTube(Vec3(0.20f, -0.18f, -0.26f), Vec3(0.20f, 0.54f, -0.26f), 0.030f, 14)
+          if (isArmored || isTower) {
+            // Vertical Fastace / Quad CNC side stanchions (Sherman, Lynx, InMotion V13, KingSong F22)
+            val topH = if (isTower) 0.62f else 0.54f
+            addTube(Vec3(-0.20f, -0.18f, 0.26f), Vec3(-0.20f, topH, 0.26f), 0.036f, 16)
+            addTube(Vec3(-0.20f, -0.18f, -0.26f), Vec3(-0.20f, topH, -0.26f), 0.036f, 16)
+            addTube(Vec3(0.20f, -0.18f, 0.26f), Vec3(0.20f, topH, 0.26f), 0.030f, 14)
+            addTube(Vec3(0.20f, -0.18f, -0.26f), Vec3(0.20f, topH, -0.26f), 0.030f, 14)
             addHelicalSpring(Vec3(-0.20f, -0.06f, 0.26f), Vec3(-0.20f, 0.36f, 0.26f), 0.046f, 0.0085f, 6.5f)
             addHelicalSpring(Vec3(-0.20f, -0.06f, -0.26f), Vec3(-0.20f, 0.36f, -0.26f), 0.046f, 0.0085f, 6.5f)
           } else {
@@ -1624,11 +1627,14 @@ internal object Pev3dGltfBuilder {
         }
       }
 
-      Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP -> {
-        // Authentic Sloped Enduro e-MTB (Turbo Levo 29"/27.5" Mullet, diamond chassis, dropper saddle, integrated downtube pack)
+      Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP,
+      Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN -> {
+        // Enduro e-MTB (Turbo Levo/Bullit/Rail/Yeti) OR 26x4 All-Terrain Fat e-Bike (Aventon Aventure.2)
+        val isFatAllTerrain = bp == Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN
         val wheelR = 0.44f * ws
-        addDetailedWheel("wheel_rear", -0.90f * ls, -0.34f, 0f, wheelR * 0.95f, 0.15f, "motor", false)
-        addDetailedWheel("wheel_front", 0.94f * ls, -0.34f, 0f, wheelR, 0.15f, "brakes", false)
+        val tireW = if (isFatAllTerrain) 0.25f * finish.tireWidthScale.coerceIn(0.95f, 1.35f) else 0.15f
+        addDetailedWheel("wheel_rear", -0.90f * ls, -0.34f, 0f, wheelR * (if (isFatAllTerrain) 1.0f else 0.95f), tireW, "motor", isFatAllTerrain)
+        addDetailedWheel("wheel_front", 0.94f * ls, -0.34f, 0f, wheelR, tireW, "brakes", false)
 
         newBucket("frame", "frame", PevPbrMaterialId.RACING_LIVERY, finish.bodyRgb, finish.paintMetallic, 0.20f, clearcoat = 0.88f, isShell = true) {
           // Top tube + seat tube + steep downtube integrated diamond triangle
@@ -1649,7 +1655,16 @@ internal object Pev3dGltfBuilder {
           addTube(Vec3(-0.18f * ls, -0.22f, 0.11f), Vec3(-0.28f * ls, -0.06f, 0.14f), 0.014f, 8)
           addRoundedBlock(-0.08f * ls, -0.38f, -0.20f, 0.048f, 0.011f, 0.042f, exp = 0.55f)
           addRoundedBlock(-0.28f * ls, -0.06f, 0.20f, 0.048f, 0.011f, 0.042f, exp = 0.55f)
-          addCurvedFender(0.94f * ls, -0.34f, wheelR + 0.04f, 56f, 118f, 0.082f)
+          addCurvedFender(0.94f * ls, -0.34f, wheelR + 0.04f, 56f, 118f, if (isFatAllTerrain) tireW * 0.54f else 0.082f)
+          if (isFatAllTerrain) {
+            addCurvedFender(-0.90f * ls, -0.34f, wheelR + 0.04f, 50f, 165f, tireW * 0.54f)
+            if (finish.hasRearRack) {
+              addRoundedBlock(-0.84f * ls, 0.18f, 0f, 0.28f * ls, 0.014f, 0.12f, exp = 0.45f)
+              for (zSign in listOf(-1f, 1f)) {
+                addTube(Vec3(-1.02f * ls, 0.18f, zSign * 0.10f), Vec3(-0.90f * ls, -0.30f, zSign * 0.11f), 0.011f, 8)
+              }
+            }
+          }
         }
 
         // Sleek Recessed Integrated Downtube Battery Pack
@@ -1814,17 +1829,21 @@ internal object Pev3dGltfBuilder {
       }
 
       else -> {
-        // EMOTO_MX_DIRT, EMOTO_STREET_NAKED & EBIKE_SCRAMBLER_MOPED
+        // EMOTO_MX_DIRT, EMOTO_STEALTH_MONOCOQUE, EMOTO_STREET_NAKED, EMOTO_MAXI_SCOOTER & EBIKE_SCRAMBLER_MOPED
         val isStreet = bp == Pev3dBlueprintType.EMOTO_STREET_NAKED
         val isScrambler = bp == Pev3dBlueprintType.EBIKE_SCRAMBLER_MOPED
+        val isStealth = bp == Pev3dBlueprintType.EMOTO_STEALTH_MONOCOQUE
+        val isMaxiScooter = bp == Pev3dBlueprintType.EMOTO_MAXI_SCOOTER
         val wheelR = when {
+          isMaxiScooter -> 0.34f * ws
           isScrambler -> 0.41f * ws
           isStreet -> 0.38f * ws
           else -> 0.42f * ws
         }
-        val tireW = if (isScrambler) 0.26f else if (isStreet) 0.24f else 0.20f
-        addDetailedWheel("wheel_rear", -0.92f * ls, -0.34f, 0f, wheelR, tireW, if (isScrambler) "motor" else "frame", isScrambler)
-        addDetailedWheel("wheel_front", 0.94f * ls, -0.34f, 0f, wheelR, if (isScrambler) 0.25f else 0.19f, "brakes", false)
+        val tws = finish.tireWidthScale.coerceIn(0.85f, 1.55f)
+        val tireW = (if (isScrambler) 0.26f else if (isStreet || isMaxiScooter) 0.24f else 0.20f) * tws
+        addDetailedWheel("wheel_rear", -0.92f * ls, -0.34f, 0f, wheelR, tireW, if (isScrambler || isStealth) "motor" else "frame", isScrambler || isStealth)
+        addDetailedWheel("wheel_front", 0.94f * ls, -0.34f, 0f, wheelR, (if (isScrambler) 0.25f else 0.19f) * tws, "brakes", false)
 
         newBucket(
           nodeName = "frame",
@@ -1912,7 +1931,31 @@ internal object Pev3dGltfBuilder {
 
         // OEM Clearcoat Bodywork Fairings differentiated by chassis class
         newBucket("frame_graphics", "frame", PevPbrMaterialId.RACING_LIVERY, finish.bodyRgb, finish.paintMetallic, 0.15f, clearcoat = 0.96f, isShell = true) {
-          if (isStreet) {
+          if (isMaxiScooter) {
+            // BMW CE 04 futuristic low-slung elongated slab-sided cyberpunk maxi-scooter bodywork
+            addLoftedBodyX(
+              stations = listOf(
+                LoftStation(-0.88f * ls, 0.06f, 0f, 0.095f, 0.175f, exp = 0.48f),
+                LoftStation(-0.32f * ls, -0.06f, 0f, 0.135f, 0.210f, exp = 0.44f),
+                LoftStation(0.32f * ls, -0.06f, 0f, 0.135f, 0.210f, exp = 0.44f),
+                LoftStation(0.68f * ls, 0.20f, 0f, 0.220f, 0.200f, exp = 0.50f),
+                LoftStation(0.84f * ls, 0.34f, 0f, 0.115f, 0.160f, exp = 0.58f),
+              ),
+              ringSegs = 20,
+              uTile = 1.8f,
+              vTile = 1.6f,
+            )
+          } else if (isStealth) {
+            // Stealth B-52 / Cake Kalk / Volcon angular monocoque fuselage box
+            addLoftedBodyX(
+              stations = listOf(
+                LoftStation(-0.36f * ls, 0.12f, 0f, 0.155f, 0.125f, exp = 0.42f),
+                LoftStation(0.08f * ls, 0.18f, 0f, 0.220f, 0.145f, exp = 0.40f),
+                LoftStation(0.46f * ls, 0.30f, 0f, 0.140f, 0.118f, exp = 0.46f),
+              ),
+              ringSegs = 18,
+            )
+          } else if (isStreet) {
             // Muscular wide sculpted café/street motorcycle fuel tank & sculpted lower belly pan cowl
             addLoftedBodyX(
               stations = listOf(
@@ -2123,26 +2166,33 @@ internal object Pev3dGltfBuilder {
     // Sculpted Round/Oval Bi-LED Projector Headlight Pod, Flush Tapered LED Taillight & Teardrop Turn Signals
     val hlX = when (bp) {
       Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE,
+      Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP,
       Pev3dBlueprintType.EUC_AERO_TRAIL -> 0.37f
       Pev3dBlueprintType.HYDROFOIL_EFOIL -> 1.04f
       Pev3dBlueprintType.EBIKE_COMPACT_FOLDING -> 0.56f * ls
-      Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP -> 0.58f * ls
+      Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP,
+      Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN -> 0.58f * ls
+      Pev3dBlueprintType.EMOTO_MAXI_SCOOTER -> 0.80f * ls
       else -> 0.64f * ls
     }
     val hlY = when (bp) {
       Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE,
+      Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP,
       Pev3dBlueprintType.EUC_AERO_TRAIL -> 0.28f
       Pev3dBlueprintType.HYDROFOIL_EFOIL -> 0.19f
       Pev3dBlueprintType.SCOOTER_DUAL_STEM_OFFROAD,
       Pev3dBlueprintType.SCOOTER_TUBULAR_RACING,
       Pev3dBlueprintType.SCOOTER_MONOCOQUE_AERO -> 0.66f
       Pev3dBlueprintType.EBIKE_COMPACT_FOLDING -> 0.22f
-      Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP -> 0.50f
+      Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP,
+      Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN -> 0.50f
       Pev3dBlueprintType.EBIKE_SCRAMBLER_MOPED -> 0.48f
+      Pev3dBlueprintType.EMOTO_MAXI_SCOOTER -> 0.36f
       else -> 0.44f
     }
     val tailX = when (bp) {
       Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE,
+      Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP,
       Pev3dBlueprintType.EUC_AERO_TRAIL -> -0.37f
       Pev3dBlueprintType.HYDROFOIL_EFOIL -> -1.03f
       Pev3dBlueprintType.EBIKE_COMPACT_FOLDING -> -0.84f * ls
@@ -2150,12 +2200,14 @@ internal object Pev3dGltfBuilder {
     }
     val tailY = when (bp) {
       Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE,
+      Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP,
       Pev3dBlueprintType.EUC_AERO_TRAIL -> 0.25f
       Pev3dBlueprintType.HYDROFOIL_EFOIL -> 0.16f
       Pev3dBlueprintType.SCOOTER_DUAL_STEM_OFFROAD,
       Pev3dBlueprintType.SCOOTER_TUBULAR_RACING,
       Pev3dBlueprintType.SCOOTER_MONOCOQUE_AERO -> -0.17f
-      Pev3dBlueprintType.EBIKE_COMPACT_FOLDING -> 0.12f
+      Pev3dBlueprintType.EBIKE_COMPACT_FOLDING,
+      Pev3dBlueprintType.EMOTO_MAXI_SCOOTER -> 0.12f
       else -> 0.27f
     }
 

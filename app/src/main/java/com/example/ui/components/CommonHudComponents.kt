@@ -2099,7 +2099,7 @@ fun SpeedometerHudGauge(
     }
 
     Box(
-      modifier = Modifier.fillMaxWidth().height(206.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 216.dp),
       contentAlignment = Alignment.Center,
     ) {
       when (settings.hudStyle) {
@@ -2221,6 +2221,42 @@ fun SpeedometerHudGauge(
         }
         HudStyle.VSETT_EY3 -> {
           VsettEy3Hud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.GD01_ICE_LCD -> {
+          Gd01IceLcdHud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.HEX_MOPED_CLUSTER -> {
+          HexMopedClusterHud(dispSpeed, unitLbl, telemetry, settings)
+        }
+        HudStyle.M5_WIDE_LCD -> {
+          M5WideLcdHud(dispSpeed, unitLbl, telemetry, settings)
+        }
+        HudStyle.S830_VERTICAL -> {
+          S830VerticalLcdHud(dispSpeed, unitLbl, telemetry, settings)
+        }
+        HudStyle.UKC1_COLOR_TFT -> {
+          Ukc1ColorTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.T8_WIDE_TFT -> {
+          T8WideTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.M6C_PORTRAIT_VA -> {
+          M6cPortraitVaHud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.T1_PORTRAIT_VA -> {
+          T1PortraitVaHud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.G51_ICE_LCD -> {
+          G51IceLcdHud(dispSpeed, unitLbl, telemetry, settings)
+        }
+        HudStyle.S900_WHITE_LCD -> {
+          S900WhiteLcdHud(dispSpeed, unitLbl, progress, telemetry, settings)
+        }
+        HudStyle.UKC3_SPLIT_TFT -> {
+          Ukc3SplitTftHud(dispSpeed, unitLbl, telemetry, settings)
+        }
+        HudStyle.S966_RING_TFT -> {
+          S966RingTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
         }
         else -> {
           val sweep = settings.dialSweepDeg.toFloat().coerceIn(180f, 300f)
