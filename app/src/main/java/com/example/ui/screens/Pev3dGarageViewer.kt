@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -111,10 +112,12 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.ai.GeminiAiRepository
 import com.example.core.LiveCloudServices
 import com.example.core.PevBatteryPhysics
+import com.example.core.ProductAndStoreClient
 import com.example.data.WeatherMatrixData
 import com.example.ui.components.TacticalCard
 import com.example.ui.components.TacticalSlider
@@ -414,6 +417,9 @@ fun Pev3dGarageViewer(
   var hdModelDownloadPct by remember { mutableStateOf<Int?>(null) }
   var riderHeightIn by remember { mutableFloatStateOf(70f) } // 5'10"
   var riderWeightLb by remember { mutableFloatStateOf(185f) }
+  var livePhotoUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+  var livePhotosLoading by remember { mutableStateOf(false) }
+  var zoomedPhotoUrl by remember { mutableStateOf<String?>(null) }
 
   val filteredModelIndices = remember(selectedCategory) {
     AAA_PEV_MODELS.indices.filter { idx ->
@@ -433,6 +439,14 @@ fun Pev3dGarageViewer(
     else Pev3dInspectMethod.entries.filter { it != Pev3dInspectMethod.GYRO_TILT }
   }
   val currentModel = AAA_PEV_MODELS[selectedModelIdx.coerceIn(0, AAA_PEV_MODELS.lastIndex)]
+  LaunchedEffect(currentModel.name) {
+    livePhotosLoading = true
+    livePhotoUrls = emptyList()
+    val fetched = runCatching { ProductAndStoreClient.fetchLiveProductImages(currentModel.name, limit = 6) }
+      .getOrDefault(emptyList())
+    livePhotoUrls = fetched
+    livePhotosLoading = false
+  }
   val archetype = remember(currentModel.name, currentModel.category) {
     Pev3dEngine.archetypeForCategory("${currentModel.name} ${currentModel.category}")
   }
@@ -1466,6 +1480,108 @@ fun Pev3dGarageViewer(
             leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(swatch)) },
             label = { Text("Fork: $name", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
           )
+        }
+      }
+    }
+
+    // LIVE ONLINE OEM & DEALER PHOTO GALLERY FOR SELECTED RIG
+    TacticalCard(highlight = false, title = "LIVE ONLINE OEM PHOTOS (${currentModel.name.uppercase()})") {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (livePhotosLoading) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(vertical = 8.dp),
+          ) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF38BDF8))
+            Text(
+              "Streaming live product photos for ${currentModel.name}...",
+              style = MaterialTheme.typography.bodySmall,
+              color = Color(0xFF94A3B8),
+            )
+          }
+        } else if (livePhotoUrls.isEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              "Online photo feed unavailable right now. Check connection to load OEM dealer photography.",
+              style = MaterialTheme.typography.bodySmall,
+              color = Color(0xFF94A3B8),
+              modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+              onClick = {
+                scope.launch {
+                  livePhotosLoading = true
+                  livePhotoUrls = runCatching { ProductAndStoreClient.fetchLiveProductImages(currentModel.name, limit = 6) }
+                    .getOrDefault(emptyList())
+                  livePhotosLoading = false
+                }
+              },
+              modifier = Modifier.heightIn(min = 44.dp).testTag("3d_photos_retry_btn"),
+            ) {
+              Icon(Icons.Default.Refresh, null, Modifier.size(14.dp))
+              Spacer(Modifier.width(4.dp))
+              Text("Retry", style = MaterialTheme.typography.labelSmall)
+            }
+          }
+        } else {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(livePhotoUrls) { imgUrl ->
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFF0E131B),
+                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
+                modifier = Modifier
+                  .size(width = 148.dp, height = 104.dp)
+                  .clickable { zoomedPhotoUrl = imgUrl },
+              ) {
+                SubcomposeAsyncImage(
+                  model = imgUrl,
+                  contentDescription = currentModel.name,
+                  contentScale = ContentScale.Crop,
+                  loading = {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                      CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                  },
+                  modifier = Modifier.fillMaxSize(),
+                )
+              }
+            }
+          }
+          Text(
+            "Tap any live photo to inspect real factory hardware & colorway next to the 3D rig.",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF94A3B8),
+          )
+        }
+      }
+    }
+
+    if (zoomedPhotoUrl != null) {
+      Dialog(onDismissRequest = { zoomedPhotoUrl = null }) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = Color(0xFF0A0E14),
+          border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(currentModel.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = Color.White)
+            SubcomposeAsyncImage(
+              model = zoomedPhotoUrl,
+              contentDescription = currentModel.name,
+              contentScale = ContentScale.Fit,
+              modifier = Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(10.dp)),
+            )
+            Button(onClick = { zoomedPhotoUrl = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+              Text("Close Photo")
+            }
+          }
         }
       }
     }

@@ -100,6 +100,150 @@
       },
       "required": ["userId", "vehicleId", "vehicleName", "title", "notes", "dueOdometerKm", "completed", "createdAt", "updatedAt"]
     },
+    "GpxTrailRecord": {
+      "title": "GpxTrailRecord",
+      "description": "Imported or ride-promoted offline GPX/KML trail geometry and elevation profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "sourceFormat": { "type": "string", "enum": ["GPX", "KML", "RECORDED_RIDE"] },
+        "distanceKm": { "type": "number" },
+        "elevationGainM": { "type": "number" },
+        "maxGradePct": { "type": "number" },
+        "pointCount": { "type": "integer" },
+        "waypointsJson": { "type": "string" },
+        "polylineJson": { "type": "string" },
+        "turnCount": { "type": "integer" },
+        "offlineCached": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "sourceFormat", "distanceKm", "elevationGainM", "maxGradePct", "pointCount", "waypointsJson", "polylineJson", "turnCount", "offlineCached", "createdAt", "updatedAt"]
+    },
+    "CustomPevBuild": {
+      "title": "CustomPevBuild",
+      "description": "Custom PEV battery, controller, motor, and gearing engineering build.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "chassisPresetName": { "type": "string" },
+        "category": { "type": "string", "enum": ["EUC", "ONEWHEEL", "SCOOTER", "EBIKE", "EMOTO", "ESKATE", "SURRON", "EMOPED", "ETRIKE", "ECARGO", "EFATBIKE", "EFOLDING", "EDIRTBIKE", "EGOKART", "EATV", "OTHER"] },
+        "seriesCount": { "type": "integer" },
+        "parallelCount": { "type": "integer" },
+        "cellModel": { "type": "string" },
+        "bmsContinuousAmps": { "type": "number" },
+        "controllerModel": { "type": "string" },
+        "controllerMaxVoltage": { "type": "number" },
+        "controllerPhaseAmps": { "type": "number" },
+        "controllerBatteryAmps": { "type": "number" },
+        "motorModel": { "type": "string" },
+        "motorKv": { "type": "number" },
+        "motorWatts": { "type": "integer" },
+        "gearRatio": { "type": "number" },
+        "wheelDiameterIn": { "type": "number" },
+        "tireSpec": { "type": "string" },
+        "brakeSpec": { "type": "string" },
+        "computedTopSpeedKmh": { "type": "number" },
+        "computedTorqueNm": { "type": "number" },
+        "computedMaxGradePct": { "type": "number" },
+        "computedWh": { "type": "integer" },
+        "computedRangeKm": { "type": "number" },
+        "computedWeightLbs": { "type": "number" },
+        "estimatedCostUsd": { "type": "number" },
+        "notes": { "type": "string" },
+        "deployedVehicleId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "chassisPresetName", "category", "seriesCount", "parallelCount", "cellModel", "bmsContinuousAmps", "controllerModel", "controllerMaxVoltage", "controllerPhaseAmps", "controllerBatteryAmps", "motorModel", "motorKv", "motorWatts", "gearRatio", "wheelDiameterIn", "tireSpec", "brakeSpec", "computedTopSpeedKmh", "computedTorqueNm", "computedMaxGradePct", "computedWh", "computedRangeKm", "computedWeightLbs", "estimatedCostUsd", "notes", "deployedVehicleId", "createdAt", "updatedAt"]
+    },
+    "ServiceLogRecord": {
+      "title": "ServiceLogRecord",
+      "description": "Cloud-synced per-vehicle PEV maintenance and parts replacement entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "vehicleName": { "type": "string" },
+        "buildId": { "type": "string" },
+        "componentCategory": { "type": "string", "enum": ["TIRE", "BRAKE", "BATTERY", "BEARING", "SUSPENSION", "CONTROLLER", "MOTOR", "FIRMWARE", "OTHER"] },
+        "component": { "type": "string" },
+        "partSummary": { "type": "string" },
+        "vendorUrl": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "notes": { "type": "string" },
+        "costUsd": { "type": "number" },
+        "odometerKm": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "vehicleId", "vehicleName", "buildId", "componentCategory", "component", "partSummary", "vendorUrl", "dateLabel", "notes", "costUsd", "odometerKm", "createdAt", "updatedAt"]
+    },
+    "RideConvoy": {
+      "title": "RideConvoy",
+      "description": "Named group ride convoy with join code, leader/sweep roster, and regroup pin.",
+      "type": "object",
+      "properties": {
+        "joinCode": { "type": "string" },
+        "title": { "type": "string" },
+        "leaderUid": { "type": "string" },
+        "leaderCallsign": { "type": "string" },
+        "sweepUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "regroupLat": { "type": "number" },
+        "regroupLng": { "type": "number" },
+        "regroupLabel": { "type": "string" },
+        "activeTrailName": { "type": "string" },
+        "status": { "type": "string", "enum": ["STAGING", "ROLLING", "PAUSED", "ENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["joinCode", "title", "leaderUid", "leaderCallsign", "sweepUid", "memberUids", "regroupLat", "regroupLng", "regroupLabel", "activeTrailName", "status", "createdAt", "updatedAt"]
+    },
+    "ConvoyMemberState": {
+      "title": "ConvoyMemberState",
+      "description": "Live telemetry and tactical status flare for a member inside a convoy.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "convoyId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "callsign": { "type": "string" },
+        "role": { "type": "string", "enum": ["LEADER", "SWEEP", "RIDER"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "headingDeg": { "type": "number" },
+        "batteryPct": { "type": "integer" },
+        "statusFlare": { "type": "string", "enum": ["ROLLING", "REGROUP", "TECH", "LOW_BAT", "SOS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "convoyId", "memberUids", "callsign", "role", "lat", "lng", "speedKmh", "headingDeg", "batteryPct", "statusFlare", "createdAt", "updatedAt"]
+    },
+    "ConvoySosAlert": {
+      "title": "ConvoySosAlert",
+      "description": "High-priority SOS or 3-stage crash impact alert dispatched to a group convoy.",
+      "type": "object",
+      "properties": {
+        "convoyId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderCallsign": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "triggerType": { "type": "string", "enum": ["AUTO_IMPACT", "MANUAL_SOS"] },
+        "reason": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "batteryPct": { "type": "integer" },
+        "peakG": { "type": "number" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["convoyId", "senderUid", "senderCallsign", "memberUids", "triggerType", "reason", "lat", "lng", "batteryPct", "peakG", "resolved", "createdAt", "updatedAt"]
+    },
     "SavedVideo": {
       "title": "SavedVideo",
       "description": "Bookmarked YouTube Data API v3 video and personal study notes.",
@@ -508,6 +652,30 @@
     "/users/{userId}/maintenance/{taskId}": {
       "schema": { "$ref": "#/entities/MaintenanceTask" },
       "description": "Maintenance tasks owned by the user."
+    },
+    "/users/{userId}/gpx_trails/{trailId}": {
+      "schema": { "$ref": "#/entities/GpxTrailRecord" },
+      "description": "Offline GPX/KML trails imported or saved from recorded rides."
+    },
+    "/users/{userId}/custom_builds/{buildId}": {
+      "schema": { "$ref": "#/entities/CustomPevBuild" },
+      "description": "Custom PEV battery/controller/motor builds engineered by the user."
+    },
+    "/users/{userId}/service_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ServiceLogRecord" },
+      "description": "Cloud-synced per-vehicle service logbook records."
+    },
+    "/convoys/{convoyId}": {
+      "schema": { "$ref": "#/entities/RideConvoy" },
+      "description": "Group ride convoy sessions with join code and regroup waypoint."
+    },
+    "/convoys/{convoyId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ConvoyMemberState" },
+      "description": "Live convoy member position and tactical flare status."
+    },
+    "/convoys/{convoyId}/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/ConvoySosAlert" },
+      "description": "Automated crash or manual SOS rescue alerts within a convoy."
     },
     "/users/{userId}/saved_videos/{videoId}": {
       "schema": { "$ref": "#/entities/SavedVideo" },

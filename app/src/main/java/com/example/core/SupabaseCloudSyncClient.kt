@@ -493,7 +493,7 @@ internal object SupabaseCloudSyncClient {
               currentUid = normSelf.takeIf { it.isNotBlank() },
               requireFirebaseUid = false,
             )
-          if (valid && (profile.verified || profile.ridesCount > 0L || profile.totalKm > 0.0)) profile else null
+          if (valid) profile else null
         }
           .sortedByDescending { it.xpPoints }
           .distinctBy { it.userId }

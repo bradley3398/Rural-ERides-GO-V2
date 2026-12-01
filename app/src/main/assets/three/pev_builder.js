@@ -145,33 +145,42 @@ function parseBrandAndModel(modelName, variant, blueprintType) {
 function getSharedTextures(THREE, maxAniso = 16) {
   if (_sharedTexCache.has(THREE)) return _sharedTexCache.get(THREE);
   const aniso = Math.max(1, Math.min(16, Number(maxAniso) || 16));
+  const TEX_BASE = 'https://appassets.androidplatform.net/assets/three/textures/';
+  const loader = new THREE.TextureLoader();
 
-  // 1. Cross-drilled stainless wavy floating brake rotor texture (2048x2048)
-  const rc = makeCanvas(2048, 2048);
+  function loadHdPbr(fileName, repX, repY, isColor) {
+    const t = loader.load(TEX_BASE + fileName);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+    t.anisotropy = aniso;
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  // 1. Cross-drilled stainless wavy floating brake rotor texture (1024x1024 ultra-crisp, zero CPU stall)
+  const rc = makeCanvas(1024, 1024);
   const rctx = rc.getContext('2d');
-  rctx.clearRect(0, 0, 2048, 2048);
-  rctx.translate(1024, 1024);
-  rctx.scale(4, 4);
+  rctx.clearRect(0, 0, 1024, 1024);
+  rctx.translate(512, 512);
+  rctx.scale(2, 2);
   const grad = rctx.createRadialGradient(0, 0, 148, 0, 0, 246);
   grad.addColorStop(0, '#9aa6b5');
-  grad.addColorStop(0.25, '#e6ecf3');
+  grad.addColorStop(0.25, '#eef3f9');
   grad.addColorStop(0.55, '#cbd5e1');
-  grad.addColorStop(0.82, '#eef3f8');
+  grad.addColorStop(0.82, '#f1f5f9');
   grad.addColorStop(1, '#8c99ab');
   rctx.beginPath();
   rctx.arc(0, 0, 246, 0, Math.PI * 2);
   rctx.arc(0, 0, 154, 0, Math.PI * 2, true);
   rctx.fillStyle = grad;
   rctx.fill();
-  // Micro-machined concentric rotor pad wear striations
   rctx.strokeStyle = 'rgba(15,23,42,0.16)';
-  rctx.lineWidth = 0.7;
-  for (let r = 158; r < 245; r += 1.6) {
+  rctx.lineWidth = 0.9;
+  for (let r = 160; r < 245; r += 3.0) {
     rctx.beginPath();
     rctx.arc(0, 0, r, 0, Math.PI * 2);
     rctx.stroke();
   }
-  // Floating inner anodized spider arms
   rctx.fillStyle = '#20252f';
   rctx.beginPath();
   rctx.arc(0, 0, 158, 0, Math.PI * 2);
@@ -191,7 +200,6 @@ function getSharedTextures(THREE, maxAniso = 16) {
     rctx.fill();
     rctx.restore();
   }
-  // Cross-drilled vents + cooling slots on steel ring
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * Math.PI * 2;
     for (let j = 0; j < 3; j++) {
@@ -203,7 +211,6 @@ function getSharedTextures(THREE, maxAniso = 16) {
     }
   }
   rctx.globalCompositeOperation = 'source-over';
-  // Floating bobbins (gold/titanium rivets)
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
     const x = Math.cos(a) * 155;
@@ -221,85 +228,33 @@ function getSharedTextures(THREE, maxAniso = 16) {
   rotorMap.colorSpace = THREE.SRGBColorSpace;
   rotorMap.anisotropy = aniso;
 
-  // 2. 3K Twill Carbon Fiber (2048x2048 crisp weave)
-  const cc = makeCanvas(2048, 2048);
-  const cctx = cc.getContext('2d');
-  cctx.fillStyle = '#0f1217';
-  cctx.fillRect(0, 0, 2048, 2048);
-  const step = 32;
-  for (let y = 0; y < 2048; y += step) {
-    for (let x = 0; x < 2048; x += step) {
-      const phase = ((x / step + y / step) % 4 + 4) % 4;
-      const g1 = cctx.createLinearGradient(x, y, x + step, y + step);
-      if (phase < 2) {
-        g1.addColorStop(0, '#323a49');
-        g1.addColorStop(0.5, '#191e26');
-        g1.addColorStop(1, '#0b0e13');
-      } else {
-        g1.addColorStop(0, '#0d1016');
-        g1.addColorStop(0.5, '#29303d');
-        g1.addColorStop(1, '#10141b');
-      }
-      cctx.fillStyle = g1;
-      cctx.fillRect(x, y, step - 2, step - 2);
-    }
-  }
-  const carbonMap = new THREE.CanvasTexture(cc);
-  carbonMap.colorSpace = THREE.SRGBColorSpace;
-  carbonMap.wrapS = carbonMap.wrapT = THREE.RepeatWrapping;
-  carbonMap.repeat.set(6, 6);
-  carbonMap.anisotropy = aniso;
+  // 2-6. Instant GPU-decoded photorealistic DSLR macro textures (zero JS main-thread stall!)
+  const carbonMap = loadHdPbr('carbon_weave_hd.jpg', 5, 5, true);
+  const carbonBump = loadHdPbr('carbon_weave_hd.jpg', 5, 5, false);
+  const seatMap = loadHdPbr('stitched_leather_hd.jpg', 1.4, 2.2, true);
+  const seatBump = loadHdPbr('stitched_leather_hd.jpg', 1.4, 2.2, false);
+  const tireMap = loadHdPbr('knobby_tread_hd.jpg', 1, 10, true);
+  const tireBump = loadHdPbr('knobby_tread_hd.jpg', 1, 10, false);
+  const brushedMetalBump = loadHdPbr('brushed_billet_hd.jpg', 3, 3, false);
 
-  // 3. Stitched / Ribbed Motorcycle & E-Bike Saddle Bump + Leather Grain (2048x2048)
-  const sc = makeCanvas(2048, 2048);
-  const sctx = sc.getContext('2d');
-  sctx.fillStyle = '#787878';
-  sctx.fillRect(0, 0, 2048, 2048);
-  for (let i = 0; i < 36000; i++) {
-    const gx = (i * 499) % 2048;
-    const gy = (i * 887) % 2048;
-    const v = 98 + ((i * 29) % 44);
-    sctx.fillStyle = `rgb(${v},${v},${v})`;
-    sctx.fillRect(gx, gy, 5, 5);
-  }
-  for (let y = 80; y < 2048; y += 140) {
-    const rg = sctx.createLinearGradient(0, y - 24, 0, y + 24);
-    rg.addColorStop(0, '#3c3c3c');
-    rg.addColorStop(0.5, '#d8d8d8');
-    rg.addColorStop(1, '#3c3c3c');
-    sctx.fillStyle = rg;
-    sctx.fillRect(0, y - 20, 2048, 40);
-  }
-  sctx.strokeStyle = '#f1f5f9';
-  sctx.lineWidth = 8;
-  sctx.setLineDash([28, 20]);
-  sctx.beginPath();
-  sctx.moveTo(160, 0); sctx.lineTo(160, 2048);
-  sctx.moveTo(1888, 0); sctx.lineTo(1888, 2048);
-  sctx.stroke();
-  const seatBump = new THREE.CanvasTexture(sc);
-  seatBump.wrapS = seatBump.wrapT = THREE.RepeatWrapping;
-  seatBump.repeat.set(1, 2);
-  seatBump.anisotropy = aniso;
-
-  // 4. Rich Walnut Wood Grain (for Onyx RCR & cafe tanks, 1024x1024)
-  const wc = makeCanvas(1024, 1024);
+  // 4. Rich Walnut Wood Grain (512x512 crisp)
+  const wc = makeCanvas(512, 512);
   const wctx = wc.getContext('2d');
-  const wGrad = wctx.createLinearGradient(0, 0, 1024, 0);
+  const wGrad = wctx.createLinearGradient(0, 0, 512, 0);
   wGrad.addColorStop(0, '#5c3419');
   wGrad.addColorStop(0.3, '#7b4826');
   wGrad.addColorStop(0.55, '#4d2a13');
   wGrad.addColorStop(0.8, '#824e2b');
   wGrad.addColorStop(1, '#583117');
   wctx.fillStyle = wGrad;
-  wctx.fillRect(0, 0, 1024, 1024);
-  for (let y = 0; y < 1024; y += 3) {
+  wctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 3) {
     wctx.strokeStyle = y % 9 === 0 ? 'rgba(30,14,5,0.44)' : 'rgba(165,105,60,0.18)';
-    wctx.lineWidth = 2.0;
+    wctx.lineWidth = 1.4;
     wctx.beginPath();
     wctx.moveTo(0, y);
-    for (let x = 0; x <= 1024; x += 32) {
-      wctx.lineTo(x, y + Math.sin(x * 0.012 + y * 0.03) * 7.5);
+    for (let x = 0; x <= 512; x += 24) {
+      wctx.lineTo(x, y + Math.sin(x * 0.024 + y * 0.05) * 4.5);
     }
     wctx.stroke();
   }
@@ -308,98 +263,43 @@ function getSharedTextures(THREE, maxAniso = 16) {
   woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
   woodMap.anisotropy = aniso;
 
-  // 5. Vulcanized Knobby Tire Tread + Rubber Micro-Grain Bump Map (2048x2048)
-  const tc = makeCanvas(2048, 2048);
-  const tctx = tc.getContext('2d');
-  tctx.fillStyle = '#363636';
-  tctx.fillRect(0, 0, 2048, 2048);
-  // Subtle vulcanized rubber micro-stipple
-  for (let i = 0; i < 24000; i++) {
-    const rx = (i * 613) % 2048;
-    const ry = (i * 947) % 2048;
-    const rv = 46 + ((i * 17) % 24);
-    tctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-    tctx.fillRect(rx, ry, 4, 4);
-  }
-  for (let y = 0; y < 2048; y += 128) {
-    tctx.fillStyle = '#dedede';
-    tctx.beginPath();
-    tctx.moveTo(760, y + 24);
-    tctx.lineTo(1024, y + 8);
-    tctx.lineTo(1288, y + 24);
-    tctx.lineTo(1256, y + 88);
-    tctx.lineTo(1024, y + 72);
-    tctx.lineTo(792, y + 88);
-    tctx.closePath();
-    tctx.fill();
-    // Molded sipes inside tread blocks
-    tctx.strokeStyle = '#383838';
-    tctx.lineWidth = 6;
-    tctx.beginPath();
-    tctx.moveTo(860, y + 48);
-    tctx.lineTo(1188, y + 48);
-    tctx.stroke();
-    // Outer shoulder blocks
-    tctx.fillStyle = '#d4d4d4';
-    tctx.fillRect(184, y + 16, 384, 80);
-    tctx.fillRect(1480, y + 56, 384, 80);
-  }
-  const tireBump = new THREE.CanvasTexture(tc);
-  tireBump.wrapS = tireBump.wrapT = THREE.RepeatWrapping;
-  tireBump.repeat.set(1, 14);
-  tireBump.anisotropy = aniso;
-
-  // 6. Brushed CNC Billet Aluminum & Heatsink Cooling Fins Bump (2048x2048)
-  const bc = makeCanvas(2048, 2048);
-  const bctx = bc.getContext('2d');
-  bctx.fillStyle = '#808080';
-  bctx.fillRect(0, 0, 2048, 2048);
-  for (let y = 0; y < 2048; y += 2) {
-    const shade = 110 + ((y * 37) % 36);
-    bctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-    bctx.fillRect(0, y, 2048, 2);
-  }
-  const brushedMetalBump = new THREE.CanvasTexture(bc);
-  brushedMetalBump.wrapS = brushedMetalBump.wrapT = THREE.RepeatWrapping;
-  brushedMetalBump.repeat.set(3, 3);
-  brushedMetalBump.anisotropy = aniso;
-
-  const hc = makeCanvas(1024, 1024);
+  // Heatsink cooling fins bump (512x512 crisp, fast)
+  const hc = makeCanvas(512, 512);
   const hctx = hc.getContext('2d');
   hctx.fillStyle = '#282828';
-  hctx.fillRect(0, 0, 1024, 1024);
-  for (let y = 0; y < 1024; y += 36) {
-    const fg = hctx.createLinearGradient(0, y, 0, y + 20);
+  hctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 18) {
+    const fg = hctx.createLinearGradient(0, y, 0, y + 10);
     fg.addColorStop(0, '#505050');
     fg.addColorStop(0.5, '#eaeaea');
     fg.addColorStop(1, '#404040');
     hctx.fillStyle = fg;
-    hctx.fillRect(0, y, 1024, 18);
+    hctx.fillRect(0, y, 512, 9);
   }
   const heatsinkBump = new THREE.CanvasTexture(hc);
   heatsinkBump.wrapS = heatsinkBump.wrapT = THREE.RepeatWrapping;
   heatsinkBump.repeat.set(2, 2);
   heatsinkBump.anisotropy = aniso;
 
-  // 7. Diamond-Plate / Sandpaper Scooter Deck Grip Tape (1024x512)
-  const gc = makeCanvas(1024, 512);
+  // 7. Diamond-Plate / Sandpaper Scooter Deck Grip Tape (512x256, fast)
+  const gc = makeCanvas(512, 256);
   const gctx = gc.getContext('2d');
   gctx.fillStyle = '#14171c';
-  gctx.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 20000; i++) {
-    const x = (i * 389) % 1024;
-    const y = (i * 197) % 512;
-    const v = 16 + (i % 30);
+  gctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 3500; i++) {
+    const x = (i * 193) % 512;
+    const y = (i * 97) % 256;
+    const v = 18 + (i % 34);
     gctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
     gctx.fillRect(x, y, 2, 2);
   }
-  gctx.strokeStyle = 'rgba(255,255,255,0.09)';
-  gctx.lineWidth = 7;
-  for (let x = 56; x < 980; x += 84) {
+  gctx.strokeStyle = 'rgba(255,255,255,0.11)';
+  gctx.lineWidth = 4;
+  for (let x = 28; x < 490; x += 42) {
     gctx.beginPath();
-    gctx.moveTo(x, 44);
-    gctx.lineTo(x + 36, 256);
-    gctx.lineTo(x, 468);
+    gctx.moveTo(x, 22);
+    gctx.lineTo(x + 18, 128);
+    gctx.lineTo(x, 234);
     gctx.stroke();
   }
   const gripMap = new THREE.CanvasTexture(gc);
@@ -435,8 +335,8 @@ function getSharedTextures(THREE, maxAniso = 16) {
   const mbctx = mbc.getContext('2d');
   mbctx.clearRect(0, 0, 512, 512);
   mbctx.translate(256, 256);
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
     mbctx.strokeStyle = i % 2 === 0 ? 'rgba(226,232,240,0.22)' : 'rgba(148,163,184,0.12)';
     mbctx.lineWidth = 6;
     mbctx.beginPath();
@@ -449,8 +349,11 @@ function getSharedTextures(THREE, maxAniso = 16) {
   const pack = {
     rotorMap,
     carbonMap,
+    carbonBump,
+    seatMap,
     seatBump,
     woodMap,
+    tireMap,
     tireBump,
     brushedMetalBump,
     heatsinkBump,
@@ -463,14 +366,14 @@ function getSharedTextures(THREE, maxAniso = 16) {
   return pack;
 }
 
-// Dynamic Factory Brand & Model Livery Texture (2048x1024 high-res decals)
+// Dynamic Factory Brand & Model Livery Texture (1024x512 crisp decals, fast GPU upload)
 function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style = 'SHROUD', maxAniso = 16) {
   const key = `${info.brand}|${info.sub}|${bodyCol.getHexString()}|${accentCol.getHexString()}|${style}`;
   if (_liveryTexCache.has(key)) return _liveryTexCache.get(key);
 
-  const c = makeCanvas(2048, 1024);
+  const c = makeCanvas(1024, 512);
   const ctx = c.getContext('2d');
-  ctx.scale(4, 4);
+  ctx.scale(2, 2);
   const bodyHex = colorToCssHex(bodyCol);
   const accentHex = colorToCssHex(accentCol);
   const secHex = colorToCssHex(secondaryCol);
@@ -706,11 +609,12 @@ function createMaterialSet(THREE, cfg, info) {
       clearcoat: 0.92,
     }),
     tire: m('tire_rubber', {
-      color: 0x17191d,
-      metalness: 0.03,
-      roughness: 0.86,
+      color: 0x3b4048,
+      map: tex.tireMap,
+      metalness: 0.04,
+      roughness: 0.84,
       bumpMap: tex.tireBump,
-      bumpScale: 0.018,
+      bumpScale: 0.024,
       clearcoat: 0.04,
       clearcoatRoughness: 0.85,
     }),
@@ -728,7 +632,7 @@ function createMaterialSet(THREE, cfg, info) {
       metalness: 0.84,
       roughness: 0.20,
       bumpMap: tex.brushedMetalBump,
-      bumpScale: 0.0025,
+      bumpScale: 0.004,
       clearcoat: 0.45,
     }),
     rotor: m('rotor', {
@@ -741,23 +645,24 @@ function createMaterialSet(THREE, cfg, info) {
       side: THREE.DoubleSide,
     }),
     seat: m('seat_leather', {
-      color: seatCol,
-      metalness: 0.04,
-      roughness: 0.66,
+      color: seatCol.clone().lerp(new THREE.Color(0x9aa2ad), 0.35),
+      map: tex.seatMap,
+      metalness: 0.06,
+      roughness: 0.62,
       bumpMap: tex.seatBump,
-      bumpScale: 0.016,
-      sheen: 0.35,
-      sheenRoughness: 0.65,
+      bumpScale: 0.022,
+      sheen: 0.42,
+      sheenRoughness: 0.58,
     }),
     carbon: m('carbon', {
-      color: 0x262c36,
+      color: 0xd0d6de,
       map: tex.carbonMap,
-      bumpMap: tex.carbonMap,
-      bumpScale: 0.006,
-      metalness: 0.38,
-      roughness: 0.24,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.08,
+      bumpMap: tex.carbonBump,
+      bumpScale: 0.010,
+      metalness: 0.34,
+      roughness: 0.20,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.05,
     }),
     wood: m('wood_tank', {
       color: 0xffffff,
@@ -2716,21 +2621,21 @@ export function buildRealWorldPev(THREE, cfg = {}) {
 
 export function createPevTextures(THREE, maxAniso = 16) {
   const shared = getSharedTextures(THREE, maxAniso);
-  // Procedural metallic automotive paint micro-flake bump map (1024x1024 crisp clearcoat sparkle)
-  const fc = makeCanvas(1024, 1024);
+  // Crisp 512x512 metallic automotive paint micro-flake bump map (zero main-thread lag)
+  const fc = makeCanvas(512, 512);
   const fctx = fc.getContext('2d');
   fctx.fillStyle = '#808080';
-  fctx.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 32000; i++) {
-    const x = (i * 523) % 1024;
-    const y = (i * 857 + ((i >> 5) * 37)) % 1024;
-    const v = 92 + ((i * 47) % 72);
+  fctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 6000; i++) {
+    const x = (i * 263) % 512;
+    const y = (i * 431 + ((i >> 4) * 19)) % 512;
+    const v = 96 + ((i * 47) % 68);
     fctx.fillStyle = `rgb(${v},${v},${v})`;
     fctx.fillRect(x, y, 2, 2);
   }
   const metallicFlakeBump = new THREE.CanvasTexture(fc);
   metallicFlakeBump.wrapS = metallicFlakeBump.wrapT = THREE.RepeatWrapping;
-  metallicFlakeBump.repeat.set(8, 8);
+  metallicFlakeBump.repeat.set(6, 6);
   metallicFlakeBump.anisotropy = Math.max(1, Math.min(16, Number(maxAniso) || 16));
 
   return {

@@ -103,6 +103,9 @@ import kotlin.math.tan
 enum class ArHudMode(val label: String) {
   TELEMETRY_HUD("Ride Camera"),
   OPTICAL_INSPECT("Measure & Inspect"),
+  SUSPENSION_SAG("Sag Gauge"),
+  ROTOR_ALIGNMENT("Rotor Align"),
+  FASTENER_GAUGE("Bolt & Pad Gauge"),
   G_FORCE_DYNAMICS("G-Force"),
   NAV_WAYFINDER("Turn Guide"),
   SATELLITE_SKY("Satellites & Sky"),
@@ -157,6 +160,8 @@ fun LiveArHudOverlay(
   var linearZoom by remember { mutableFloatStateOf(0f) }
   var exposureIdx by remember { mutableIntStateOf(0) }
   var caliperWidthPct by remember { mutableFloatStateOf(0.45f) }
+  var sagTarePitchDeg by remember { mutableFloatStateOf(0f) }
+  var selectedFastenerSpec by remember { mutableStateOf("M5 Rotor Bolt • 6.2 Nm") }
   var boundCamera by remember { mutableStateOf<Camera?>(null) }
   var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
   var cameraBindError by remember { mutableStateOf<String?>(null) }
@@ -411,6 +416,49 @@ fun LiveArHudOverlay(
             drawCircle(Color(0xFFFFEA00).copy(alpha = 0.35f), radius = 16f, center = Offset(gx, gy))
             drawCircle(if (telemetry.peakG >= 1.0f) Color(0xFFFF3B30) else Color(0xFF00F0FF), radius = 8f, center = Offset(gx, gy))
           }
+          ArHudMode.SUSPENSION_SAG -> {
+            val arcR = minOf(size.width, size.height) * 0.31f
+            drawArc(
+              color = hudPrimary.copy(alpha = 0.25f),
+              startAngle = 150f,
+              sweepAngle = 240f,
+              useCenter = false,
+              topLeft = Offset(cx - arcR, cy - arcR),
+              size = Size(arcR * 2f, arcR * 2f),
+              style = Stroke(width = 8f, cap = StrokeCap.Round),
+            )
+            val sagDelta = (telemetry.pitchDeg - sagTarePitchDeg).coerceIn(-30f, 30f)
+            drawLine(hudPrimary.copy(alpha = 0.45f), Offset(cx - arcR, cy), Offset(cx + arcR, cy), strokeWidth = 2f)
+            rotate(degrees = sagDelta * 2f, pivot = Offset(cx, cy)) {
+              drawLine(Color(0xFF39FF14), Offset(cx - arcR * 0.85f, cy), Offset(cx + arcR * 0.85f, cy), strokeWidth = 5f, cap = StrokeCap.Round)
+            }
+            drawCircle(Color(0xFFFFEA00), radius = 10f, center = Offset(cx, cy))
+          }
+          ArHudMode.ROTOR_ALIGNMENT -> {
+            val span = (size.width * 0.14f) * caliperWidthPct.coerceIn(0.2f, 1f)
+            drawLine(Color(0xFF00F0FF), Offset(cx, cy - 220f), Offset(cx, cy + 220f), strokeWidth = 3f)
+            drawLine(Color(0xFF39FF14), Offset(cx - span, cy - 160f), Offset(cx - span, cy + 160f), strokeWidth = 2.5f)
+            drawLine(Color(0xFF39FF14), Offset(cx + span, cy - 160f), Offset(cx + span, cy + 160f), strokeWidth = 2.5f)
+            drawRect(
+              color = Color(0xFFFFEA00).copy(alpha = 0.55f),
+              topLeft = Offset(cx - span * 1.4f, cy - 60f),
+              size = Size(span * 2.8f, 120f),
+              style = Stroke(width = 2.5f),
+            )
+          }
+          ArHudMode.FASTENER_GAUGE -> {
+            val radii = listOf(14f, 22f, 30f, 40f, 52f)
+            radii.forEachIndexed { idx, r ->
+              drawCircle(
+                color = if (idx == 1) Color(0xFF39FF14) else Color(0xFFFFEA00).copy(alpha = 0.72f),
+                radius = r * (1f + linearZoom * 0.8f),
+                center = Offset(cx, cy),
+                style = Stroke(width = 2.5f),
+              )
+            }
+            drawLine(Color(0xFF00F0FF), Offset(cx - 80f, cy), Offset(cx + 80f, cy), strokeWidth = 2f)
+            drawLine(Color(0xFF00F0FF), Offset(cx, cy - 80f), Offset(cx, cy + 80f), strokeWidth = 2f)
+          }
           ArHudMode.OPTICAL_INSPECT -> Unit
         }
 
@@ -481,6 +529,13 @@ fun LiveArHudOverlay(
               Text(
                 if (arMode == ArHudMode.G_FORCE_DYNAMICS) {
                   "Lat ${"%.2f".format(telemetry.lateralG)}G • Long ${"%.2f".format(telemetry.longitudinalG)}G • Peak ${"%.2f".format(telemetry.peakG)}G"
+                } else if (arMode == ArHudMode.SUSPENSION_SAG) {
+                  val sagDelta = telemetry.pitchDeg - sagTarePitchDeg
+                  "Pitch ${"%.1f".format(telemetry.pitchDeg)}° • Tare ${"%.1f".format(sagTarePitchDeg)}° • Sag Shift ${"%+.1f".format(sagDelta)}°"
+                } else if (arMode == ArHudMode.ROTOR_ALIGNMENT) {
+                  "Center disc rotor inside green pad hairlines • Zoom ${"%.1fx".format(1f + linearZoom * 4f)}"
+                } else if (arMode == ArHudMode.FASTENER_GAUGE) {
+                  selectedFastenerSpec
                 } else if (arMode == ArHudMode.OPTICAL_INSPECT) {
                   "Focus: $selectedPartTag • Bump ${"%.2f".format(telemetry.roadRoughnessG)}G"
                 } else {
@@ -542,8 +597,41 @@ fun LiveArHudOverlay(
           }
         }
 
-        // Quick AR Part Inspection Tags & Caliper Reference Presets
-        if (arMode == ArHudMode.OPTICAL_INSPECT || showCaliper) {
+        // Mode-Specific Interactive Quick Chips
+        if (arMode == ArHudMode.SUSPENSION_SAG) {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+              TacticalFilterChip(
+                selected = false,
+                onClick = {
+                  sagTarePitchDeg = telemetry.pitchDeg
+                  Toast.makeText(ctx, "Unladen chassis pitch zeroed (${"%.1f".format(sagTarePitchDeg)}°)", Toast.LENGTH_SHORT).show()
+                },
+                label = "Tare Zero Unladen",
+              )
+            }
+          }
+        } else if (arMode == ArHudMode.FASTENER_GAUGE) {
+          val metricSpecs =
+            listOf(
+              "M4 Switch • 2.5 Nm",
+              "M5 Rotor • 6.2 Nm",
+              "M6 Caliper • 8 Nm",
+              "M8 Stem Pinch • 18 Nm",
+              "M12/14 Hub • 52 Nm",
+              "Pad Min >= 1.0mm",
+              "Rotor Min >= 1.5mm",
+            )
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(metricSpecs) { spec ->
+              TacticalFilterChip(
+                selected = selectedFastenerSpec == spec,
+                onClick = { selectedFastenerSpec = spec },
+                label = spec,
+              )
+            }
+          }
+        } else if (arMode == ArHudMode.OPTICAL_INSPECT || showCaliper) {
           val partTags = listOf("Brake Caliper", "Tire Tread", "Stem Hinge", "Battery/BMS", "Hall Plug")
           val presetsMm = listOf(140f to "140mm", 160f to "160mm", 180f to "180mm", 203f to "203mm", 100f to "100mm Tire")
           LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

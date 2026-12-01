@@ -340,6 +340,15 @@ fun CockpitScreen(
       cockpitVm.refreshGpsFix(settings)
     }
 
+  val notifPermLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+      cockpitVm.syncBackgroundService(settings, activeVehicle, forceNotify = true)
+    }
+
+  LaunchedEffect(settings.backgroundRideServiceEnabled, activeVehicle?.name) {
+    cockpitVm.setBackgroundServiceEnabled(settings.backgroundRideServiceEnabled, settings, activeVehicle)
+  }
+
   var miniMapLayer by remember { mutableStateOf(defaultMapLayerId()) }
   var miniMapViewRef by remember { mutableStateOf<MapView?>(null) }
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -2153,6 +2162,16 @@ fun CockpitScreen(
         initialPct = telemetry.batteryPct,
         onDismiss = { showStartBatteryDialog = false },
         onConfirmStart = { startPct ->
+          if (
+            settings.backgroundRideServiceEnabled &&
+              android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+              androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+              ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+          ) {
+            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+          }
           cockpitVm.startRide(
             startBatteryPct = startPct,
             activeVehicle = activeVehicle,

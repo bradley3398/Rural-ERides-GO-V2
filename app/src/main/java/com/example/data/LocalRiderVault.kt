@@ -30,6 +30,7 @@ class LocalRiderVault(private val context: Context) {
   private fun followedPilotsKey(uid: String) = stringPreferencesKey("followed_pilots_$uid")
   private fun pinnedDmThreadsKey(uid: String) = stringPreferencesKey("pinned_dm_threads_$uid")
   private fun savedBriefingsKey(uid: String) = stringPreferencesKey("saved_copilot_briefings_$uid")
+  private fun favoriteCreatorsKey(uid: String) = stringPreferencesKey("favorite_creators_$uid")
 
   suspend fun loadProfile(uid: String): RiderProfile? {
     val raw = context.localVaultStore.data.first()[profileKey(uid)] ?: return null
@@ -336,6 +337,26 @@ class LocalRiderVault(private val context: Context) {
     val arr = JSONArray()
     current.forEach { arr.put(it) }
     context.localVaultStore.edit { it[pinnedDmThreadsKey(uid)] = arr.toString() }
+    return current
+  }
+
+  suspend fun loadFavoriteCreators(uid: String): Set<String> {
+    val raw = context.localVaultStore.data.first()[favoriteCreatorsKey(uid)] ?: return emptySet()
+    return runCatching {
+      val arr = JSONArray(raw)
+      (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+    }.getOrDefault(emptySet())
+  }
+
+  suspend fun toggleFavoriteCreator(uid: String, channelTitle: String): Set<String> {
+    val clean = channelTitle.trim()
+    if (clean.isBlank()) return loadFavoriteCreators(uid)
+    val current = loadFavoriteCreators(uid).toMutableSet()
+    val existing = current.firstOrNull { it.equals(clean, ignoreCase = true) }
+    if (existing != null) current.remove(existing) else current.add(clean)
+    val arr = JSONArray()
+    current.forEach { arr.put(it) }
+    context.localVaultStore.edit { it[favoriteCreatorsKey(uid)] = arr.toString() }
     return current
   }
 

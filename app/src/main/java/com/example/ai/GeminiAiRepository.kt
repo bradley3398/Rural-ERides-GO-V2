@@ -1598,5 +1598,39 @@ class GeminiAiRepository {
     } catch (e: Exception) {
       Result.failure(e)
     }
+
+  suspend fun generatePostCoverArtBitmap(
+    title: String,
+    body: String,
+    category: String,
+    stylePreset: String,
+    customPrompt: String = "",
+    aspectRatio: String = "16:9",
+  ): Result<GeneratedImageResult> {
+    val styleDirective =
+      when (stylePreset) {
+        "Neon Cyber" -> "Cyberpunk neon night telemetry poster art, crisp glowing vector highlights, rain-slicked rural road, electric cyan and emerald glow"
+        "Photoreal Trail" -> "Golden hour crisp editorial outdoor action photography, lush rural backcountry gravel trail, sharp lighting, dramatic depth of field"
+        "Vintage Poster" -> "Retro 1970s national park travel screenprint poster, bold geometric color blocks, clean distressed print grain"
+        "Tech Blueprint" -> "Precision white and cyan CAD technical schematic blueprint on deep navy grid paper, crisp engineering callouts"
+        "Comic Art" -> "Dynamic cel-shaded modern graphic novel ink illustration, high-contrast colors, kinetic speed lines"
+        else -> "High-craft modern electric mobility editorial illustration, sharp dynamic composition"
+      }
+    val subject =
+      customPrompt.trim().ifBlank {
+        listOf(title.trim(), body.trim().take(160), category.replace('_', ' '))
+          .filter { it.isNotBlank() }
+          .joinToString(" — ")
+          .ifBlank { "Custom electric personal mobility rig on a scenic rural trail" }
+      }
+    val prompt =
+      "Create original clean artwork with zero watermarks and zero illegible clutter for an electric PEV rider community post. " +
+        "Subject: $subject. Style: $styleDirective. Family-friendly, crisp, vibrant composition."
+    return GeminiStudioEngine().generateOrEditImage(
+      prompt = prompt,
+      sourceBitmap = null,
+      aspectRatioKey = aspectRatio,
+    )
+  }
 }
 

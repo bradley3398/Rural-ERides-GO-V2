@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -94,12 +96,22 @@ fun ChannelScreen(
   val recentlyPlayed by socialVm.recentlyPlayedVideos.collectAsStateWithLifecycle()
   val sleepTimerSec by socialVm.sleepTimerRemainingSec.collectAsStateWithLifecycle()
   val socialNotice by socialVm.socialNotice.collectAsStateWithLifecycle()
+  val playerQueue by socialVm.playerQueue.collectAsStateWithLifecycle()
+  val favoriteCreators by socialVm.favoriteCreators.collectAsStateWithLifecycle()
+  val videoTakeawaysMap by socialVm.videoTakeawaysMap.collectAsStateWithLifecycle()
+  val videoTakeawaysBusyId by socialVm.videoTakeawaysBusyId.collectAsStateWithLifecycle()
+  val videoAiAnswer by socialVm.videoAiAnswer.collectAsStateWithLifecycle()
+  val videoAiBusy by socialVm.videoAiBusy.collectAsStateWithLifecycle()
 
   var searchQuery by remember { mutableStateOf("") }
   var feedMode by remember { mutableIntStateOf(0) } // 0 = Rural ERides, 1 = Global PEV, 2 = Music Mixes
   var sortMode by remember { mutableStateOf("DEFAULT") } // DEFAULT, SHORTEST, LONGEST
+  var favoritesOnly by remember { mutableStateOf(false) }
+  var selectedCreatorFilter by remember { mutableStateOf("") }
   var showWatchlist by remember { mutableStateOf(false) }
   var showRecentHistory by remember { mutableStateOf(false) }
+  var showQueueManager by remember { mutableStateOf(false) }
+  var takeawaysVideo by remember { mutableStateOf<YouTubeVideoItem?>(null) }
   var showRequestDialog by remember { mutableStateOf(false) }
 
   val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -297,6 +309,26 @@ fun ChannelScreen(
             )
           }
           item {
+            AssistChip(
+              onClick = { showQueueManager = true },
+              leadingIcon = { Icon(Icons.Default.QueueMusic, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+              label = { Text("Queue (${playerQueue.size})", maxLines = 1, softWrap = false) },
+              modifier = Modifier.testTag("channel_queue_manager_button"),
+            )
+          }
+          item {
+            FilterChip(
+              selected = favoritesOnly,
+              onClick = {
+                favoritesOnly = !favoritesOnly
+                if (!favoritesOnly) selectedCreatorFilter = ""
+              },
+              leadingIcon = { Icon(Icons.Default.Star, null, Modifier.size(16.dp)) },
+              label = { Text("Fav Creators (${favoriteCreators.size})", maxLines = 1, softWrap = false) },
+              modifier = Modifier.testTag("channel_fav_creators_chip"),
+            )
+          }
+          item {
             val nextSleepMin =
               when {
                 sleepTimerSec <= 0 -> 15
@@ -321,6 +353,22 @@ fun ChannelScreen(
               onClick = { sortMode = mode },
               label = { Text("Sort: $lbl", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
             )
+          }
+        }
+        if (favoriteCreators.isNotEmpty()) {
+          Spacer(Modifier.height(4.dp))
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(favoriteCreators.toList().sorted()) { creator ->
+              FilterChip(
+                selected = selectedCreatorFilter.equals(creator, ignoreCase = true),
+                onClick = {
+                  selectedCreatorFilter =
+                    if (selectedCreatorFilter.equals(creator, ignoreCase = true)) "" else creator
+                },
+                leadingIcon = { Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(creator, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              )
+            }
           }
         }
 
@@ -445,11 +493,19 @@ fun ChannelScreen(
       }
       is UiState.Success -> {
         val rawFeed = st.data.first
+        val filteredFeed =
+          rawFeed.filter { v ->
+            val favMatch =
+              !favoritesOnly || favoriteCreators.any { it.equals(v.channelTitle, ignoreCase = true) }
+            val creatorMatch =
+              selectedCreatorFilter.isBlank() || v.channelTitle.equals(selectedCreatorFilter, ignoreCase = true)
+            favMatch && creatorMatch
+          }
         val list =
           when (sortMode) {
-            "SHORTEST" -> rawFeed.sortedBy { durationToSeconds(it.durationLabel) }
-            "LONGEST" -> rawFeed.sortedByDescending { durationToSeconds(it.durationLabel) }
-            else -> rawFeed
+            "SHORTEST" -> filteredFeed.sortedBy { durationToSeconds(it.durationLabel) }
+            "LONGEST" -> filteredFeed.sortedByDescending { durationToSeconds(it.durationLabel) }
+            else -> filteredFeed
           }
         if (list.isEmpty()) {
           item {
@@ -460,6 +516,7 @@ fun ChannelScreen(
         }
         items(list, key = { "${feedMode}_${it.videoId}" }) { video ->
           val isSaved = savedVideos.any { it.videoId == video.videoId }
+          val isFavCreator = favoriteCreators.any { it.equals(video.channelTitle, ignoreCase = true) }
           val isPlayingNow = activeVideo?.videoId == video.videoId
           TacticalCard(
             highlight = isPlayingNow,
@@ -491,6 +548,19 @@ fun ChannelScreen(
               Column(Modifier.weight(1f)) {
                 Text(video.title, style = MaterialTheme.typography.titleMedium)
                 Text("${video.channelTitle} • ${video.publishedAt} • ${video.durationLabel}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+              }
+              TacticalIconButton(
+                onClick = {
+                  playCue(if (isFavCreator) VoiceAudioManager.TouchCue.TOGGLE_OFF else VoiceAudioManager.TouchCue.TOGGLE_ON)
+                  socialVm.toggleFavoriteCreator(effectiveUid, video.channelTitle)
+                },
+                modifier = Modifier.testTag("fav_creator_${video.videoId}"),
+              ) {
+                Icon(
+                  if (isFavCreator) Icons.Default.Star else Icons.Default.StarBorder,
+                  contentDescription = if (isFavCreator) "Unfavorite Creator" else "Favorite Creator",
+                  tint = if (isFavCreator) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
               }
               TacticalIconButton(
                 onClick = {
@@ -538,6 +608,31 @@ fun ChannelScreen(
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              AssistChip(
+                onClick = {
+                  playCue(VoiceAudioManager.TouchCue.BUTTON_TAP)
+                  takeawaysVideo = video
+                },
+                leadingIcon = { Icon(Icons.Default.AutoAwesome, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text("AI Takeaways & Chapters", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("ai_takeaways_${video.videoId}"),
+              )
+              AssistChip(
+                onClick = {
+                  playCue(VoiceAudioManager.TouchCue.BUTTON_TAP)
+                  socialVm.shareVideoToBoard(
+                    callsign = callsign,
+                    badge = settings.pilotRankBadge,
+                    video = video,
+                  )
+                },
+                leadingIcon = { Icon(Icons.Default.Share, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.secondary) },
+                label = { Text("Post to Porch", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("share_video_porch_${video.videoId}"),
+              )
             }
           }
         }
@@ -675,5 +770,51 @@ fun ChannelScreen(
         )
       }
     }
+  }
+
+  if (showQueueManager) {
+    ChannelQueueManagerSheet(
+      queue = playerQueue,
+      activeVideoId = activeVideo?.videoId,
+      onDismiss = { showQueueManager = false },
+      onPlayTrack = { track ->
+        showQueueManager = false
+        socialVm.playInMiniPlayer(track, playerQueue, expandTheater = true)
+      },
+      onMoveItem = { fromIdx, toIdx -> socialVm.moveQueueItem(fromIdx, toIdx) },
+      onRemoveItem = { vid -> socialVm.removeFromQueue(vid) },
+      onShuffleQueue = {
+        if (playerQueue.size > 1) {
+          val shuf = playerQueue.shuffled()
+          socialVm.playInMiniPlayer(shuf.first(), shuf, expandTheater = false)
+        }
+      },
+      onClearQueue = { socialVm.clearQueue() },
+    )
+  }
+
+  takeawaysVideo?.let { targetVideo ->
+    ChannelAiTakeawaysSheet(
+      video = targetVideo,
+      takeawaysText = videoTakeawaysMap[targetVideo.videoId].orEmpty(),
+      isGenerating = videoTakeawaysBusyId == targetVideo.videoId,
+      qaAnswer = videoAiAnswer,
+      qaBusy = videoAiBusy,
+      onDismiss = { takeawaysVideo = null },
+      onGenerateTakeaways = { socialVm.generateVideoTakeaways(targetVideo, settings.aiModelId) },
+      onAskQuestion = { q -> socialVm.askVideoAi(targetVideo, q, "PEV Engineer", "Technical", settings.aiModelId) },
+      onSaveToVault = { notes ->
+        socialVm.toggleSaveVideo(effectiveUid, targetVideo, note = notes, tag = "AI Notes")
+      },
+      onShareToPorchTalk = { notes ->
+        socialVm.shareVideoToBoard(
+          callsign = callsign,
+          badge = settings.pilotRankBadge,
+          video = targetVideo,
+          extraNotes = notes,
+        )
+        takeawaysVideo = null
+      },
+    )
   }
 }

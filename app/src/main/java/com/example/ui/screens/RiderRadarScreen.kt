@@ -615,6 +615,46 @@ fun RiderRadarScreen(
             )
           }
         }
+        Spacer(Modifier.height(4.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          val focusPresets =
+            listOf(
+              "ALL" to "Focus: All",
+              "CHARGERS" to "Chargers Only",
+              "HAZARDS" to "Hazards Only",
+              "CONVOY" to "Convoy Only",
+              "MEETUPS" to "Meetups Only",
+            )
+          items(focusPresets) { (presetId, presetLabel) ->
+            val selected =
+              when (presetId) {
+                "CHARGERS" -> radarLayers.showWaypoints && !radarLayers.showRiders && !radarLayers.showHazards && !radarLayers.showMeetups
+                "HAZARDS" -> radarLayers.showHazards && !radarLayers.showRiders && !radarLayers.showWaypoints && !radarLayers.showMeetups
+                "CONVOY" -> radarLayers.showRiders && !radarLayers.showHazards && !radarLayers.showWaypoints && !radarLayers.showMeetups
+                "MEETUPS" -> radarLayers.showMeetups && !radarLayers.showRiders && !radarLayers.showHazards && !radarLayers.showWaypoints
+                else -> radarLayers.showRiders && radarLayers.showHazards && radarLayers.showWaypoints && radarLayers.showMeetups
+              }
+            FilterChip(
+              selected = selected,
+              onClick = {
+                radarLayers =
+                  when (presetId) {
+                    "CHARGERS" -> {
+                      if (hasGpsFix) radarVm.loadLiveChargingStations(telemetry.lat, telemetry.lng)
+                      sessionVm.updateSettings { it.copy(navShowChargersOnMap = true) }
+                      radarLayers.copy(showRiders = false, showHazards = false, showWaypoints = true, showMeetups = false)
+                    }
+                    "HAZARDS" -> radarLayers.copy(showRiders = false, showHazards = true, showWaypoints = false, showMeetups = false)
+                    "CONVOY" -> radarLayers.copy(showRiders = true, showHazards = false, showWaypoints = false, showMeetups = false)
+                    "MEETUPS" -> radarLayers.copy(showRiders = false, showHazards = false, showWaypoints = false, showMeetups = true)
+                    else -> radarLayers.copy(showRiders = true, showHazards = true, showWaypoints = true, showMeetups = true)
+                  }
+              },
+              label = { Text(presetLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              modifier = Modifier.testTag("radar_focus_${presetId.lowercase()}"),
+            )
+          }
+        }
       }
 
       // LIVE MAPBOX / OSMDROID TACTICAL MAP
@@ -1168,6 +1208,75 @@ fun RiderRadarScreen(
               vehicleWh = activeVehicle?.batteryWh ?: 1500L,
             )
             mapViewRef?.controller?.animateTo(GeoPoint(hLat, hLng), 14.2, 500L)
+          },
+        )
+      }
+
+      // LIVE TRAIL BREADCRUMB REPLAY SCRUBBER
+      item(key = "radar_trail_replay_card") {
+        RadarTrailReplayCard(
+          telemetry = telemetry,
+          settings = settings,
+          onFlyToPoint = { lat, lng, _ ->
+            sessionVm.updateSettings { it.copy(radarAutoFollow = false) }
+            userPannedMap = true
+            mapViewRef?.controller?.animateTo(GeoPoint(lat, lng), 16.0, 500L)
+          },
+          onNavigateToPoint = { lat, lng, lbl ->
+            if (hasGpsFix) {
+              radarVm.startGpsNavigation(
+                startLat = telemetry.lat,
+                startLng = telemetry.lng,
+                destLat = lat,
+                destLng = lng,
+                destName = lbl,
+                profile = settings.navDefaultProfile,
+                settings = settings,
+                vehicleWh = activeVehicle?.batteryWh ?: 1500L,
+              )
+              mapViewRef?.controller?.animateTo(GeoPoint(lat, lng), 14.8, 500L)
+            } else {
+              android.widget.Toast.makeText(ctx, "Waiting for GPS lock to calculate backtrack route.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+          },
+        )
+      }
+
+      // CONVOY CENTROID & FORMATION REGROUP SYNC
+      item(key = "radar_convoy_formation_card") {
+        RadarConvoyFormationCard(
+          myLat = telemetry.lat,
+          myLng = telemetry.lng,
+          hasGpsFix = hasGpsFix,
+          nearbyRiders = nearbyRiders,
+          settings = settings,
+          onFlyToPoint = { lat, lng, _ ->
+            sessionVm.updateSettings { it.copy(radarAutoFollow = false) }
+            userPannedMap = true
+            mapViewRef?.controller?.animateTo(GeoPoint(lat, lng), 15.2, 500L)
+          },
+          onRouteToCentroid = { cLat, cLng ->
+            if (hasGpsFix) {
+              radarVm.startGpsNavigation(
+                startLat = telemetry.lat,
+                startLng = telemetry.lng,
+                destLat = cLat,
+                destLng = cLng,
+                destName = "Convoy Regroup Midpoint",
+                profile = settings.navDefaultProfile,
+                settings = settings,
+                vehicleWh = activeVehicle?.batteryWh ?: 1500L,
+              )
+              mapViewRef?.controller?.animateTo(GeoPoint(cLat, cLng), 14.5, 500L)
+            }
+          },
+          onDropRallyPin = { cLat, cLng ->
+            if (cloudSyncReady) {
+              radarVm.createWaypoint(callsign, "MEETSPOT", "Convoy Regroup Midpoint", "Computed from live peer beacons", cLat, cLng)
+              android.widget.Toast.makeText(ctx, "Dropped Convoy Regroup Rally pin!", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+              android.widget.Toast.makeText(ctx, "Sign in to drop cloud rally pins.", android.widget.Toast.LENGTH_SHORT).show()
+            }
           },
         )
       }

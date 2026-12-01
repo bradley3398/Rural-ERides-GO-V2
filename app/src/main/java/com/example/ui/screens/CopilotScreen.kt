@@ -172,6 +172,10 @@ fun CopilotScreen(
   val messages by socialVm.messages.collectAsStateWithLifecycle()
   val streamingText by socialVm.streamingText.collectAsStateWithLifecycle()
   val busy by socialVm.copilotBusy.collectAsStateWithLifecycle()
+  val copilotMode by socialVm.copilotMode.collectAsStateWithLifecycle()
+  val copilotFollowUps by socialVm.copilotFollowUps.collectAsStateWithLifecycle()
+  val copilotGeneratedArt by socialVm.copilotGeneratedArt.collectAsStateWithLifecycle()
+  val copilotSearchHits by socialVm.copilotSearchHits.collectAsStateWithLifecycle()
   val flightCheckState by socialVm.flightCheckState.collectAsStateWithLifecycle()
   val savedBriefings by socialVm.savedBriefings.collectAsStateWithLifecycle()
   val aiSafetyBrief by cockpitVm.aiSafetyBrief.collectAsStateWithLifecycle()
@@ -226,6 +230,8 @@ fun CopilotScreen(
   var skillCategoryFilter by rememberSaveable { mutableStateOf("All") }
   var skillSearch by rememberSaveable { mutableStateOf("") }
   var showSessionsSheet by remember { mutableStateOf(false) }
+  var showCanvasSheet by remember { mutableStateOf(false) }
+  var canvasInitialDoc by remember { mutableStateOf("") }
   var showSettingsDialog by remember { mutableStateOf(false) }
   var showApiKeyDialog by remember { mutableStateOf(false) }
   val coroutineScope = rememberCoroutineScope()
@@ -555,6 +561,23 @@ fun CopilotScreen(
             )
           }
         }
+        CopilotGeminiModeBar(
+          activeMode = copilotMode,
+          recentSessions = sessions,
+          activeSessionId = activeSessionId,
+          onSelectMode = { mode ->
+            tapCue()
+            socialVm.setCopilotMode(mode)
+          },
+          onSelectSession = { sid ->
+            tapCue()
+            socialVm.selectCopilotSession(sid)
+          },
+          onOpenFullHistory = {
+            tapCue()
+            showSessionsSheet = true
+          },
+        )
       }
     }
 
@@ -1027,6 +1050,51 @@ fun CopilotScreen(
           }
         }
       }
+
+      copilotGeneratedArt?.let { genBmp ->
+        item(key = "copilot_generated_art_banner") {
+          CopilotGeneratedArtBanner(
+            bitmap = genBmp,
+            onPublishToBoard = { bmp ->
+              socialVm.createPost(
+                callsign = profile?.callsign ?: "PILOT",
+                badge = settings.pilotRankBadge,
+                category = "BUILDS",
+                title = "Gemini Co-Pilot AI Artwork",
+                body = "Created with Rural ERides GO Gemini Image Studio for ${activeVehicle?.name ?: "my PEV"}. #RuralERidesGO #AIArt",
+                bitmap = bmp,
+                pollQuestion = "",
+                pollOptions = emptyList(),
+                priceUsd = 0.0,
+                location = settings.customWeatherCity,
+                telemetrySummary = "",
+                helpNeeded = false,
+                speedTrap = false,
+                stolenAlert = false,
+                onDone = {
+                  socialVm.clearCopilotGeneratedArt()
+                  Toast.makeText(ctx, "Shared AI artwork to Porch Talk!", Toast.LENGTH_SHORT).show()
+                },
+              )
+            },
+            onClear = { socialVm.clearCopilotGeneratedArt() },
+          )
+        }
+      }
+
+      if (!busy && (copilotFollowUps.isNotEmpty() || latestAssistantTip != null)) {
+        item(key = "copilot_followup_row") {
+          CopilotFollowUpChipsRow(
+            followUps = copilotFollowUps,
+            latestAssistantText = latestAssistantTip,
+            onAskFollowUp = { q -> submitPrompt(q) },
+            onOpenCanvas = { doc ->
+              canvasInitialDoc = doc
+              showCanvasSheet = true
+            },
+          )
+        }
+      }
     }
 
     // STAGED PHOTO PREVIEW STRIP (VISIBLE THUMBNAIL + 1-TAP ANALYZE + REMOVE)
@@ -1312,89 +1380,47 @@ fun CopilotScreen(
   }
 
   if (showSessionsSheet) {
-    var sessionSearch by remember { mutableStateOf("") }
-    val filteredSessions =
-      remember(sessions, sessionSearch) {
-        sessions.filter { s ->
-          sessionSearch.isBlank() ||
-            s.title.contains(sessionSearch, true) ||
-            s.persona.contains(sessionSearch, true)
-        }
-      }
-    ModalBottomSheet(onDismissRequest = { showSessionsSheet = false }) {
-      Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text("CHAT HISTORY (${sessions.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (messages.isNotEmpty()) {
-              IconButton(
-                onClick = {
-                  val transcript =
-                    buildString {
-                      appendLine("=== RURAL ERIDES GO CO-PILOT TRANSCRIPT ===")
-                      appendLine("Persona: ${activePersona.name}")
-                      appendLine()
-                      messages.forEach { msg ->
-                        appendLine(if (msg.isUser) "[PILOT]: ${msg.text}" else "[${msg.persona.uppercase()}]: ${msg.text}")
-                        appendLine()
-                      }
-                    }
-                  val shareIntent =
-                    Intent(Intent.ACTION_SEND).apply {
-                      type = "text/plain"
-                      putExtra(Intent.EXTRA_SUBJECT, "Rural ERides GO Co-Pilot Transcript")
-                      putExtra(Intent.EXTRA_TEXT, transcript)
-                    }
-                  runCatching { ctx.startActivity(Intent.createChooser(shareIntent, "Export Co-Pilot Chat")) }
-                },
-                modifier = Modifier.testTag("export_copilot_chat_button"),
-              ) {
-                Icon(Icons.Default.Share, contentDescription = "Export Active Chat", tint = MaterialTheme.colorScheme.secondary)
-              }
-            }
-            TacticalButton(
-              onClick = {
-                socialVm.createCopilotSession(effectiveUid, "New Tactical Session", activePersona.name)
-                showSessionsSheet = false
-              },
-              modifier = Modifier.testTag("new_copilot_session_button"),
-            ) {
-              Icon(Icons.Default.AddComment, null, Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text("New")
-            }
-          }
-        }
-        OutlinedTextField(
-          value = sessionSearch,
-          onValueChange = { sessionSearch = it },
-          leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-          placeholder = { Text("Search Co-Pilot chat history by title or persona...") },
-          singleLine = true,
-          colors = tacticalOutlinedTextFieldColors(),
-          shape = chrome.buttonShape,
-          modifier = Modifier.fillMaxWidth().testTag("copilot_sessions_search_input"),
+    CopilotFullHistorySheet(
+      sessions = sessions,
+      activeSessionId = activeSessionId,
+      searchHits = copilotSearchHits,
+      canExport = messages.isNotEmpty(),
+      onSearchQueryChanged = { q -> socialVm.searchCopilotHistory(effectiveUid, q) },
+      onSelectSession = { sid -> socialVm.selectCopilotSession(sid) },
+      onRenameSession = { sid, title -> socialVm.renameCopilotSession(sid, title) },
+      onTogglePin = { sid, pinned -> socialVm.togglePinCopilotSession(sid, pinned) },
+      onDeleteSession = { sid -> socialVm.deleteCopilotSession(sid) },
+      onNewChat = { socialVm.createCopilotSession(effectiveUid, "New Tactical Session", activePersona.name) },
+      onExportMarkdown = { socialVm.buildCopilotMarkdownExport(activePersona.name) },
+      onDismiss = { showSessionsSheet = false },
+    )
+  }
+
+  if (showCanvasSheet) {
+    CopilotCanvasSheet(
+      initialContent = canvasInitialDoc,
+      personaName = activePersona.name,
+      onPublishToBoard = { docTitle, docBody ->
+        socialVm.createPost(
+          callsign = profile?.callsign ?: "PILOT",
+          badge = settings.pilotRankBadge,
+          category = "RIDE_REPORTS",
+          title = docTitle,
+          body = docBody.take(2800),
+          bitmap = null,
+          pollQuestion = "",
+          pollOptions = emptyList(),
+          priceUsd = 0.0,
+          location = settings.customWeatherCity,
+          telemetrySummary = "",
+          helpNeeded = false,
+          speedTrap = false,
+          stolenAlert = false,
+          onDone = { Toast.makeText(ctx, "Published Canvas doc to Porch Talk!", Toast.LENGTH_SHORT).show() },
         )
-        LazyColumn(modifier = Modifier.heightIn(min = 120.dp, max = 290.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          items(filteredSessions, key = { it.id }) { s ->
-            TacticalCard(highlight = s.id == activeSessionId, onClick = {
-              socialVm.selectCopilotSession(s.id)
-              showSessionsSheet = false
-            }) {
-              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                  Text(s.title, style = MaterialTheme.typography.titleMedium)
-                  Text(s.persona, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = { socialVm.deleteCopilotSession(s.id) }) {
-                  Icon(Icons.Default.Delete, contentDescription = "Delete Session", tint = MaterialTheme.colorScheme.onSurface)
-                }
-              }
-            }
-          }
-        }
-      }
-    }
+      },
+      onDismiss = { showCanvasSheet = false },
+    )
   }
 
   if (showSettingsDialog) {

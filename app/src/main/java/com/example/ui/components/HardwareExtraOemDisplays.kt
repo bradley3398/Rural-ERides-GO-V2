@@ -57,6 +57,7 @@ fun G51IceLcdHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
   val iceTop = Color(0xFFD8EBFA)
   val iceBot = Color(0xFFABCFF2)
   val indigoInk = Color(0xFF15307A)
@@ -65,11 +66,16 @@ fun G51IceLcdHud(
   val distVal = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).replaceFirstChar { it.uppercase() }
 
-  Surface(
-    color = Color(0xFF161920),
-    shape = RoundedCornerShape(14.dp),
-    border = BorderStroke(2.dp, Color(0xFF333B4A)),
-    modifier = Modifier.fillMaxWidth().height(206.dp).padding(horizontal = 6.dp).testTag("hud_g51_ice_lcd"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(206.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .hardwareHousingSurface(chassisBrush, cornerRadius = 14.dp, textureAlpha = 0.72f)
+        .border(2.dp, Color(0xFF333B4A), RoundedCornerShape(14.dp))
+        .testTag("hud_g51_ice_lcd"),
   ) {
     Row(
       modifier = Modifier.fillMaxSize().padding(10.dp),
@@ -99,6 +105,7 @@ fun G51IceLcdHud(
             .clip(RoundedCornerShape(5.dp))
             .background(Brush.verticalGradient(listOf(iceTop, iceBot)))
             .border(1.dp, Color(0xFF5D85B8), RoundedCornerShape(5.dp))
+            .lcdGlassOptics(cornerRadius = 5.dp, glareAlpha = 0.14f, showPolarizerGrid = true, backlightEdgeTint = Color(0xFF60A5FA))
             .padding(horizontal = 10.dp, vertical = 7.dp),
       ) {
         Column(
@@ -215,6 +222,7 @@ fun S900WhiteLcdHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
   val whiteTop = Color(0xFFF3F6FA)
   val whiteBot = Color(0xFFD9E3EE)
   val ink = Color(0xFF0F172A)
@@ -225,11 +233,16 @@ fun S900WhiteLcdHud(
   val distLbl = distUnitLabel(settings.distanceUnit).replaceFirstChar { it.uppercase() }
   val powerBars = (progress * 8f).roundToInt().coerceIn(0, 8)
 
-  Surface(
-    color = Color(0xFF101319),
-    shape = RoundedCornerShape(14.dp),
-    border = BorderStroke(2.5.dp, Color(0xFF334155)),
-    modifier = Modifier.fillMaxWidth().height(206.dp).padding(horizontal = 6.dp).testTag("hud_s900_white_lcd"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(206.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .hardwareHousingSurface(chassisBrush, cornerRadius = 14.dp, textureAlpha = 0.72f)
+        .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(14.dp))
+        .testTag("hud_s900_white_lcd"),
   ) {
     Column(
       modifier =
@@ -239,6 +252,7 @@ fun S900WhiteLcdHud(
           .clip(RoundedCornerShape(6.dp))
           .background(Brush.verticalGradient(listOf(whiteTop, whiteBot)))
           .border(1.2.dp, Color(0xFF94A3B8), RoundedCornerShape(6.dp))
+          .lcdGlassOptics(cornerRadius = 6.dp, glareAlpha = 0.14f, showPolarizerGrid = true)
           .padding(horizontal = 12.dp, vertical = 7.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -373,17 +387,23 @@ fun Ukc3SplitTftHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
   val distVal = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).lowercase()
   val cyanBat = Color(0xFF06B6D4)
   val pasBlue = Color(0xFF0284C7)
 
-  Surface(
-    color = Color(0xFF141820),
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(2.2.dp, Color(0xFF334155)),
-    modifier = Modifier.fillMaxWidth().height(206.dp).padding(horizontal = 6.dp).testTag("hud_ukc3_split_tft"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(206.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .hardwareHousingSurface(chassisBrush, cornerRadius = 18.dp, textureAlpha = 0.72f)
+        .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+        .testTag("hud_ukc3_split_tft"),
   ) {
     Row(
       modifier = Modifier.fillMaxSize().padding(10.dp),
@@ -410,6 +430,7 @@ fun Ukc3SplitTftHud(
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF080C12))
             .border(1.5.dp, Color(0xFF334155), RoundedCornerShape(10.dp))
+            .lcdGlassOptics(cornerRadius = 10.dp, glareAlpha = 0.09f, showPolarizerGrid = false)
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
@@ -556,6 +577,7 @@ fun S966RingTftHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val cyanGlow = Color(0xFF38BDF8)
   val electricBlue = Color(0xFF2563EB)
   val amberGear = Color(0xFFFACC15)
@@ -563,11 +585,16 @@ fun S966RingTftHud(
   val distVal = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
   val modeUpper = settings.rideMode.uppercase()
 
-  Surface(
-    color = Color(0xFF0D111A),
-    shape = RoundedCornerShape(14.dp),
-    border = BorderStroke(2.5.dp, Color(0xFF334155)),
-    modifier = Modifier.fillMaxWidth().height(210.dp).padding(horizontal = 6.dp).testTag("hud_s966_ring_tft"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(210.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 14.dp, textureAlpha = 0.78f, accentRim = cyanGlow)
+        .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(14.dp))
+        .testTag("hud_s966_ring_tft"),
   ) {
     Column(
       modifier =
@@ -577,6 +604,7 @@ fun S966RingTftHud(
           .clip(RoundedCornerShape(8.dp))
           .background(Brush.verticalGradient(listOf(Color(0xFF050B1D), Color(0xFF091533), Color(0xFF050B1D))))
           .border(1.dp, Color(0xFF1D4ED8), RoundedCornerShape(8.dp))
+          .lcdGlassOptics(cornerRadius = 8.dp, glareAlpha = 0.10f, showPolarizerGrid = false, backlightEdgeTint = cyanGlow)
           .padding(horizontal = 10.dp, vertical = 7.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {

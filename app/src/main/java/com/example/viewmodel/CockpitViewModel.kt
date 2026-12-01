@@ -21,7 +21,12 @@ import com.example.data.PevVehicle
 import com.example.data.RideSession
 import com.example.data.RiderRepository
 import com.example.data.ServiceLogRecord
+import com.example.hardware.RideForegroundService
 import com.example.hardware.TelemetryEngine
+import com.example.ui.components.distUnitLabel
+import com.example.ui.components.formatDistValue
+import com.example.ui.components.formatSpeedValue
+import com.example.ui.components.speedUnitLabel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -233,6 +238,57 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
         motorWatts = activeVehicle?.motorWatts ?: 0,
       )
     telemetryEngine.updateBatteryEstimate(hudPack.socPctInt, hudPack.underLoadVoltageV)
+    syncBackgroundService(settings = settings, activeVehicle = activeVehicle, forceNotify = false)
+  }
+
+  fun syncBackgroundService(
+    settings: MasterSettings,
+    activeVehicle: PevVehicle? = null,
+    forceNotify: Boolean = false,
+  ) {
+    if (!settings.backgroundRideServiceEnabled) {
+      if (RideForegroundService.isRunning.value) {
+        RideForegroundService.stop(ctx)
+      }
+      return
+    }
+    if (!telemetryEngine.hasLocationPermission() || RideForegroundService.userStoppedSession) return
+    val snap = telemetry.value
+    val spd = "%.1f %s".format(
+      formatSpeedValue(snap.speedKmh, settings.distanceUnit),
+      speedUnitLabel(settings.distanceUnit),
+    )
+    val dist = "%.2f %s".format(
+      formatDistValue(snap.tripDistanceKm, settings.distanceUnit),
+      distUnitLabel(settings.distanceUnit),
+    )
+    val rig = activeVehicle?.name?.take(18)?.ifBlank { null } ?: "Rural ERides GO"
+    val title =
+      if (snap.recording) "Recording Ride • $spd • ${snap.batteryPct}%"
+      else "$rig • Background Telemetry Ready"
+    val body =
+      if (snap.recording) "Trip $dist • ${snap.lat.let { if (it != 0.0) "GPS ±${snap.gpsAccuracyM.toInt()}m" else "Searching GPS" }} • Tap to return"
+      else "Speed $spd • Bat ${snap.batteryPct}% (${"%.1f".format(snap.estimatedVoltage)}V) • Tap to open"
+    RideForegroundService.startOrUpdate(
+      context = ctx,
+      title = title,
+      body = body,
+      recording = snap.recording,
+      forceNotify = forceNotify,
+    )
+  }
+
+  fun setBackgroundServiceEnabled(
+    enabled: Boolean,
+    settings: MasterSettings,
+    activeVehicle: PevVehicle? = null,
+  ) {
+    if (enabled) {
+      RideForegroundService.userStoppedSession = false
+      syncBackgroundService(settings = settings.copy(backgroundRideServiceEnabled = true), activeVehicle = activeVehicle, forceNotify = true)
+    } else {
+      RideForegroundService.stop(ctx)
+    }
   }
 
   fun ahrsUiThrottleMs(damping: String): Long =
@@ -246,6 +302,7 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     telemetryEngine.startSensors(settings.imuPollingRateHz, ahrsUiThrottleMs(settings.ahrsGaugeDamping))
     val interval = (1000L / settings.telemetryRateHz.coerceIn(1, 5))
     telemetryEngine.startLocationUpdates(interval)
+    syncBackgroundService(settings = settings, forceNotify = false)
   }
 
   fun startSensorsOnly(settings: MasterSettings) {
@@ -291,6 +348,10 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     val chem = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry
     val exactStartV = PevBatteryPhysics.voltageForSoc(voltage, cleanStart.toDouble(), chem)
     telemetryEngine.updateBatteryEstimate(cleanStart, exactStartV)
+    if (settings.backgroundRideServiceEnabled) {
+      RideForegroundService.userStoppedSession = false
+      syncBackgroundService(settings = settings, activeVehicle = activeVehicle, forceNotify = true)
+    }
     _statusBanner.value = "Trailhead Ride Recording Active ($cleanStart% • ${"%.1f".format(exactStartV)}V)"
   }
 
@@ -340,6 +401,13 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     _activeRideStartBatteryPct.value = cleanEnd
     val endVolts = PevBatteryPhysics.voltageForSoc(nomV, cleanEnd.toDouble(), chem)
     telemetryEngine.updateBatteryEstimate(cleanEnd, endVolts)
+    if (RideForegroundService.isRunning.value) {
+      val s = com.example.data.SettingsStore(ctx)
+      viewModelScope.launch {
+        val curSettings = runCatching { s.settingsFlow.first() }.getOrDefault(MasterSettings())
+        syncBackgroundService(curSettings, activeVehicle, forceNotify = true)
+      }
+    }
 
     viewModelScope.launch {
       run {

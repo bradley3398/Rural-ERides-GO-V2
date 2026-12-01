@@ -39,7 +39,8 @@ service cloud.firestore {
       return cs is string &&
              cs.size() >= 2 &&
              cs.size() <= 32 &&
-             !cs.matches('.*@.*');
+             !cs.matches('.*@.*') &&
+             !cs.lower().matches('^(pilot([_\\-a-z0-9].*|$)|rider_[a-z0-9]+|elipilot.*|shadow99|valkyrie)$');
     }
 
     function isAdmin() {
@@ -148,6 +149,111 @@ service cloud.firestore {
              data.notes is string && data.notes.size() <= 400 &&
              data.dueOdometerKm is number && data.dueOdometerKm >= 0.0 && data.dueOdometerKm <= 500000.0 &&
              data.completed is bool;
+    }
+
+    function isValidGpxTrail(data, userId) {
+      return data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.sourceFormat in ['GPX', 'KML', 'RECORDED_RIDE'] &&
+             data.distanceKm is number && data.distanceKm >= 0.0 && data.distanceKm <= 2000.0 &&
+             data.elevationGainM is number && data.elevationGainM >= 0.0 && data.elevationGainM <= 25000.0 &&
+             data.maxGradePct is number && data.maxGradePct >= 0.0 && data.maxGradePct <= 100.0 &&
+             data.pointCount is int && data.pointCount >= 2 && data.pointCount <= 10000 &&
+             data.waypointsJson is string && data.waypointsJson.size() <= 50000 &&
+             data.polylineJson is string && data.polylineJson.size() >= 2 && data.polylineJson.size() <= 250000 &&
+             data.turnCount is int && data.turnCount >= 0 && data.turnCount <= 2000 &&
+             data.offlineCached is bool;
+    }
+
+    function isValidCustomPevBuild(data, userId) {
+      return data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 64 &&
+             data.chassisPresetName is string && data.chassisPresetName.size() <= 64 &&
+             data.category in ['EUC', 'ONEWHEEL', 'SCOOTER', 'EBIKE', 'EMOTO', 'ESKATE', 'SURRON', 'EMOPED', 'ETRIKE', 'ECARGO', 'EFATBIKE', 'EFOLDING', 'EDIRTBIKE', 'EGOKART', 'EATV', 'OTHER'] &&
+             data.seriesCount is int && data.seriesCount >= 4 && data.seriesCount <= 60 &&
+             data.parallelCount is int && data.parallelCount >= 1 && data.parallelCount <= 24 &&
+             data.cellModel is string && data.cellModel.size() >= 1 && data.cellModel.size() <= 48 &&
+             data.bmsContinuousAmps is number && data.bmsContinuousAmps >= 10.0 && data.bmsContinuousAmps <= 800.0 &&
+             data.controllerModel is string && data.controllerModel.size() <= 48 &&
+             data.controllerMaxVoltage is number && data.controllerMaxVoltage >= 24.0 && data.controllerMaxVoltage <= 250.0 &&
+             data.controllerPhaseAmps is number && data.controllerPhaseAmps >= 10.0 && data.controllerPhaseAmps <= 1200.0 &&
+             data.controllerBatteryAmps is number && data.controllerBatteryAmps >= 10.0 && data.controllerBatteryAmps <= 600.0 &&
+             data.motorModel is string && data.motorModel.size() <= 48 &&
+             data.motorKv is number && data.motorKv >= 5.0 && data.motorKv <= 500.0 &&
+             data.motorWatts is int && data.motorWatts >= 100 && data.motorWatts <= 50000 &&
+             data.gearRatio is number && data.gearRatio >= 0.5 && data.gearRatio <= 25.0 &&
+             data.wheelDiameterIn is number && data.wheelDiameterIn >= 4.0 && data.wheelDiameterIn <= 36.0 &&
+             data.tireSpec is string && data.tireSpec.size() <= 40 &&
+             data.brakeSpec is string && data.brakeSpec.size() <= 40 &&
+             data.computedTopSpeedKmh is number && data.computedTopSpeedKmh >= 0.0 && data.computedTopSpeedKmh <= 250.0 &&
+             data.computedTorqueNm is number && data.computedTorqueNm >= 0.0 && data.computedTorqueNm <= 1000.0 &&
+             data.computedMaxGradePct is number && data.computedMaxGradePct >= 0.0 && data.computedMaxGradePct <= 100.0 &&
+             data.computedWh is int && data.computedWh >= 50 && data.computedWh <= 25000 &&
+             data.computedRangeKm is number && data.computedRangeKm >= 0.0 && data.computedRangeKm <= 1000.0 &&
+             data.computedWeightLbs is number && data.computedWeightLbs >= 5.0 && data.computedWeightLbs <= 1000.0 &&
+             data.estimatedCostUsd is number && data.estimatedCostUsd >= 0.0 && data.estimatedCostUsd <= 50000.0 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.deployedVehicleId is string && data.deployedVehicleId.size() <= 128;
+    }
+
+    function isValidServiceLog(data, userId) {
+      return data.userId == userId &&
+             data.vehicleId is string && data.vehicleId.size() >= 1 && data.vehicleId.size() <= 128 &&
+             data.vehicleName is string && data.vehicleName.size() >= 1 && data.vehicleName.size() <= 60 &&
+             data.buildId is string && data.buildId.size() <= 128 &&
+             data.componentCategory in ['TIRE', 'BRAKE', 'BATTERY', 'BEARING', 'SUSPENSION', 'CONTROLLER', 'MOTOR', 'FIRMWARE', 'OTHER'] &&
+             data.component is string && data.component.size() >= 1 && data.component.size() <= 80 &&
+             data.partSummary is string && data.partSummary.size() <= 120 &&
+             data.vendorUrl is string && data.vendorUrl.size() <= 300 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 32 &&
+             data.notes is string && data.notes.size() <= 600 &&
+             data.costUsd is number && data.costUsd >= 0.0 && data.costUsd <= 50000.0 &&
+             data.odometerKm is number && data.odometerKm >= 0.0 && data.odometerKm <= 500000.0;
+    }
+
+    function isValidRideConvoy(data) {
+      return data.joinCode is string && data.joinCode.size() >= 4 && data.joinCode.size() <= 16 && data.joinCode.matches('^[A-Z0-9\\-]+$') &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.leaderUid is string && data.leaderUid.size() >= 1 && data.leaderUid.size() <= 128 &&
+             isValidCallsignString(data.leaderCallsign) &&
+             data.sweepUid is string && data.sweepUid.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 24 &&
+             (data.leaderUid in data.memberUids) &&
+             data.regroupLat is number && data.regroupLat >= -90.0 && data.regroupLat <= 90.0 &&
+             data.regroupLng is number && data.regroupLng >= -180.0 && data.regroupLng <= 180.0 &&
+             data.regroupLabel is string && data.regroupLabel.size() <= 80 &&
+             data.activeTrailName is string && data.activeTrailName.size() <= 80 &&
+             data.status in ['STAGING', 'ROLLING', 'PAUSED', 'ENDED'];
+    }
+
+    function isValidConvoyMember(data, convoyId, memberId) {
+      return data.userId == memberId &&
+             data.convoyId == convoyId &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 24 &&
+             (memberId in data.memberUids) &&
+             isValidCallsignString(data.callsign) &&
+             data.role in ['LEADER', 'SWEEP', 'RIDER'] &&
+             data.lat is number && data.lat >= -90.0 && data.lat <= 90.0 &&
+             data.lng is number && data.lng >= -180.0 && data.lng <= 180.0 &&
+             data.speedKmh is number && data.speedKmh >= 0.0 && data.speedKmh <= 250.0 &&
+             data.headingDeg is number && data.headingDeg >= 0.0 && data.headingDeg <= 360.0 &&
+             data.batteryPct is int && data.batteryPct >= 0 && data.batteryPct <= 100 &&
+             data.statusFlare in ['ROLLING', 'REGROUP', 'TECH', 'LOW_BAT', 'SOS'];
+    }
+
+    function isValidConvoySosAlert(data, convoyId) {
+      return data.convoyId == convoyId &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             isValidCallsignString(data.senderCallsign) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 24 &&
+             (data.senderUid in data.memberUids) &&
+             data.triggerType in ['AUTO_IMPACT', 'MANUAL_SOS'] &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+             data.lat is number && data.lat >= -90.0 && data.lat <= 90.0 &&
+             data.lng is number && data.lng >= -180.0 && data.lng <= 180.0 &&
+             data.batteryPct is int && data.batteryPct >= 0 && data.batteryPct <= 100 &&
+             data.peakG is number && data.peakG >= 0.0 && data.peakG <= 50.0 &&
+             data.resolved is bool;
     }
 
     function isValidSavedVideo(data, userId) {
@@ -480,6 +586,69 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'dueOdometerKm', 'completed', 'updatedAt']);
 
         allow delete: if isVerifiedOwner(userId) && isValidId(taskId);
+      }
+
+      match /gpx_trails/{trailId} {
+        allow get: if isOwner(userId) && isValidId(trailId);
+        allow list: if isOwner(userId);
+
+        allow create: if isVerifiedOwner(userId) &&
+                         isValidId(trailId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'sourceFormat', 'distanceKm', 'elevationGainM', 'maxGradePct', 'pointCount', 'waypointsJson', 'polylineJson', 'turnCount', 'offlineCached', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'sourceFormat', 'distanceKm', 'elevationGainM', 'maxGradePct', 'pointCount', 'waypointsJson', 'polylineJson', 'turnCount', 'offlineCached', 'createdAt', 'updatedAt']) &&
+                         isValidGpxTrail(incoming(), userId) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isVerifiedOwner(userId) &&
+                         isValidId(trailId) &&
+                         isValidGpxTrail(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidUpdateTimestamps(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'offlineCached', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(trailId);
+      }
+
+      match /custom_builds/{buildId} {
+        allow get: if isOwner(userId) && isValidId(buildId);
+        allow list: if isOwner(userId);
+
+        allow create: if isVerifiedOwner(userId) &&
+                         isValidId(buildId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'chassisPresetName', 'category', 'seriesCount', 'parallelCount', 'cellModel', 'bmsContinuousAmps', 'controllerModel', 'controllerMaxVoltage', 'controllerPhaseAmps', 'controllerBatteryAmps', 'motorModel', 'motorKv', 'motorWatts', 'gearRatio', 'wheelDiameterIn', 'tireSpec', 'brakeSpec', 'computedTopSpeedKmh', 'computedTorqueNm', 'computedMaxGradePct', 'computedWh', 'computedRangeKm', 'computedWeightLbs', 'estimatedCostUsd', 'notes', 'deployedVehicleId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'chassisPresetName', 'category', 'seriesCount', 'parallelCount', 'cellModel', 'bmsContinuousAmps', 'controllerModel', 'controllerMaxVoltage', 'controllerPhaseAmps', 'controllerBatteryAmps', 'motorModel', 'motorKv', 'motorWatts', 'gearRatio', 'wheelDiameterIn', 'tireSpec', 'brakeSpec', 'computedTopSpeedKmh', 'computedTorqueNm', 'computedMaxGradePct', 'computedWh', 'computedRangeKm', 'computedWeightLbs', 'estimatedCostUsd', 'notes', 'deployedVehicleId', 'createdAt', 'updatedAt']) &&
+                         isValidCustomPevBuild(incoming(), userId) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isVerifiedOwner(userId) &&
+                         isValidId(buildId) &&
+                         isValidCustomPevBuild(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidUpdateTimestamps(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'chassisPresetName', 'category', 'seriesCount', 'parallelCount', 'cellModel', 'bmsContinuousAmps', 'controllerModel', 'controllerMaxVoltage', 'controllerPhaseAmps', 'controllerBatteryAmps', 'motorModel', 'motorKv', 'motorWatts', 'gearRatio', 'wheelDiameterIn', 'tireSpec', 'brakeSpec', 'computedTopSpeedKmh', 'computedTorqueNm', 'computedMaxGradePct', 'computedWh', 'computedRangeKm', 'computedWeightLbs', 'estimatedCostUsd', 'notes', 'deployedVehicleId', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(buildId);
+      }
+
+      match /service_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isVerifiedOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['userId', 'vehicleId', 'vehicleName', 'buildId', 'componentCategory', 'component', 'partSummary', 'vendorUrl', 'dateLabel', 'notes', 'costUsd', 'odometerKm', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'vehicleId', 'vehicleName', 'buildId', 'componentCategory', 'component', 'partSummary', 'vendorUrl', 'dateLabel', 'notes', 'costUsd', 'odometerKm', 'createdAt', 'updatedAt']) &&
+                         isValidServiceLog(incoming(), userId) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if isVerifiedOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidServiceLog(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidUpdateTimestamps(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['vehicleId', 'vehicleName', 'buildId', 'componentCategory', 'component', 'partSummary', 'vendorUrl', 'dateLabel', 'notes', 'costUsd', 'odometerKm', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(logId);
       }
 
       match /saved_videos/{videoId} {
@@ -1101,8 +1270,8 @@ service cloud.firestore {
                                incoming().keys().hasOnly(['userId', 'callsign', 'roomId', 'x', 'z', 'headingDeg', 'speedMph', 'blueprintType', 'rigName', 'active', 'lastSeenMs', 'createdAt', 'updatedAt']) &&
                                isValidCallsignString(incoming().callsign) &&
                                incoming().roomId is string && incoming().roomId.size() >= 1 && incoming().roomId.size() <= 24 &&
-                               incoming().x is number && incoming().x >= -600.0 && incoming().x <= 600.0 &&
-                               incoming().z is number && incoming().z >= -600.0 && incoming().z <= 600.0 &&
+                               incoming().x is number && incoming().x >= -1100.0 && incoming().x <= 1100.0 &&
+                               incoming().z is number && incoming().z >= -1100.0 && incoming().z <= 1100.0 &&
                                incoming().headingDeg is number && incoming().headingDeg >= 0.0 && incoming().headingDeg <= 360.0 &&
                                incoming().speedMph is number && incoming().speedMph >= 0.0 && incoming().speedMph <= 160.0 &&
                                incoming().blueprintType is string && incoming().blueprintType.size() <= 48 &&
@@ -1112,6 +1281,139 @@ service cloud.firestore {
                                incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
 
       allow delete: if (isVerifiedOwner(playerId) || isAdmin()) && isValidId(playerId);
+    }
+
+    // --- GROUP RIDE CONVOYS & LIVE SOS ALERTS ---
+    match /convoys/{convoyId} {
+      allow get: if isSignedIn() &&
+                    isValidId(convoyId) &&
+                    (resource == null || (request.auth.uid in existing().memberUids) || existing().status in ['STAGING', 'ROLLING', 'PAUSED']);
+      allow list: if isSignedIn() &&
+                     ((request.auth.uid in existing().memberUids) || (existing().status in ['STAGING', 'ROLLING', 'PAUSED'] && existing().joinCode is string));
+
+      allow create: if hasVerifiedEmail() &&
+                       isValidId(convoyId) &&
+                       incoming().leaderUid == request.auth.uid &&
+                       incoming().memberUids == [request.auth.uid] &&
+                       incoming().status == 'STAGING' &&
+                       incoming().keys().hasAll(['joinCode', 'title', 'leaderUid', 'leaderCallsign', 'sweepUid', 'memberUids', 'regroupLat', 'regroupLng', 'regroupLabel', 'activeTrailName', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['joinCode', 'title', 'leaderUid', 'leaderCallsign', 'sweepUid', 'memberUids', 'regroupLat', 'regroupLng', 'regroupLabel', 'activeTrailName', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidRideConvoy(incoming()) &&
+                       isValidCreateTimestamps(incoming());
+
+      allow update: if hasVerifiedEmail() &&
+                       isValidId(convoyId) &&
+                       existing().status != 'ENDED' &&
+                       incoming().leaderUid == existing().leaderUid &&
+                       incoming().leaderCallsign == existing().leaderCallsign &&
+                       incoming().joinCode == existing().joinCode &&
+                       isValidRideConvoy(incoming()) &&
+                       isValidUpdateTimestamps(incoming()) &&
+                       (
+                         (
+                           request.auth.uid == existing().leaderUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sweepUid', 'memberUids', 'regroupLat', 'regroupLng', 'regroupLabel', 'activeTrailName', 'status', 'updatedAt'])
+                         ) ||
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           (request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           request.auth.uid != existing().leaderUid &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if hasVerifiedEmail() &&
+                       isValidId(convoyId) &&
+                       (existing().leaderUid == request.auth.uid || isAdmin());
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() &&
+                      isValidId(convoyId) &&
+                      isValidId(memberId) &&
+                      (
+                        (resource != null && (request.auth.uid in existing().memberUids)) ||
+                        (exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/convoys/$(convoyId)).data.memberUids))
+                      );
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create, update: if isVerifiedOwner(memberId) &&
+                                 isValidId(convoyId) &&
+                                 isValidId(memberId) &&
+                                 exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                                 (request.auth.uid in get(/databases/$(database)/documents/convoys/$(convoyId)).data.memberUids) &&
+                                 incoming().memberUids == get(/databases/$(database)/documents/convoys/$(convoyId)).data.memberUids &&
+                                 incoming().keys().hasAll(['userId', 'convoyId', 'memberUids', 'callsign', 'role', 'lat', 'lng', 'speedKmh', 'headingDeg', 'batteryPct', 'statusFlare', 'createdAt', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['userId', 'convoyId', 'memberUids', 'callsign', 'role', 'lat', 'lng', 'speedKmh', 'headingDeg', 'batteryPct', 'statusFlare', 'createdAt', 'updatedAt']) &&
+                                 isValidConvoyMember(incoming(), convoyId, memberId) &&
+                                 (resource == null ? isValidCreateTimestamps(incoming()) : isValidUpdateTimestamps(incoming()));
+
+        allow delete: if hasVerifiedEmail() &&
+                         isValidId(convoyId) &&
+                         isValidId(memberId) &&
+                         (
+                           memberId == request.auth.uid ||
+                           (exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                            get(/databases/$(database)/documents/convoys/$(convoyId)).data.leaderUid == request.auth.uid)
+                         );
+      }
+
+      match /sos_alerts/{alertId} {
+        allow get: if isSignedIn() &&
+                      isValidId(convoyId) &&
+                      isValidId(alertId) &&
+                      (
+                        (resource != null && (request.auth.uid in existing().memberUids)) ||
+                        (exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/convoys/$(convoyId)).data.memberUids))
+                      );
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if hasVerifiedEmail() &&
+                         isValidId(convoyId) &&
+                         isValidId(alertId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().resolved == false &&
+                         exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/convoys/$(convoyId)).data.memberUids) &&
+                         incoming().memberUids == get(/databases/$(database)/documents/convoys/$(convoyId)).data.memberUids &&
+                         incoming().keys().hasAll(['convoyId', 'senderUid', 'senderCallsign', 'memberUids', 'triggerType', 'reason', 'lat', 'lng', 'batteryPct', 'peakG', 'resolved', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['convoyId', 'senderUid', 'senderCallsign', 'memberUids', 'triggerType', 'reason', 'lat', 'lng', 'batteryPct', 'peakG', 'resolved', 'createdAt', 'updatedAt']) &&
+                         isValidConvoySosAlert(incoming(), convoyId) &&
+                         isValidCreateTimestamps(incoming());
+
+        allow update: if hasVerifiedEmail() &&
+                         isValidId(convoyId) &&
+                         isValidId(alertId) &&
+                         existing().resolved == false &&
+                         incoming().resolved == true &&
+                         (
+                           existing().senderUid == request.auth.uid ||
+                           (exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                            get(/databases/$(database)/documents/convoys/$(convoyId)).data.leaderUid == request.auth.uid)
+                         ) &&
+                         isValidConvoySosAlert(incoming(), convoyId) &&
+                         isValidUpdateTimestamps(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'updatedAt']);
+
+        allow delete: if hasVerifiedEmail() &&
+                         isValidId(convoyId) &&
+                         isValidId(alertId) &&
+                         (
+                           existing().senderUid == request.auth.uid ||
+                           (exists(/databases/$(database)/documents/convoys/$(convoyId)) &&
+                            get(/databases/$(database)/documents/convoys/$(convoyId)).data.leaderUid == request.auth.uid)
+                         );
+      }
     }
   }
 }

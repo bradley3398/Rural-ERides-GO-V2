@@ -186,28 +186,45 @@ internal fun HardwareSevenSegmentRow(
       val botY = h - thick * 0.55f
 
       fun segCol(bit: Int): Color = if ((mask and bit) != 0) activeColor else ghostColor
-      fun drawPass(colFn: (Int) -> Color, extraThick: Float = 0f) {
+      fun drawPass(
+        colFn: (Int) -> Color,
+        extraThick: Float = 0f,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+      ) {
         val th = thick + extraThick
         // A - top
-        drawBeveledHorizontalSeg(x0 + gap, topY, segH - gap * 2f, th, slant, colFn(1))
+        drawBeveledHorizontalSeg(x0 + gap + offsetX, topY + offsetY, segH - gap * 2f, th, slant, colFn(1))
         // G - mid
-        drawBeveledHorizontalSeg(x0 + gap, midY, segH - gap * 2f, th, slant * 0.5f, colFn(64))
+        drawBeveledHorizontalSeg(x0 + gap + offsetX, midY + offsetY, segH - gap * 2f, th, slant * 0.5f, colFn(64))
         // D - bot
-        drawBeveledHorizontalSeg(x0 + gap, botY, segH - gap * 2f, th, 0f, colFn(8))
+        drawBeveledHorizontalSeg(x0 + gap + offsetX, botY + offsetY, segH - gap * 2f, th, 0f, colFn(8))
         // F - top left
-        drawBeveledVerticalSeg(x0, topY + gap, segV - gap * 2f, th, slant, slant * 0.5f, colFn(32))
+        drawBeveledVerticalSeg(x0 + offsetX, topY + gap + offsetY, segV - gap * 2f, th, slant, slant * 0.5f, colFn(32))
         // B - top right
-        drawBeveledVerticalSeg(x0 + segH, topY + gap, segV - gap * 2f, th, slant, slant * 0.5f, colFn(2))
+        drawBeveledVerticalSeg(x0 + segH + offsetX, topY + gap + offsetY, segV - gap * 2f, th, slant, slant * 0.5f, colFn(2))
         // E - bot left
-        drawBeveledVerticalSeg(x0, midY + gap, segV - gap * 2f, th, slant * 0.5f, 0f, colFn(16))
+        drawBeveledVerticalSeg(x0 + offsetX, midY + gap + offsetY, segV - gap * 2f, th, slant * 0.5f, 0f, colFn(16))
         // C - bot right
-        drawBeveledVerticalSeg(x0 + segH, midY + gap, segV - gap * 2f, th, slant * 0.5f, 0f, colFn(4))
+        drawBeveledVerticalSeg(x0 + segH + offsetX, midY + gap + offsetY, segV - gap * 2f, th, slant * 0.5f, 0f, colFn(4))
       }
 
       if (ledGlow) {
         drawPass(
-          colFn = { bit -> if ((mask and bit) != 0) activeColor.copy(alpha = 0.22f) else Color.Transparent },
-          extraThick = thick * 0.72f,
+          colFn = { bit -> if ((mask and bit) != 0) activeColor.copy(alpha = 0.11f) else Color.Transparent },
+          extraThick = thick * 1.15f,
+        )
+        drawPass(
+          colFn = { bit -> if ((mask and bit) != 0) activeColor.copy(alpha = 0.28f) else Color.Transparent },
+          extraThick = thick * 0.56f,
+        )
+      } else {
+        // Real monochrome STN liquid-crystal air-gap parallax shadow onto rear reflector foil
+        drawPass(
+          colFn = { bit -> if ((mask and bit) != 0) Color.Black.copy(alpha = 0.24f) else Color.Transparent },
+          extraThick = 0f,
+          offsetX = thick * 0.42f,
+          offsetY = thick * 0.56f,
         )
       }
       drawPass(colFn = ::segCol, extraThick = 0f)
@@ -218,11 +235,7 @@ internal fun HardwareSevenSegmentRow(
 
 @Composable
 internal fun BezelCornerScrew(modifier: Modifier = Modifier) {
-  Canvas(modifier = modifier.size(7.dp)) {
-    drawCircle(Color(0xFF27303F))
-    drawCircle(Color(0xFF475569), style = Stroke(width = 1.dp.toPx()))
-    drawLine(Color(0xFF0F172A), Offset(size.width * 0.25f, size.height * 0.25f), Offset(size.width * 0.75f, size.height * 0.75f), strokeWidth = 1.1f)
-  }
+  MachinedHexScrew(modifier = modifier, sizeDp = 8.dp)
 }
 
 @Composable
@@ -300,25 +313,42 @@ internal fun OemBezelButton(
   accent: Color = Color(0xFF64748B),
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    color = Color(0xFF181C24),
-    shape = RoundedCornerShape(5.dp),
-    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-    modifier = modifier,
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(6.dp))
+        .background(
+          Brush.verticalGradient(
+            listOf(Color(0xFF282E3A), Color(0xFF161A22), Color(0xFF0F1218)),
+          ),
+        )
+        .border(1.dp, Color(0xFF090B10), RoundedCornerShape(6.dp))
+        .drawBehind {
+          drawRoundRect(
+            color = accent.copy(alpha = 0.32f),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+            size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+            style = Stroke(0.8.dp.toPx()),
+          )
+          drawLine(
+            color = Color.White.copy(alpha = 0.16f),
+            start = Offset(4.dp.toPx(), 1.5.dp.toPx()),
+            end = Offset(size.width - 4.dp.toPx(), 1.5.dp.toPx()),
+            strokeWidth = 1.dp.toPx(),
+          )
+        }
+        .padding(horizontal = 6.dp, vertical = 3.dp),
   ) {
-    Box(
-      contentAlignment = Alignment.Center,
-      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-      Text(
-        text = label,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 8.sp,
-        fontWeight = FontWeight.Black,
-        color = Color(0xFFCBD5E1),
-        maxLines = 1,
-      )
-    }
+    Text(
+      text = label,
+      fontFamily = FontFamily.Monospace,
+      fontSize = 8.sp,
+      fontWeight = FontWeight.Black,
+      color = Color(0xFFE2E8F0),
+      maxLines = 1,
+    )
   }
 }
 
@@ -335,7 +365,8 @@ fun S866LcdHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
-  val glassTop = Color(0xFF141E15)
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
+  val glassTop = Color(0xFF152016)
   val glassBot = Color(0xFF0A100B)
   val limeSeg = Color(0xFFD8FF2A)
   val limeGhost = Color(0xFF26381D)
@@ -351,11 +382,14 @@ fun S866LcdHud(
     horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     // Left Molded Handlebar Control Pod (+ / ⏻ / -)
-    Surface(
-      color = Color(0xFF15181F),
-      shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 4.dp, bottomEnd = 4.dp),
-      border = BorderStroke(1.5.dp, Color(0xFF333B4A)),
-      modifier = Modifier.width(38.dp).height(152.dp),
+    Box(
+      modifier =
+        Modifier
+          .width(38.dp)
+          .height(152.dp)
+          .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 4.dp, bottomEnd = 4.dp))
+          .hardwareHousingSurface(chassisBrush, cornerRadius = 10.dp, textureAlpha = 0.65f)
+          .border(1.4.dp, Color(0xFF333B4A), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 4.dp, bottomEnd = 4.dp)),
     ) {
       Column(
         modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -369,11 +403,14 @@ fun S866LcdHud(
     }
 
     // Main S866 Matte-Black Chamfered Bezel + Dark Olive Negative STN Backlit Glass
-    Surface(
-      color = Color(0xFF111419),
-      shape = RoundedCornerShape(14.dp),
-      border = BorderStroke(2.5.dp, Color(0xFF2E3644)),
-      modifier = Modifier.weight(1f).fillMaxHeight(),
+    Box(
+      modifier =
+        Modifier
+          .weight(1f)
+          .fillMaxHeight()
+          .clip(RoundedCornerShape(14.dp))
+          .hardwareHousingSurface(chassisBrush, cornerRadius = 14.dp, textureAlpha = 0.72f)
+          .border(2.2.dp, Color(0xFF2E3644), RoundedCornerShape(14.dp)),
     ) {
       Box(Modifier.fillMaxSize().padding(9.dp)) {
         Column(
@@ -383,30 +420,7 @@ fun S866LcdHud(
               .clip(RoundedCornerShape(6.dp))
               .background(Brush.verticalGradient(listOf(glassTop, glassBot)))
               .border(1.5.dp, Color(0xFF2B3E2A), RoundedCornerShape(6.dp))
-              .drawWithContent {
-                drawContent()
-                val glare = Path().apply {
-                  moveTo(0f, 0f)
-                  lineTo(size.width * 0.44f, 0f)
-                  lineTo(size.width * 0.08f, size.height)
-                  lineTo(0f, size.height * 0.62f)
-                  close()
-                }
-                drawPath(
-                  glare,
-                  Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.095f), Color.Transparent),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width * 0.4f, size.height * 0.6f),
-                  ),
-                )
-                drawLine(
-                  color = Color.Black.copy(alpha = 0.55f),
-                  start = Offset(0f, 1.dp.toPx()),
-                  end = Offset(size.width, 1.dp.toPx()),
-                  strokeWidth = 2.dp.toPx(),
-                )
-              }
+              .lcdGlassOptics(cornerRadius = 6.dp, glareAlpha = 0.11f, showPolarizerGrid = true, backlightEdgeTint = limeSeg)
               .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -535,6 +549,8 @@ fun Tf11LcdHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val gear = ((deriveGearLevel(settings.rideMode, telemetry.speedKmh) + 1) / 2).coerceIn(1, 3)
   val redAccent = Color(0xFFD92B2B)
   val limeSeg = Color(0xFFC4F53A)
@@ -562,7 +578,8 @@ fun Tf11LcdHud(
         close()
       }
       drawPath(lever, Color(0xFF171A21))
-      drawPath(lever, Color(0xFF39414F), style = Stroke(1.3.dp.toPx()))
+      if (chassisBrush != null) drawPath(lever, chassisBrush, alpha = 0.6f)
+      drawPath(lever, Color(0xFF475569), style = Stroke(1.3.dp.toPx()))
 
       // Lower Handlebar Clamp Stem with 4 Hex Bolts
       val stemW = outerR * 0.62f
@@ -574,8 +591,17 @@ fun Tf11LcdHud(
         size = Size(stemW, size.height - stemTop - 4.dp.toPx()),
         cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
       )
+      if (alloyBrush != null) {
+        drawRoundRect(
+          brush = alloyBrush,
+          topLeft = Offset(stemLeft, stemTop),
+          size = Size(stemW, size.height - stemTop - 4.dp.toPx()),
+          cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+          alpha = 0.45f,
+        )
+      }
       drawRoundRect(
-        color = Color(0xFF3A4352),
+        color = Color(0xFF475569),
         topLeft = Offset(stemLeft, stemTop),
         size = Size(stemW, size.height - stemTop - 4.dp.toPx()),
         cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
@@ -589,7 +615,7 @@ fun Tf11LcdHud(
       )
       boltPts.forEach { pt ->
         drawCircle(Color(0xFF94A3B8), radius = 3.2.dp.toPx(), center = pt)
-        drawCircle(Color(0xFF1E293B), radius = 1.4.dp.toPx(), center = pt)
+        drawCircle(Color(0xFF0F172A), radius = 1.5.dp.toPx(), center = pt)
       }
 
       // Extended Right Control Wing Body
@@ -599,8 +625,17 @@ fun Tf11LcdHud(
         size = Size(outerR * 1.38f, outerR * 1.15f),
         cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
       )
+      if (chassisBrush != null) {
+        drawRoundRect(
+          brush = chassisBrush,
+          topLeft = Offset(cx + outerR * 0.25f, cy - outerR * 0.42f),
+          size = Size(outerR * 1.38f, outerR * 1.15f),
+          cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+          alpha = 0.65f,
+        )
+      }
       drawRoundRect(
-        color = Color(0xFF39414F),
+        color = Color(0xFF475569),
         topLeft = Offset(cx + outerR * 0.25f, cy - outerR * 0.42f),
         size = Size(outerR * 1.38f, outerR * 1.15f),
         cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
@@ -609,12 +644,22 @@ fun Tf11LcdHud(
 
       // Circular Bezel Body + Signature Red Outer Ring + Olive-Charcoal LCD Face
       drawCircle(color = Color(0xFF15181F), radius = outerR, center = Offset(cx, cy))
-      drawCircle(color = Color(0xFF39414F), radius = outerR, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
+      if (chassisBrush != null) drawCircle(brush = chassisBrush, radius = outerR, center = Offset(cx, cy), alpha = 0.65f)
+      drawCircle(color = Color(0xFF475569), radius = outerR, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
       drawCircle(color = redAccent, radius = outerR - 8.dp.toPx(), center = Offset(cx, cy), style = Stroke(3.8.dp.toPx()))
       drawCircle(
-        brush = Brush.verticalGradient(listOf(Color(0xFF28332E), Color(0xFF1A221E))),
+        brush = Brush.verticalGradient(listOf(Color(0xFF28332E), Color(0xFF161D1A))),
         radius = outerR - 12.dp.toPx(),
         center = Offset(cx, cy),
+      )
+      // Curved lens anti-reflective reflection arc
+      drawArc(
+        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)),
+        startAngle = 205f,
+        sweepAngle = 130f,
+        useCenter = true,
+        topLeft = Offset(cx - (outerR - 13.dp.toPx()), cy - (outerR - 13.dp.toPx())),
+        size = Size((outerR - 13.dp.toPx()) * 2f, (outerR - 13.dp.toPx()) * 2f),
       )
 
       // Subtle Progress Glow Ring just inside red trim
@@ -735,6 +780,7 @@ fun BafangDpc18Hud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
   val isSport = settings.rideMode.equals("SPORT", ignoreCase = true) || settings.rideMode.equals("TURBO", ignoreCase = true)
   val modeCol = if (isSport) Color(0xFFFF5722) else Color(0xFF10B981)
@@ -744,18 +790,24 @@ fun BafangDpc18Hud(
   val tempLbl = formatTempLabel(estControllerTempC(telemetry), settings.tempUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
 
-  Surface(
-    color = Color(0xFF12161E),
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(3.dp, Color(0xFF334155)),
-    modifier = Modifier.fillMaxWidth().height(216.dp).padding(horizontal = 6.dp).testTag("hud_bafang_dpc18"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(216.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 18.dp, textureAlpha = 0.78f)
+        .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+        .testTag("hud_bafang_dpc18"),
   ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .padding(5.dp)
-        .clip(RoundedCornerShape(13.dp))
+        .padding(7.dp)
+        .clip(RoundedCornerShape(12.dp))
         .background(Color(0xFF06090F))
+        .lcdGlassOptics(cornerRadius = 12.dp, glareAlpha = 0.09f, showPolarizerGrid = false)
         .padding(horizontal = 11.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -912,6 +964,7 @@ fun IsinwheelTftHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val modeLbl =
     when {
       settings.rideMode.equals("ECO", ignoreCase = true) -> "E"
@@ -923,19 +976,25 @@ fun IsinwheelTftHud(
   val tempLbl = formatTempLabel(estControllerTempC(telemetry), settings.tempUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
 
-  Surface(
-    color = Color(0xFF10131A),
-    shape = RoundedCornerShape(20.dp),
-    border = BorderStroke(2.5.dp, Color(0xFF3B475C)),
-    modifier = Modifier.fillMaxWidth().height(212.dp).padding(horizontal = 6.dp).testTag("hud_isinwheel_tft"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(212.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(20.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 20.dp, textureAlpha = 0.80f, accentRim = modeTint)
+        .border(2.2.dp, Color(0xFF3B475C), RoundedCornerShape(20.dp))
+        .testTag("hud_isinwheel_tft"),
   ) {
-    Box(Modifier.fillMaxSize().padding(6.dp)) {
+    Box(Modifier.fillMaxSize().padding(8.dp)) {
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .clip(RoundedCornerShape(14.dp))
+          .clip(RoundedCornerShape(13.dp))
           .background(Color(0xFF05080F))
-          .border(1.2.dp, modeTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+          .border(1.2.dp, modeTint.copy(alpha = 0.55f), RoundedCornerShape(13.dp))
+          .lcdGlassOptics(cornerRadius = 13.dp, glareAlpha = 0.095f, showPolarizerGrid = false, backlightEdgeTint = modeTint)
           .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -1076,6 +1135,7 @@ fun NinebotMatrixHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
   val mode =
     when {
       settings.rideMode.equals("ECO", ignoreCase = true) -> "ECO"
@@ -1086,26 +1146,23 @@ fun NinebotMatrixHud(
   val filledBars = ((telemetry.batteryPct.coerceIn(0, 100) * 5 + 50) / 100).coerceIn(0, 5)
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
 
-  Surface(
-    color = Color(0xFF06070A),
-    shape = RoundedCornerShape(42.dp),
-    border = BorderStroke(3.dp, Color(0xFF272A30)),
-    modifier = Modifier.width(236.dp).height(216.dp).testTag("hud_ninebot_matrix"),
+  Box(
+    modifier =
+      Modifier
+        .width(236.dp)
+        .height(216.dp)
+        .clip(RoundedCornerShape(42.dp))
+        .hardwareHousingSurface(chassisBrush, cornerRadius = 42.dp, textureAlpha = 0.58f)
+        .border(2.8.dp, Color(0xFF2D323B), RoundedCornerShape(42.dp))
+        .padding(4.dp)
+        .testTag("hud_ninebot_matrix"),
   ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
+        .clip(RoundedCornerShape(38.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF10131A), Color(0xFF040507), Color(0xFF0A0C10))))
-        .drawBehind {
-          // Subtle smoked acrylic glossy reflection band
-          drawRect(
-            brush = Brush.linearGradient(
-              listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
-              start = Offset(0f, 0f),
-              end = Offset(size.width * 0.6f, size.height * 0.4f),
-            )
-          )
-        }
+        .lcdGlassOptics(cornerRadius = 38.dp, glareAlpha = 0.12f, showPolarizerGrid = false)
         .padding(horizontal = 18.dp, vertical = 12.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
@@ -1204,7 +1261,8 @@ fun Sw900LcdHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
-  val lcdTop = Color(0xFF174994)
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
+  val lcdTop = Color(0xFF184D9C)
   val lcdBot = Color(0xFF0C2B5E)
   val lcdFg = Color(0xFFE6FAFF)
   val lcdGhost = Color(0xFF285EA6)
@@ -1213,11 +1271,16 @@ fun Sw900LcdHud(
   val tempLbl = formatTempLabel(estControllerTempC(telemetry), settings.tempUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
 
-  Surface(
-    color = Color(0xFF12161D),
-    shape = RoundedCornerShape(14.dp),
-    border = BorderStroke(2.5.dp, Color(0xFF3C4A5C)),
-    modifier = Modifier.fillMaxWidth().height(206.dp).padding(horizontal = 6.dp).testTag("hud_sw900_lcd"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(206.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .hardwareHousingSurface(chassisBrush, cornerRadius = 14.dp, textureAlpha = 0.72f)
+        .border(2.2.dp, Color(0xFF3C4A5C), RoundedCornerShape(14.dp))
+        .testTag("hud_sw900_lcd"),
   ) {
     Box(Modifier.fillMaxSize().padding(8.dp)) {
       Row(
@@ -1227,6 +1290,7 @@ fun Sw900LcdHud(
             .clip(RoundedCornerShape(8.dp))
             .background(Brush.verticalGradient(listOf(lcdTop, lcdBot)))
             .border(1.5.dp, Color(0xFF60A5FA).copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .lcdGlassOptics(cornerRadius = 8.dp, glareAlpha = 0.11f, showPolarizerGrid = true, backlightEdgeTint = Color(0xFF38BDF8))
             .padding(11.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -1327,6 +1391,7 @@ fun VsettEy3Hud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val eyGlassTop = Color(0xFF72EEAE)
   val eyGlassBottom = Color(0xFF42C482)
   val eyInk = Color(0xFF071F12)
@@ -1335,11 +1400,16 @@ fun VsettEy3Hud(
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
   val watts = estPowerWatts(telemetry)
 
-  Surface(
-    color = Color(0xFF141820),
-    shape = RoundedCornerShape(24.dp),
-    border = BorderStroke(2.5.dp, Color(0xFF334155)),
-    modifier = Modifier.fillMaxWidth().height(210.dp).padding(horizontal = 8.dp).testTag("hud_vsett_ey3"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(210.dp)
+        .padding(horizontal = 8.dp)
+        .clip(RoundedCornerShape(24.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 24.dp, textureAlpha = 0.75f, accentRim = Color(0xFF34D399))
+        .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(24.dp))
+        .testTag("hud_vsett_ey3"),
   ) {
     Column(
       modifier = Modifier.fillMaxSize().padding(8.dp),
@@ -1354,15 +1424,7 @@ fun VsettEy3Hud(
             .clip(RoundedCornerShape(14.dp))
             .background(Brush.verticalGradient(listOf(eyGlassTop, eyGlassBottom)))
             .border(1.8.dp, Color(0xFF1D6E45), RoundedCornerShape(14.dp))
-            .drawBehind {
-              val glare = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(size.width * 0.42f, 0f)
-                lineTo(0f, size.height * 0.6f)
-                close()
-              }
-              drawPath(glare, Color.White.copy(alpha = 0.16f))
-            }
+            .lcdGlassOptics(cornerRadius = 14.dp, glareAlpha = 0.14f, showPolarizerGrid = true, backlightEdgeTint = Color(0xFF34D399))
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {

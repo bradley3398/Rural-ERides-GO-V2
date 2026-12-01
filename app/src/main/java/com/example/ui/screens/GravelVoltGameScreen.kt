@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -218,6 +221,30 @@ private val TOWN_POIS = listOf(
   TownPoi("repair_east_ridge", "REPAIR", "East Ridge PEV Fabricators", 355f, 14.2f),
   TownPoi("house_west_pine", "HOUSE", "West Pine Log Ranch", -412f, -39.3f),
   TownPoi("house_south_valley", "HOUSE", "South Valley Homestead", 265f, 353.3f),
+  // Pine Lake & Marina Resort (Deep NW County)
+  TownPoi("park_pinelake", "PARK", "Pine Lake & Marina Boardwalk", -620f, -580f),
+  TownPoi("store_marina", "STORE", "Pine Lake Bait & Tackle", -695f, -535f),
+  TownPoi("charge_marina", "CHARGE", "Lakeside Solar Fast-Charge", -555f, -535f),
+  TownPoi("house_lakehouse1", "HOUSE", "Pine Lake Cedar Chalet", -765f, -640f),
+  TownPoi("house_lakehouse2", "HOUSE", "Cove Dockside Cabin", -545f, -685f),
+  // Volt County Regional Airstrip (Deep SE County)
+  TownPoi("park_airstrip", "PARK", "Volt County Airstrip & Trails", 620f, 560f),
+  TownPoi("repair_hangar", "REPAIR", "Hangar 4 Aviation & PEV Shop", 690f, 510f),
+  TownPoi("charge_airstrip", "CHARGE", "Runway Solar Superhub", 560f, 510f),
+  TownPoi("store_airfield", "STORE", "Propwash Aero Cafe & Mart", 620f, 645f),
+  // Eagle Summit Overlook 4th Park (Deep NE County)
+  TownPoi("park_overlook", "PARK", "Eagle Summit Overlook Park", 640f, -600f),
+  TownPoi("house_summit_chalet", "HOUSE", "Eagle Summit Panorama Lodge", 725f, -660f),
+  // Sunset Ridge Manufactured & Mobile Home Park (Deep SW County)
+  TownPoi("mfg_sunset1", "HOUSE", "Sunset Ridge Double-Wide 1", -700f, 580f),
+  TownPoi("mfg_sunset2", "HOUSE", "Sunset Ridge Double-Wide 2", -770f, 580f),
+  TownPoi("mobile_sunset3", "HOUSE", "Sunset Ridge Single-Wide 3", -700f, 622f),
+  // Deep County Outer Highway 9 Homesteads & Markets
+  TownPoi("house_deep_west", "HOUSE", "Cottonwood Creek Homestead", -815f, 45f),
+  TownPoi("store_east_gate", "STORE", "East Valley Country Market", 780f, -35f),
+  TownPoi("house_east_ranch", "HOUSE", "Whispering Pines Estate", 815f, 185f),
+  TownPoi("charge_south_loop", "CHARGE", "South County Hwy 9 Charger", 0f, 755f),
+  TownPoi("house_south_farm", "HOUSE", "Copper Creek Farmhouse", -125f, 795f),
 )
 
 private val DEALERSHIP_RIGS = listOf(
@@ -383,6 +410,7 @@ fun GravelVoltGameScreen(
   var camModeIdx by remember { mutableIntStateOf(0) } // 0=CHASE, 1=FPV 1ST-PERSON, 2=FORK, 3=DRONE
   var highBeamOn by remember { mutableStateOf(false) }
   var cruiseOn by remember { mutableStateOf(false) }
+  var showQuickTools by remember { mutableStateOf(false) }
   var liveWatts by remember { mutableIntStateOf(0) }
   var bestTrapMph by remember { mutableIntStateOf(0) }
   var lastTrapSeq by remember { mutableIntStateOf(0) }
@@ -727,25 +755,28 @@ fun GravelVoltGameScreen(
     )
 
     // =========================================================================
-    // LANDSCAPE HUD OVERLAY — TOP BAR (MINIMAP + MISSION BANNER + QUICK ACTIONS)
+    // LANDSCAPE HUD OVERLAY — SLEEK UNOBSTRUCTED MOTORSPORT TOP BAR
     // =========================================================================
     Row(
       modifier = Modifier
         .align(Alignment.TopCenter)
         .fillMaxWidth()
         .safeDrawingPadding()
-        .padding(horizontal = 12.dp, vertical = 6.dp),
+        .padding(horizontal = 10.dp, vertical = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.Top,
     ) {
-      // TOP-LEFT: LIVE TOWN MINIMAP + STREET BADGE
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      // TOP-LEFT: COMPACT 86dp MINIMAP + SINGLE-LINE STREET BADGE
+      Column(
+        modifier = Modifier.width(86.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
         Surface(
-          shape = RoundedCornerShape(14.dp),
+          shape = RoundedCornerShape(12.dp),
           color = Color(0xCC0B1324),
           border = BorderStroke(1.2.dp, Color(0xFF38BDF8).copy(alpha = 0.65f)),
           modifier = Modifier
-            .size(106.dp)
+            .size(86.dp)
             .clickable { showTownDirectory = true }
             .testTag("volt_town_minimap"),
         ) {
@@ -758,89 +789,108 @@ fun GravelVoltGameScreen(
           )
         }
         Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = Color(0xCC0B1324),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+          shape = RoundedCornerShape(7.dp),
+          color = Color(0xD00B1324),
+          border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+          modifier = Modifier.fillMaxWidth(),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Image(
               painter = painterResource(id = R.drawable.rural_erides_icon),
               contentDescription = "Rural ERides GO Logo",
               contentScale = ContentScale.Crop,
-              modifier = Modifier.size(16.dp).clip(CircleShape),
+              modifier = Modifier.size(13.dp).clip(CircleShape),
             )
             Text(
               text = currentStreet,
               color = Color(0xFF38BDF8),
-              fontSize = 10.sp,
+              fontSize = 9.sp,
               fontWeight = FontWeight.Bold,
               maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
       }
 
-      // TOP-CENTER: DELIVERY MISSION TRACKER + LIVE TELEMETRY STRIP
+      // TOP-CENTER: SINGLE-LINE FROSTED TELEMETRY STRIP (NEVER WRAPS OVER RIDER) + COMPACT MISSION PILL
       Column(
-        modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = Color(0xD90B1324),
-          border = BorderStroke(1.dp, Color(0xFF39FF14).copy(alpha = 0.55f)),
+          shape = RoundedCornerShape(11.dp),
+          color = Color(0xCC09101E),
+          border = BorderStroke(1.dp, Color(0xFF39FF14).copy(alpha = 0.50f)),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+              .horizontalScroll(rememberScrollState())
+              .padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
               "${"%.0f".format(speedDisplay)} $spdUnit",
               color = Color(0xFF39FF14),
               fontWeight = FontWeight.Black,
-              fontSize = 15.sp,
+              fontSize = 13.5.sp,
+              maxLines = 1,
+              softWrap = false,
             )
             Text(
               "BAT ${batteryPct.toInt()}%",
               color = if (batteryPct < 25) Color(0xFFF43F5E) else Color(0xFF4ADE80),
               fontWeight = FontWeight.Bold,
-              fontSize = 12.sp,
+              fontSize = 11.sp,
+              maxLines = 1,
+              softWrap = false,
             )
             Text(
-              "RIG ${durabilityPct}%",
-              color = if (durabilityPct < 50) Color(0xFFF59E0B) else Color(0xFF38BDF8),
-              fontWeight = FontWeight.Bold,
-              fontSize = 12.sp,
-            )
-            Text(
-              if (liveWatts < 0) "REGEN ${-liveWatts}W" else "${liveWatts}W",
+              if (liveWatts < 0) "+${-liveWatts}W" else "${liveWatts}W",
               color = if (liveWatts < 0) Color(0xFF22C55E) else Color(0xFF38BDF8),
               fontWeight = FontWeight.Bold,
-              fontSize = 11.sp,
+              fontSize = 10.5.sp,
+              maxLines = 1,
+              softWrap = false,
             )
             Text(
               "$$voltCash",
               color = Color(0xFFFACC15),
               fontWeight = FontWeight.Black,
-              fontSize = 13.sp,
+              fontSize = 11.5.sp,
+              maxLines = 1,
+              softWrap = false,
             )
             Text(
-              "${"%.2f".format(distDisplay)} $distLbl",
+              "${"%.1f".format(distDisplay)}$distLbl",
               color = Color.White,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 11.sp,
+              fontSize = 10.5.sp,
+              maxLines = 1,
+              softWrap = false,
             )
             Text(
-              "DEL: $deliveriesDone${if (bestTrapMph > 0) " • TRAP ${bestTrapMph}MPH" else ""}",
-              color = Color(0xFFA855F7),
+              "RIG ${durabilityPct}%",
+              color = if (durabilityPct < 50) Color(0xFFF59E0B) else Color(0xFF93C5FD),
               fontWeight = FontWeight.Bold,
-              fontSize = 11.sp,
+              fontSize = 10.sp,
+              maxLines = 1,
+              softWrap = false,
+            )
+            Text(
+              "DEL $deliveriesDone${if (bestTrapMph > 0) " • ${bestTrapMph}MPH" else ""}",
+              color = Color(0xFFD8B4FE),
+              fontWeight = FontWeight.Bold,
+              fontSize = 10.sp,
+              maxLines = 1,
+              softWrap = false,
             )
           }
         }
@@ -849,31 +899,32 @@ fun GravelVoltGameScreen(
           val stepText = if (!m.pickedUp) {
             "PICKUP: ${m.storeName} (${m.cargo})"
           } else {
-            "DELIVER TO: ${m.houseName} (+$${m.rewardCash})"
+            "DELIVER: ${m.houseName} (+$${m.rewardCash})"
           }
           val distTag = if (distToTargetM >= 0) " • ${distToTargetM}m" else ""
           Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = Color(0xCC111827),
-            border = BorderStroke(1.dp, if (m.pickedUp) Color(0xFF39FF14) else Color(0xFFF59E0B)),
+            shape = RoundedCornerShape(8.dp),
+            color = Color(0xBF0B1220),
+            border = BorderStroke(0.9.dp, if (m.pickedUp) Color(0xFF39FF14) else Color(0xFFF59E0B)),
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
               Icon(
                 imageVector = if (m.pickedUp) Icons.Default.LocalShipping else Icons.Default.Storefront,
                 contentDescription = null,
                 tint = if (m.pickedUp) Color(0xFF39FF14) else Color(0xFFF59E0B),
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(12.dp),
               )
               Text(
                 text = "$stepText$distTag",
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
               )
             }
@@ -882,23 +933,24 @@ fun GravelVoltGameScreen(
 
         if (toastBanner.isNotBlank()) {
           Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = Color(0xB80F172A),
+            shape = RoundedCornerShape(7.dp),
+            color = Color(0xA60B1220),
           ) {
             Text(
               text = toastBanner,
               color = Color(0xFFE2E8F0),
-              fontSize = 10.sp,
+              fontSize = 9.5.sp,
               maxLines = 1,
+              softWrap = false,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
           }
         }
       }
 
-      // TOP-RIGHT: FPV/CAM PILL, TIME OF DAY, RAIN, HIGH-BEAM, CRUISE, HORN, MAP, PAUSE
-      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      // TOP-RIGHT: STREAMLINED SINGLE-ROW CONTROLS + EXPANDABLE QUICK TOOLS DRAWER
+      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
           val camLabel = when (camModeIdx) {
             1 -> "1ST PERSON"
@@ -912,130 +964,153 @@ fun GravelVoltGameScreen(
               pushJs("window.VoltTown && window.VoltTown.setCameraMode($camModeIdx);")
               toastBanner = "Camera View: $camLabel"
             },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = if (camModeIdx == 1) Color(0xFF0EA5E9) else Color(0xCC0B1324),
-            border = BorderStroke(1.2.dp, Color(0xFF38BDF8)),
-            modifier = Modifier.heightIn(min = 38.dp).testTag("volt_town_cam_btn"),
+            border = BorderStroke(1.dp, Color(0xFF38BDF8)),
+            modifier = Modifier.height(38.dp).testTag("volt_town_cam_btn"),
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+              modifier = Modifier.padding(horizontal = 8.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Icon(Icons.Default.Videocam, contentDescription = "Switch Camera Mode", tint = if (camModeIdx == 1) Color.Black else Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
-              Text(camLabel, color = if (camModeIdx == 1) Color.Black else Color.White, fontWeight = FontWeight.Black, fontSize = 10.sp)
+              Icon(Icons.Default.Videocam, contentDescription = "Switch Camera Mode", tint = if (camModeIdx == 1) Color.Black else Color(0xFF38BDF8), modifier = Modifier.size(15.dp))
+              Text(camLabel, color = if (camModeIdx == 1) Color.Black else Color.White, fontWeight = FontWeight.Black, fontSize = 9.5.sp, maxLines = 1, softWrap = false)
             }
           }
-          HudCircleBtn(
-            icon = when (timeOfDay) {
-              "SUNSET" -> Icons.Default.WbTwilight
-              "NIGHT" -> Icons.Default.NightsStay
-              else -> Icons.Default.WbSunny
-            },
-            contentDesc = "Cycle Day/Sunset/Night",
-            tint = Color(0xFFFACC15),
-            tag = "volt_town_time_btn",
+          Surface(
+            onClick = { showMultiplayerLobby = true },
+            shape = RoundedCornerShape(10.dp),
+            color = if (mpOnlineReady && multiplayerEnabled) Color(0xD9052E16) else Color(0xCC0B1324),
+            border = BorderStroke(1.dp, if (mpOnlineReady && multiplayerEnabled) Color(0xFF39FF14) else Color(0xFF94A3B8)),
+            modifier = Modifier.height(38.dp).testTag("volt_town_online_btn"),
           ) {
-            timeOfDay = when (timeOfDay) {
-              "DAY" -> "SUNSET"
-              "SUNSET" -> "NIGHT"
-              else -> "DAY"
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(Icons.Default.Groups, contentDescription = "Online Multiplayer Lobby", tint = Color(0xFF39FF14), modifier = Modifier.size(15.dp))
+              Text(
+                if (multiplayerEnabled) "LIVE (${remotePlayers.size + 1})" else "SOLO",
+                color = Color.White,
+                fontWeight = FontWeight.Black,
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                softWrap = false,
+              )
             }
-            pushJs("window.VoltTown && window.VoltTown.setTimeOfDay('$timeOfDay');")
-          }
-          HudCircleBtn(
-            icon = Icons.Default.WaterDrop,
-            contentDesc = "Toggle Rain Weather",
-            tint = if (weatherMode == "RAIN") Color(0xFF38BDF8) else Color(0xFF94A3B8),
-            tag = "volt_town_rain_btn",
-          ) {
-            weatherMode = if (weatherMode == "RAIN") "CLEAR" else "RAIN"
-            pushJs("window.VoltTown && window.VoltTown.setWeather('$weatherMode');")
-            toastBanner = if (weatherMode == "RAIN") "Rain storm rolling in — slick wet asphalt!" else "Skies cleared over Volt County."
           }
           HudCircleBtn(
             icon = Icons.Default.Map,
             contentDesc = "Town Locations Directory",
             tint = Color(0xFF39FF14),
             tag = "volt_town_map_btn",
+            sizeDp = 38.dp,
           ) {
             showTownDirectory = true
+          }
+          HudCircleBtn(
+            icon = Icons.Default.Tune,
+            contentDesc = "Quick Tools (Weather, Time, Cruise, Horn, Quiz)",
+            tint = if (showQuickTools) Color(0xFFFACC15) else Color(0xFF38BDF8),
+            tag = "volt_town_tools_btn",
+            sizeDp = 38.dp,
+          ) {
+            showQuickTools = !showQuickTools
           }
           HudCircleBtn(
             icon = Icons.Default.Pause,
             contentDesc = "Pause or Exit",
             tint = Color.White,
             tag = "volt_town_pause_btn",
+            sizeDp = 38.dp,
           ) {
             paused = true
           }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-          HudCircleBtn(
-            icon = Icons.Default.FlashlightOn,
-            contentDesc = "Toggle High Beam Headlight",
-            tint = if (highBeamOn) Color(0xFFFACC15) else Color(0xFF94A3B8),
-            tag = "volt_town_beam_btn",
-          ) {
-            highBeamOn = !highBeamOn
-            pushJs("window.VoltTown && window.VoltTown.setHighBeam(${if (highBeamOn) "true" else "false"});")
-            toastBanner = if (highBeamOn) "High-Beam LED Headlight ON" else "Headlight Auto"
-          }
-          HudCircleBtn(
-            icon = Icons.Default.Speed,
-            contentDesc = "Toggle Cruise Control",
-            tint = if (cruiseOn) Color(0xFF39FF14) else Color(0xFF94A3B8),
-            tag = "volt_town_cruise_btn",
-          ) {
-            pushJs("window.VoltTown && window.VoltTown.toggleCruise();")
-          }
-          HudCircleBtn(
-            icon = Icons.Default.Campaign,
-            contentDesc = "Honk PEV Horn",
-            tint = Color(0xFFF59E0B),
-            tag = "volt_town_horn_btn",
-          ) {
-            pushJs("window.VoltTown && window.VoltTown.honkHorn();")
-            voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.ACTION_CONFIRM, settings.globalVolume)
-            toastBanner = "BEEP-BEEP! Nearby traffic yielded."
-          }
-          HudCircleBtn(
-            icon = if (audioMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-            contentDesc = if (audioMuted) "Unmute PEV Motor Audio" else "Mute PEV Motor Audio",
-            tint = if (audioMuted) Color(0xFF94A3B8) else Color(0xFF39FF14),
-            tag = "volt_town_audio_btn",
-          ) {
-            audioMuted = !audioMuted
-            toastBanner = if (audioMuted) "PEV Motor & Wind Audio Muted" else "PEV Motor & Wind Audio Active"
-          }
-          Surface(
-            onClick = { showMultiplayerLobby = true },
-            shape = RoundedCornerShape(12.dp),
-            color = if (mpOnlineReady && multiplayerEnabled) Color(0xD9052E16) else Color(0xCC0B1324),
-            border = BorderStroke(1.2.dp, if (mpOnlineReady && multiplayerEnabled) Color(0xFF39FF14) else Color(0xFF94A3B8)),
-            modifier = Modifier.heightIn(min = 38.dp).testTag("volt_town_online_btn"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+
+        if (showQuickTools) {
+          Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            HudCircleBtn(
+              icon = when (timeOfDay) {
+                "SUNSET" -> Icons.Default.WbTwilight
+                "NIGHT" -> Icons.Default.NightsStay
+                else -> Icons.Default.WbSunny
+              },
+              contentDesc = "Cycle Day/Sunset/Night",
+              tint = Color(0xFFFACC15),
+              tag = "volt_town_time_btn",
+              sizeDp = 38.dp,
             ) {
-              Icon(Icons.Default.Groups, contentDescription = "Online Multiplayer Lobby", tint = Color(0xFF39FF14), modifier = Modifier.size(16.dp))
-              Text(
-                if (multiplayerEnabled) "ONLINE (${remotePlayers.size + 1})" else "SOLO",
-                color = Color.White,
-                fontWeight = FontWeight.Black,
-                fontSize = 10.sp,
-              )
+              timeOfDay = when (timeOfDay) {
+                "DAY" -> "SUNSET"
+                "SUNSET" -> "NIGHT"
+                else -> "DAY"
+              }
+              pushJs("window.VoltTown && window.VoltTown.setTimeOfDay('$timeOfDay');")
             }
-          }
-          HudCircleBtn(
-            icon = Icons.Default.Quiz,
-            contentDesc = "PEV Knowledge Test",
-            tint = Color(0xFFE879F9),
-            tag = "volt_town_quiz_btn",
-          ) {
-            showKnowledgeTest = true
+            HudCircleBtn(
+              icon = Icons.Default.WaterDrop,
+              contentDesc = "Toggle Rain Weather",
+              tint = if (weatherMode == "RAIN") Color(0xFF38BDF8) else Color(0xFF94A3B8),
+              tag = "volt_town_rain_btn",
+              sizeDp = 38.dp,
+            ) {
+              weatherMode = if (weatherMode == "RAIN") "CLEAR" else "RAIN"
+              pushJs("window.VoltTown && window.VoltTown.setWeather('$weatherMode');")
+              toastBanner = if (weatherMode == "RAIN") "Rain storm rolling in — slick wet asphalt!" else "Skies cleared over Volt County."
+            }
+            HudCircleBtn(
+              icon = Icons.Default.FlashlightOn,
+              contentDesc = "Toggle High Beam Headlight",
+              tint = if (highBeamOn) Color(0xFFFACC15) else Color(0xFF94A3B8),
+              tag = "volt_town_beam_btn",
+              sizeDp = 38.dp,
+            ) {
+              highBeamOn = !highBeamOn
+              pushJs("window.VoltTown && window.VoltTown.setHighBeam(${if (highBeamOn) "true" else "false"});")
+              toastBanner = if (highBeamOn) "High-Beam LED Headlight ON" else "Headlight Auto"
+            }
+            HudCircleBtn(
+              icon = Icons.Default.Speed,
+              contentDesc = "Toggle Cruise Control",
+              tint = if (cruiseOn) Color(0xFF39FF14) else Color(0xFF94A3B8),
+              tag = "volt_town_cruise_btn",
+              sizeDp = 38.dp,
+            ) {
+              pushJs("window.VoltTown && window.VoltTown.toggleCruise();")
+            }
+            HudCircleBtn(
+              icon = Icons.Default.Campaign,
+              contentDesc = "Honk PEV Horn",
+              tint = Color(0xFFF59E0B),
+              tag = "volt_town_horn_btn",
+              sizeDp = 38.dp,
+            ) {
+              pushJs("window.VoltTown && window.VoltTown.honkHorn();")
+              voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.ACTION_CONFIRM, settings.globalVolume)
+              toastBanner = "BEEP-BEEP! Nearby traffic yielded."
+            }
+            HudCircleBtn(
+              icon = if (audioMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+              contentDesc = if (audioMuted) "Unmute PEV Motor Audio" else "Mute PEV Motor Audio",
+              tint = if (audioMuted) Color(0xFF94A3B8) else Color(0xFF39FF14),
+              tag = "volt_town_audio_btn",
+              sizeDp = 38.dp,
+            ) {
+              audioMuted = !audioMuted
+              toastBanner = if (audioMuted) "PEV Motor & Wind Audio Muted" else "PEV Motor & Wind Audio Active"
+            }
+            HudCircleBtn(
+              icon = Icons.Default.Quiz,
+              contentDesc = "PEV Knowledge Test",
+              tint = Color(0xFFE879F9),
+              tag = "volt_town_quiz_btn",
+              sizeDp = 38.dp,
+            ) {
+              showKnowledgeTest = true
+            }
           }
         }
       }
@@ -1592,16 +1667,17 @@ private fun HudCircleBtn(
   contentDesc: String,
   tint: Color,
   tag: String,
+  sizeDp: androidx.compose.ui.unit.Dp = 42.dp,
   onClick: () -> Unit,
 ) {
   Surface(
     shape = CircleShape,
     color = Color(0xCC0B1324),
     border = BorderStroke(1.dp, tint.copy(alpha = 0.6f)),
-    modifier = Modifier.size(48.dp).testTag(tag),
+    modifier = Modifier.size(sizeDp).testTag(tag),
   ) {
     IconButton(onClick = onClick) {
-      Icon(icon, contentDescription = contentDesc, tint = tint, modifier = Modifier.size(22.dp))
+      Icon(icon, contentDescription = contentDesc, tint = tint, modifier = Modifier.size(19.dp))
     }
   }
 }
@@ -1666,44 +1742,54 @@ private fun TownMinimapCanvas(
   targetPoiId: String?,
   remotePlayers: List<VoltOnlinePlayer> = emptyList(),
 ) {
-  Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+  Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
     val w = size.width
     val h = size.height
-    fun mapX(wx: Float): Float = ((wx + 495f) / 990f).coerceIn(0f, 1f) * w
-    fun mapY(wz: Float): Float = ((wz + 455f) / 910f).coerceIn(0f, 1f) * h
+    fun mapX(wx: Float): Float = ((wx + 960f) / 1920f).coerceIn(0f, 1f) * w
+    fun mapY(wz: Float): Float = ((wz + 880f) / 1760f).coerceIn(0f, 1f) * h
 
-    // Draw County Park green zones
+    // Draw County Park green zones (Inner + Outer Mountain Overlook & Lake Park)
     val parkCol = Color(0xFF065F46).copy(alpha = 0.65f)
     drawRect(parkCol, topLeft = Offset(mapX(148f), mapY(-120f)), size = androidx.compose.ui.geometry.Size(mapX(202f) - mapX(148f), mapY(-60f) - mapY(-120f)))
     drawRect(parkCol, topLeft = Offset(mapX(-170f), mapY(72f)), size = androidx.compose.ui.geometry.Size(mapX(-90f) - mapX(-170f), mapY(144f) - mapY(72f)))
     drawRect(parkCol, topLeft = Offset(mapX(36f), mapY(222f)), size = androidx.compose.ui.geometry.Size(mapX(126f) - mapX(36f), mapY(298f) - mapY(222f)))
+    drawRect(parkCol, topLeft = Offset(mapX(560f), mapY(-680f)), size = androidx.compose.ui.geometry.Size(mapX(740f) - mapX(560f), mapY(-520f) - mapY(-680f)))
 
-    // Draw Mill Creek River & Oak Hollow Pond
-    drawLine(Color(0xFF1D4ED8), Offset(mapX(135f), 0f), Offset(mapX(135f), h), strokeWidth = 5f)
-    drawCircle(Color(0xFF2563EB), radius = 4.2f, center = Offset(mapX(94f), mapY(260f)))
+    // Draw Mill Creek River, Oak Hollow Pond & Huge Pine Lake
+    drawLine(Color(0xFF1D4ED8), Offset(mapX(135f), 0f), Offset(mapX(135f), h), strokeWidth = 3.5f)
+    drawCircle(Color(0xFF2563EB), radius = 3.2f, center = Offset(mapX(94f), mapY(260f)))
+    drawCircle(Color(0xFF2563EB), radius = 9.5f, center = Offset(mapX(-640f), mapY(-615f)))
+
+    // Draw Volt County Regional Airstrip Runway strip
+    drawLine(Color(0xFF94A3B8), Offset(mapX(510f), mapY(560f)), Offset(mapX(790f), mapY(560f)), strokeWidth = 2.8f)
 
     // Draw off-road gravel & dirt PEV trails
-    val trailCol = Color(0xFFB45309).copy(alpha = 0.78f)
-    drawLine(trailCol, Offset(mapX(-195f), mapY(105f)), Offset(mapX(-132f), mapY(121f)), strokeWidth = 1.6f)
-    drawLine(trailCol, Offset(mapX(-132f), mapY(121f)), Offset(mapX(-238f), mapY(222f)), strokeWidth = 1.6f)
-    drawLine(trailCol, Offset(mapX(175f), mapY(-92f)), Offset(mapX(272f), mapY(-230f)), strokeWidth = 1.6f)
-    drawLine(trailCol, Offset(mapX(64f), mapY(271f)), Offset(mapX(160f), mapY(340f)), strokeWidth = 1.6f)
+    val trailCol = Color(0xFFB45309).copy(alpha = 0.80f)
+    drawLine(trailCol, Offset(mapX(-195f), mapY(105f)), Offset(mapX(-132f), mapY(121f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(-132f), mapY(121f)), Offset(mapX(-238f), mapY(222f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(175f), mapY(-92f)), Offset(mapX(272f), mapY(-230f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(64f), mapY(271f)), Offset(mapX(160f), mapY(340f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(-380f), mapY(-340f)), Offset(mapX(-580f), mapY(-560f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(380f), mapY(-340f)), Offset(mapX(620f), mapY(-580f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(380f), mapY(340f)), Offset(mapX(580f), mapY(520f)), strokeWidth = 1.2f)
+    drawLine(trailCol, Offset(mapX(-380f), mapY(340f)), Offset(mapX(-680f), mapY(560f)), strokeWidth = 1.2f)
 
-    // Draw expanded Volt County highway ring & town road grid
+    // Draw massively expanded 1920m x 1760m Volt County road grid & outer county beltway
     val roadCol = Color(0xFF475569)
-    for (rz in listOf(-340f, -160f, 0f, 160f, 340f)) {
-      drawLine(roadCol, Offset(mapX(-420f), mapY(rz)), Offset(mapX(420f), mapY(rz)), strokeWidth = if (rz == 0f || rz == -160f || rz == 160f) 2.6f else 1.8f)
+    for (rz in listOf(-720f, -340f, -160f, 0f, 160f, 340f, 720f)) {
+      drawLine(roadCol, Offset(mapX(-840f), mapY(rz)), Offset(mapX(840f), mapY(rz)), strokeWidth = if (rz == 0f || rz == -720f || rz == 720f) 2.2f else 1.4f)
     }
-    for (rx in listOf(-380f, -195f, 0f, 195f, 380f)) {
-      drawLine(roadCol, Offset(mapX(rx), mapY(-390f)), Offset(mapX(rx), mapY(390f)), strokeWidth = if (rx == 0f || rx == -195f || rx == 195f) 2.6f else 1.8f)
+    for (rx in listOf(-760f, -380f, -195f, 0f, 195f, 380f, 760f)) {
+      drawLine(roadCol, Offset(mapX(rx), mapY(-780f)), Offset(mapX(rx), mapY(780f)), strokeWidth = if (rx == 0f || rx == -760f || rx == 760f) 2.2f else 1.4f)
     }
     for (r in listOf(-60f, 60f)) {
-      drawLine(roadCol, Offset(mapX(-105f), mapY(r)), Offset(mapX(105f), mapY(r)), strokeWidth = 1.8f)
-      drawLine(roadCol, Offset(mapX(r), mapY(-105f)), Offset(mapX(r), mapY(105f)), strokeWidth = 1.8f)
+      drawLine(roadCol, Offset(mapX(-105f), mapY(r)), Offset(mapX(105f), mapY(r)), strokeWidth = 1.3f)
+      drawLine(roadCol, Offset(mapX(r), mapY(-105f)), Offset(mapX(r), mapY(105f)), strokeWidth = 1.3f)
     }
     // Mobile / Manufactured Park loop streets
-    drawLine(roadCol, Offset(mapX(-340f), mapY(255f)), Offset(mapX(-210f), mapY(255f)), strokeWidth = 1.4f)
-    drawLine(roadCol, Offset(mapX(215f), mapY(-231f)), Offset(mapX(335f), mapY(-231f)), strokeWidth = 1.4f)
+    drawLine(roadCol, Offset(mapX(-340f), mapY(255f)), Offset(mapX(-210f), mapY(255f)), strokeWidth = 1.1f)
+    drawLine(roadCol, Offset(mapX(215f), mapY(-231f)), Offset(mapX(335f), mapY(-231f)), strokeWidth = 1.1f)
+    drawLine(roadCol, Offset(mapX(-790f), mapY(600f)), Offset(mapX(-650f), mapY(600f)), strokeWidth = 1.1f)
 
     // Draw all County POIs
     for (poi in TOWN_POIS) {

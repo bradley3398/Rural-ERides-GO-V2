@@ -4,10 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -96,6 +101,7 @@ import com.example.ui.components.SocialPlatformBadgeIcon
 import com.example.ui.components.SocialSharePayload
 import com.example.ui.components.TacticalCard
 import com.example.ui.components.dispatchSocialShare
+import kotlinx.coroutines.delay
 
 @Composable
 fun BoardPostFeedCard(
@@ -131,18 +137,39 @@ fun BoardPostFeedCard(
   onInspectImage: (String) -> Unit,
   onInspectVideo: (String, String) -> Unit = { _, _ -> },
   onCopyNotice: (String) -> Unit,
+  onReact: (String) -> Unit = { onVolt() },
 ) {
   val ctx = LocalContext.current
   val urgent = post.helpNeeded || post.speedTrap || post.stolenAlert || post.category == "SOS" || post.category == "STOLEN"
   val relativeTime = formatRelativeTimestamp(post.createdAt?.seconds)
+  val parsedQuote =
+    remember(post.id, post.body) {
+      val match = Regex("^\\[QUOTE:([^|\\]]+)\\|([^|\\]]*)\\|([^|\\]]*)\\|([^\\]]*)\\]\\n?([\\s\\S]*)$").find(post.body)
+      if (match != null) {
+        val (qAuthor, qCat, qTitle, qExcerpt, rest) = match.destructured
+        Pair(listOf(qAuthor, qCat, qTitle, qExcerpt), rest.trim())
+      } else {
+        Pair(null, post.body)
+      }
+    }
+  val displayBody = parsedQuote.second
   val postTags =
     remember(post.id, post.title, post.body) {
       Regex("#[A-Za-z0-9_]{2,28}").findAll("${post.title} ${post.body}").map { it.value }.distinct().take(6).toList()
     }
   var menuExpanded by remember { mutableStateOf(false) }
   var showQuickCrossPost by remember { mutableStateOf(false) }
+  var showReactionBar by remember { mutableStateOf(false) }
+  var selectedReaction by remember { mutableStateOf<String?>(null) }
+  var showBoltBurst by remember { mutableStateOf(false) }
   var showQuoteDialog by remember { mutableStateOf(false) }
   var quoteCommentary by remember { mutableStateOf("") }
+  LaunchedEffect(showBoltBurst) {
+    if (showBoltBurst) {
+      delay(650L)
+      showBoltBurst = false
+    }
+  }
 
   val targetPilot =
     authorPilot
@@ -442,14 +469,62 @@ fun BoardPostFeedCard(
       )
     }
 
-    if (post.body.isNotBlank()) {
+    if (displayBody.isNotBlank()) {
       Spacer(Modifier.height(6.dp))
       Text(
-        text = post.body,
+        text = displayBody,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
         lineHeight = 21.sp,
       )
+    }
+
+    parsedQuote.first?.let { qParts ->
+      Spacer(Modifier.height(8.dp))
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth().testTag("board_quote_card_${post.id}"),
+      ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+            Text(
+              text = qParts[0],
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            if (qParts[1].isNotBlank()) {
+              Text(
+                text = "• ${qParts[1].replace('_', ' ')}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          if (qParts[2].isNotBlank()) {
+            Text(
+              text = qParts[2],
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (qParts[3].isNotBlank()) {
+            Text(
+              text = qParts[3],
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 3,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
     }
 
     if (post.telemetrySummary.isNotBlank()) {
@@ -554,7 +629,15 @@ fun BoardPostFeedCard(
             .height(220.dp)
             .clip(RoundedCornerShape(14.dp))
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-            .clickable { onInspectImage(post.imageUrl) },
+            .pointerInput(post.id, post.imageUrl) {
+              detectTapGestures(
+                onDoubleTap = {
+                  showBoltBurst = true
+                  onVolt()
+                },
+                onTap = { onInspectImage(post.imageUrl) },
+              )
+            },
       ) {
         CloudImage(
           source = post.imageUrl,
@@ -562,13 +645,29 @@ fun BoardPostFeedCard(
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize(),
         )
+        androidx.compose.animation.AnimatedVisibility(
+          visible = showBoltBurst,
+          enter = fadeIn(),
+          exit = fadeOut(),
+          modifier = Modifier.align(Alignment.Center),
+        ) {
+          Surface(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+            shape = CircleShape,
+            modifier = Modifier.size(72.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(Icons.Default.ElectricBolt, contentDescription = "Volted", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(40.dp))
+            }
+          }
+        }
         Surface(
           color = Color.Black.copy(alpha = 0.55f),
           shape = RoundedCornerShape(8.dp),
           modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
         ) {
           Text(
-            text = "Tap to expand",
+            text = "Tap expand • 2x Tap Volt",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -720,11 +819,22 @@ fun BoardPostFeedCard(
     ) {
       FeedActionPill(
         icon = Icons.Default.ElectricBolt,
-        label = if (post.likesCount > 0) "${post.likesCount}" else "Volt",
+        label = if (post.likesCount > 0) "${post.likesCount}" else (selectedReaction ?: "Volt"),
         tint = MaterialTheme.colorScheme.primary,
         contentDescription = "Volt Post",
         onClick = onVolt,
       )
+      Surface(
+        onClick = { showReactionBar = !showReactionBar },
+        color = if (showReactionBar) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+      ) {
+        Text(
+          text = selectedReaction ?: "🔥+",
+          style = MaterialTheme.typography.labelMedium,
+          modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+        )
+      }
       FeedActionPill(
         icon = Icons.Default.ChatBubbleOutline,
         label = if (post.commentsCount > 0) "${post.commentsCount}" else "Reply",
@@ -771,6 +881,41 @@ fun BoardPostFeedCard(
         modifier = Modifier.testTag("board_social_share_${post.id}"),
         onClick = { showQuickCrossPost = !showQuickCrossPost },
       )
+    }
+
+    AnimatedVisibility(visible = showReactionBar) {
+      LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        items(
+          listOf(
+            "🔥" to "🔥 Sick Rig",
+            "🛠️" to "🛠️ Solid Fix",
+            "🔋" to "🔋 Charged",
+            "🏆" to "🏆 Legend",
+          ),
+        ) { (emoji, label) ->
+          val picked = selectedReaction == emoji
+          Surface(
+            onClick = {
+              selectedReaction = emoji
+              showReactionBar = false
+              onReact(label)
+            },
+            color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+          ) {
+            Text(
+              text = label,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+          }
+        }
+      }
     }
 
     if (showQuoteDialog) {

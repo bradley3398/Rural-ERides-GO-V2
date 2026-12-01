@@ -825,3 +825,353 @@ test("Verified linked email, bot callsigns, RIDER93, notifications with userId, 
   );
 });
 
+test("Phase 3: gpx_trails, custom_builds, service_logs owner isolation and validation", async () => {
+  const ts = pastDate(8000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const unverifiedDb = testEnv.authenticatedContext("unver_p3", { email: "u@example.com", email_verified: false }).firestore();
+
+  // GPX Trail create, read, cross-user fail, invalid distance fail
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("gpx_trails").doc("trail_1").set({
+      userId: ALICE_UID,
+      name: "Ozark Ridge Loop",
+      sourceFormat: "GPX",
+      distanceKm: 18.4,
+      elevationGainM: 320.0,
+      maxGradePct: 14.5,
+      pointCount: 42,
+      waypointsJson: "[]",
+      polylineJson: "[[36.71,-93.28,310],[36.72,-93.27,325]]",
+      turnCount: 6,
+      offlineCached: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("gpx_trails").doc("trail_1").get()
+  );
+  await assertFails(
+    unverifiedDb.collection("users").doc("unver_p3").collection("gpx_trails").doc("t_unv").set({
+      userId: "unver_p3",
+      name: "Bad",
+      sourceFormat: "GPX",
+      distanceKm: 1.0,
+      elevationGainM: 0.0,
+      maxGradePct: 0.0,
+      pointCount: 2,
+      waypointsJson: "[]",
+      polylineJson: "[[36.0,-93.0,0],[36.1,-92.9,0]]",
+      turnCount: 0,
+      offlineCached: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("gpx_trails").doc("bad_trail").set({
+      userId: ALICE_UID,
+      name: "Bad Distance",
+      sourceFormat: "GPX",
+      distanceKm: -5.0,
+      elevationGainM: 10.0,
+      maxGradePct: 5.0,
+      pointCount: 2,
+      waypointsJson: "[]",
+      polylineJson: "[[36.0,-93.0,0],[36.1,-92.9,0]]",
+      turnCount: 0,
+      offlineCached: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Custom PEV Build CRUD + validation
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("custom_builds").doc("build_1").set({
+      userId: ALICE_UID,
+      name: "20S6P Molicel P45B Trail Rig",
+      chassisPresetName: "Sur-Ron Ultra Bee",
+      category: "EMOTO",
+      seriesCount: 20,
+      parallelCount: 6,
+      cellModel: "21700 Molicel P45B",
+      bmsContinuousAmps: 180.0,
+      controllerModel: "VESC 100/250",
+      controllerMaxVoltage: 100.0,
+      controllerPhaseAmps: 450.0,
+      controllerBatteryAmps: 200.0,
+      motorModel: "QS138 70H",
+      motorKv: 110.0,
+      motorWatts: 12000,
+      gearRatio: 7.5,
+      wheelDiameterIn: 19.0,
+      tireSpec: "Dunlop MX34 19",
+      brakeSpec: "4-Piston Moto 240mm",
+      computedTopSpeedKmh: 98.0,
+      computedTorqueNm: 340.0,
+      computedMaxGradePct: 52.0,
+      computedWh: 1944,
+      computedRangeKm: 109.0,
+      computedWeightLbs: 158.0,
+      estimatedCostUsd: 3450.0,
+      notes: "Singletrack rocket",
+      deployedVehicleId: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("custom_builds").doc("build_1").delete()
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("custom_builds").doc("build_bad").set({
+      userId: ALICE_UID,
+      name: "Invalid Voltage Pack",
+      chassisPresetName: "Custom EUC",
+      category: "EUC",
+      seriesCount: 200,
+      parallelCount: 4,
+      cellModel: "P45B",
+      bmsContinuousAmps: 100.0,
+      controllerModel: "Smart",
+      controllerMaxVoltage: 120.0,
+      controllerPhaseAmps: 200.0,
+      controllerBatteryAmps: 120.0,
+      motorModel: "Hub",
+      motorKv: 100.0,
+      motorWatts: 3000,
+      gearRatio: 1.0,
+      wheelDiameterIn: 16.0,
+      tireSpec: "16x3",
+      brakeSpec: "Regen",
+      computedTopSpeedKmh: 65.0,
+      computedTorqueNm: 140.0,
+      computedMaxGradePct: 35.0,
+      computedWh: 1000,
+      computedRangeKm: 60.0,
+      computedWeightLbs: 65.0,
+      estimatedCostUsd: 1000.0,
+      notes: "",
+      deployedVehicleId: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Service Log Record CRUD + cross-user isolation + invalid category rejection
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("service_logs").doc("svc_1").set({
+      userId: ALICE_UID,
+      vehicleId: "veh_1",
+      vehicleName: "Sur-Ron Ultra Bee",
+      buildId: "build_1",
+      componentCategory: "TIRE",
+      component: "Rear Tire Replacement",
+      partSummary: "Dunlop MX34 Rear Tire",
+      vendorUrl: "https://example.com/mx34",
+      dateLabel: "2026-12-01",
+      costUsd: 89.5,
+      odometerKm: 1240.0,
+      notes: "Mounted with heavy duty tube",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("service_logs").doc("svc_bad").set({
+      userId: ALICE_UID,
+      vehicleId: "veh_1",
+      vehicleName: "Sur-Ron Ultra Bee",
+      buildId: "",
+      componentCategory: "INVALID_CAT",
+      component: "Bad Part",
+      partSummary: "Bad",
+      vendorUrl: "",
+      dateLabel: "2026-12-01",
+      costUsd: 10.0,
+      odometerKm: 100.0,
+      notes: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("service_logs").get()
+  );
+});
+
+test("Phase 3: Group Ride Convoys, parent-gated Members, and SOS Alerts", async () => {
+  const ts = pastDate(12000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const charlieUid = "charlie_outsider_999";
+  const charlieDb = testEnv.authenticatedContext(charlieUid, { email: "charlie@example.com", email_verified: true }).firestore();
+
+  const convoyRefAlice = aliceDb.collection("convoys").doc("convoy_1");
+  const convoyRefBob = bobDb.collection("convoys").doc("convoy_1");
+
+  // Leader Alice creates STAGING convoy
+  await assertSucceeds(
+    convoyRefAlice.set({
+      joinCode: "VOLT77",
+      title: "Sunday Gravel Crew",
+      leaderUid: ALICE_UID,
+      leaderCallsign: "ALICE",
+      sweepUid: "",
+      memberUids: [ALICE_UID],
+      regroupLat: 36.75,
+      regroupLng: -93.25,
+      regroupLabel: "Pine Trailhead",
+      activeTrailName: "Ozark Ridge Loop",
+      status: "STAGING",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Outsider Bob cannot write a member doc before joining the convoy
+  await assertFails(
+    convoyRefBob.collection("members").doc(BOB_UID).set({
+      userId: BOB_UID,
+      convoyId: "convoy_1",
+      memberUids: [ALICE_UID, BOB_UID],
+      callsign: "BOB",
+      role: "RIDER",
+      lat: 36.75,
+      lng: -93.25,
+      speedKmh: 28.0,
+      headingDeg: 90.0,
+      batteryPct: 88,
+      statusFlare: "ROLLING",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob cannot hijack regroupLat while joining; only atomic self-join on memberUids succeeds
+  await assertFails(
+    convoyRefBob.update({
+      regroupLat: 37.0,
+      memberUids: [ALICE_UID, BOB_UID],
+      updatedAt: pastDate(5000),
+    })
+  );
+  await assertSucceeds(
+    convoyRefBob.update({
+      memberUids: [ALICE_UID, BOB_UID],
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Now Bob is in convoy.memberUids so Bob can publish his member telemetry with matching memberUids
+  await assertSucceeds(
+    convoyRefBob.collection("members").doc(BOB_UID).set({
+      userId: BOB_UID,
+      convoyId: "convoy_1",
+      memberUids: [ALICE_UID, BOB_UID],
+      callsign: "BOB",
+      role: "RIDER",
+      lat: 36.751,
+      lng: -93.251,
+      speedKmh: 31.0,
+      headingDeg: 110.0,
+      batteryPct: 86,
+      statusFlare: "LOW_BAT",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob cannot publish member telemetry for Alice
+  await assertFails(
+    convoyRefBob.collection("members").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      convoyId: "convoy_1",
+      memberUids: [ALICE_UID, BOB_UID],
+      callsign: "ALICE",
+      role: "LEADER",
+      lat: 36.75,
+      lng: -93.25,
+      speedKmh: 10.0,
+      headingDeg: 0.0,
+      batteryPct: 90,
+      statusFlare: "ROLLING",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  // Outsider Charlie's member query returns nothing and direct doc read is denied
+  const charlieQuerySnap = await assertSucceeds(
+    charlieDb.collection("convoys").doc("convoy_1").collection("members").where("memberUids", "array-contains", charlieUid).get()
+  );
+  if (!charlieQuerySnap.empty) {
+    throw new Error("Expected empty convoy member query for outsider");
+  }
+  await assertFails(
+    charlieDb.collection("convoys").doc("convoy_1").collection("members").doc(BOB_UID).get()
+  );
+
+  // Bob triggers 3-stage Crash SOS alert inside the convoy (resolved: false)
+  await assertSucceeds(
+    convoyRefBob.collection("sos_alerts").doc("sos_bob_1").set({
+      convoyId: "convoy_1",
+      senderUid: BOB_UID,
+      senderCallsign: "BOB",
+      memberUids: [ALICE_UID, BOB_UID],
+      triggerType: "AUTO_IMPACT",
+      reason: "High-G crash + tumble + 4s immobility detected",
+      lat: 36.751,
+      lng: -93.251,
+      batteryPct: 84,
+      peakG: 4.8,
+      resolved: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Outsider Charlie cannot forge an SOS alert into Alice/Bob's convoy
+  await assertFails(
+    charlieDb.collection("convoys").doc("convoy_1").collection("sos_alerts").doc("sos_fake").set({
+      convoyId: "convoy_1",
+      senderUid: charlieUid,
+      senderCallsign: "CHARLIE",
+      memberUids: [ALICE_UID, BOB_UID],
+      triggerType: "MANUAL_SOS",
+      reason: "Fake",
+      lat: 36.75,
+      lng: -93.25,
+      batteryPct: 50,
+      peakG: 0.0,
+      resolved: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Leader Alice resolves Bob's SOS alert and closes the convoy to ENDED
+  await assertSucceeds(
+    convoyRefAlice.collection("sos_alerts").doc("sos_bob_1").update({
+      resolved: true,
+      updatedAt: pastDate(2000),
+    })
+  );
+  await assertSucceeds(
+    convoyRefAlice.update({
+      status: "ENDED",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Once convoy is ENDED, no further updates allowed
+  await assertFails(
+    convoyRefAlice.update({
+      status: "ROLLING",
+      updatedAt: pastDate(500),
+    })
+  );
+});
+
+

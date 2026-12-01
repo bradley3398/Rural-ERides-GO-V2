@@ -189,7 +189,28 @@ fun MechanicScreen(
 
     when (activeTab) {
       0 -> VisionArMechanicTab(sessionVm, cockpitVm, mechanicVm, radarVm, socialVm)
-      1 -> EngineeringLabTab(mechanicVm, settings.aiModelId, activeRigSummary, currentOdomKm, settings.distanceUnit)
+      1 -> EngineeringLabTab(
+        mechanicVm = mechanicVm,
+        aiModelId = settings.aiModelId,
+        activeRigSummary = activeRigSummary,
+        currentOdomKm = currentOdomKm,
+        distanceUnit = settings.distanceUnit,
+        activeVehicle = activeVehicle,
+        onAskMechanicAi = { query ->
+          activeTab = 0
+          mechanicVm.runVisionDiagnosis(
+            primaryBitmap = null,
+            secondaryBitmap = null,
+            query = query,
+            fleetInfo = activeRigSummary,
+            unitSystem = if (settings.distanceUnit == "km") "METRIC" else "IMPERIAL",
+            scope = "ELECTRICAL",
+            detailLevel = settings.mechanicDefaultDepth,
+            imageLabels = emptyList(),
+            modelId = settings.aiModelId,
+          )
+        },
+      )
       2 -> SpecEngineTab(mechanicVm, cockpitVm, sessionVm, socialVm, settings.aiModelId)
       3 -> PartsFinderTab(mechanicVm, cockpitVm, socialVm, settings.aiModelId)
     }
@@ -251,6 +272,7 @@ private fun VisionArMechanicTab(
   var showEcodeDbDialog by remember { mutableStateOf(false) }
   var showPevProSuite by remember { mutableStateOf(false) }
   var showVoltmeterDialog by remember { mutableStateOf(false) }
+  var showDiagramsPanel by rememberSaveable { mutableStateOf(false) }
 
   val quickSystemCameraLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
@@ -443,6 +465,12 @@ private fun VisionArMechanicTab(
     }
   }
 
+  LaunchedEffect(showDiagramsPanel) {
+    if (showDiagramsPanel) {
+      runCatching { diagListState.animateScrollToItem(0) }
+    }
+  }
+
   val presetPrompts =
     remember {
       listOf(
@@ -569,6 +597,18 @@ private fun VisionArMechanicTab(
               leadingIcon = { Icon(Icons.Default.ViewInAr, contentDescription = "Live AR Caliper HUD", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp)) },
               label = { Text("Live AR", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
               modifier = Modifier.testTag("mechanic_live_ar_chip"),
+            )
+          }
+          item {
+            TacticalFilterChip(
+              selected = showDiagramsPanel,
+              onClick = {
+                tapCue()
+                showDiagramsPanel = !showDiagramsPanel
+              },
+              leadingIcon = Icons.Default.Build,
+              label = "Schematics",
+              modifier = Modifier.testTag("mechanic_schematics_chip"),
             )
           }
           item {
@@ -718,6 +758,15 @@ private fun VisionArMechanicTab(
               }
             }
           }
+        }
+      }
+
+      if (showDiagramsPanel) {
+        item(key = "mechanic_interactive_diagrams_panel") {
+          MechanicInteractiveDiagramsPanel(
+            vehicle = activeRig,
+            onAskMechanicAi = { diagPrompt -> launchDiagnosis(diagPrompt) },
+          )
         }
       }
 

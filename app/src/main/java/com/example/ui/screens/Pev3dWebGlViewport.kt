@@ -224,11 +224,7 @@ internal fun Pev3dWebGlViewport(
     archetype,
     renderMode,
     lightingPreset,
-    yawDeg,
-    pitchDeg,
-    zoom,
     explodePct,
-    throttlePct,
     lightsOn,
     turnSignalMode,
     selectedPartKey,
@@ -339,6 +335,12 @@ internal fun Pev3dWebGlViewport(
     val wv = webViewRef ?: return@LaunchedEffect
     val quoted = JSONObject.quote(stateJson)
     wv.evaluateJavascript("if(window.updateShowroomState)window.updateShowroomState($quoted);", null)
+  }
+
+  LaunchedEffect(yawDeg, pitchDeg, zoom, throttlePct, pageReady) {
+    if (!pageReady) return@LaunchedEffect
+    val wv = webViewRef ?: return@LaunchedEffect
+    wv.evaluateJavascript("if(window.setShowroomMotion)window.setShowroomMotion($yawDeg,$pitchDeg,$zoom,$throttlePct);", null)
   }
 
   LaunchedEffect(raycastTapRequest, pageReady) {

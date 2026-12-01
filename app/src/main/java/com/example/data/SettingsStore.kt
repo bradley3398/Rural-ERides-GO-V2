@@ -246,6 +246,7 @@ class SettingsStore(private val context: Context) {
     val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
     val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
     val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+    val BACKGROUND_RIDE_SERVICE = booleanPreferencesKey("background_ride_service_enabled")
   }
 
   val settingsFlow: Flow<MasterSettings> =
@@ -518,6 +519,7 @@ class SettingsStore(private val context: Context) {
         lastNotifiedUpdateTag = prefs[Keys.LAST_NOTIFIED_UPDATE_TAG] ?: "",
         skippedUpdateTag = prefs[Keys.SKIPPED_UPDATE_TAG] ?: "",
         lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
+        backgroundRideServiceEnabled = prefs[Keys.BACKGROUND_RIDE_SERVICE] ?: true,
       )
     }
 
@@ -757,6 +759,7 @@ class SettingsStore(private val context: Context) {
         put("includePrereleaseBuilds", s.includePrereleaseBuilds)
         put("preferredUpdateSource", s.preferredUpdateSource)
         put("updateCheckIntervalHours", s.updateCheckIntervalHours)
+        put("backgroundRideServiceEnabled", s.backgroundRideServiceEnabled)
       }
       .toString(2)
   }
@@ -1023,6 +1026,7 @@ class SettingsStore(private val context: Context) {
           includePrereleaseBuilds = obj.optBoolean("includePrereleaseBuilds", current.includePrereleaseBuilds),
           preferredUpdateSource = obj.optString("preferredUpdateSource", current.preferredUpdateSource),
           updateCheckIntervalHours = obj.optInt("updateCheckIntervalHours", current.updateCheckIntervalHours).coerceIn(6, 48),
+          backgroundRideServiceEnabled = obj.optBoolean("backgroundRideServiceEnabled", current.backgroundRideServiceEnabled),
         )
       writeAll(restored)
     }
@@ -1255,6 +1259,7 @@ class SettingsStore(private val context: Context) {
       prefs[Keys.LAST_NOTIFIED_UPDATE_TAG] = updated.lastNotifiedUpdateTag
       prefs[Keys.SKIPPED_UPDATE_TAG] = updated.skippedUpdateTag
       prefs[Keys.LAST_UPDATE_CHECK_MS] = updated.lastUpdateCheckMs
+      prefs[Keys.BACKGROUND_RIDE_SERVICE] = updated.backgroundRideServiceEnabled
     }
   }
 }

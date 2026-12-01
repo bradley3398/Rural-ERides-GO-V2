@@ -82,6 +82,18 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
   private val _copilotBusy = MutableStateFlow(false)
   val copilotBusy: StateFlow<Boolean> = _copilotBusy.asStateFlow()
 
+  private val _copilotMode = MutableStateFlow("CHAT")
+  val copilotMode: StateFlow<String> = _copilotMode.asStateFlow()
+
+  private val _copilotFollowUps = MutableStateFlow<List<String>>(emptyList())
+  val copilotFollowUps: StateFlow<List<String>> = _copilotFollowUps.asStateFlow()
+
+  private val _copilotGeneratedArt = MutableStateFlow<Bitmap?>(null)
+  val copilotGeneratedArt: StateFlow<Bitmap?> = _copilotGeneratedArt.asStateFlow()
+
+  private val _copilotSearchHits = MutableStateFlow<List<CopilotMessageEntity>>(emptyList())
+  val copilotSearchHits: StateFlow<List<CopilotMessageEntity>> = _copilotSearchHits.asStateFlow()
+
   private val _mediaUploadProgress = MutableStateFlow<Float?>(null)
   val mediaUploadProgress: StateFlow<Float?> = _mediaUploadProgress.asStateFlow()
 
@@ -153,6 +165,15 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
   private val _videoAiBusy = MutableStateFlow(false)
   val videoAiBusy: StateFlow<Boolean> = _videoAiBusy.asStateFlow()
 
+  private val _favoriteCreators = MutableStateFlow<Set<String>>(emptySet())
+  val favoriteCreators: StateFlow<Set<String>> = _favoriteCreators.asStateFlow()
+
+  private val _videoTakeawaysMap = MutableStateFlow<Map<String, String>>(emptyMap())
+  val videoTakeawaysMap: StateFlow<Map<String, String>> = _videoTakeawaysMap.asStateFlow()
+
+  private val _videoTakeawaysBusyId = MutableStateFlow<String?>(null)
+  val videoTakeawaysBusyId: StateFlow<String?> = _videoTakeawaysBusyId.asStateFlow()
+
   // BOARD STATE
   private val _boardPosts = MutableStateFlow<List<BoardPost>>(emptyList())
   val boardPosts: StateFlow<List<BoardPost>> = _boardPosts.asStateFlow()
@@ -171,6 +192,12 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
 
   private val _sosTriageBusyId = MutableStateFlow<String?>(null)
   val sosTriageBusyId: StateFlow<String?> = _sosTriageBusyId.asStateFlow()
+
+  private val _artGenBusy = MutableStateFlow(false)
+  val artGenBusy: StateFlow<Boolean> = _artGenBusy.asStateFlow()
+
+  private val _artGenError = MutableStateFlow("")
+  val artGenError: StateFlow<String> = _artGenError.asStateFlow()
 
   // DIRECT MESSAGES
   private val _dmThreads = MutableStateFlow<List<DmThread>>(emptyList())
@@ -293,6 +320,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
           launch {
             _savedBriefings.value = localVault.loadSavedCopilotBriefings("local_pilot")
+            _favoriteCreators.value = localVault.loadFavoriteCreators("local_pilot")
           }
           launch {
             chatDao.observeSessions("local_pilot").collect { list ->
@@ -317,6 +345,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
           _followedPilotIds.value = localVault.loadFollowedPilotIds(cleanUid)
           _pinnedDmThreadIds.value = localVault.loadPinnedDmThreadIds(cleanUid)
           _savedBriefings.value = localVault.loadSavedCopilotBriefings(cleanUid)
+          _favoriteCreators.value = localVault.loadFavoriteCreators(cleanUid)
         }
         launch {
           chatDao.observeSessions(cleanUid).collect { list ->
@@ -621,20 +650,78 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
+  fun setCopilotMode(mode: String) {
+    _copilotMode.value = mode
+    val activeSid = _activeSessionId.value
+    if (activeSid.isNotBlank()) {
+      viewModelScope.launch { chatDao.updateSessionMode(activeSid, mode) }
+    }
+  }
+
+  fun clearCopilotGeneratedArt() {
+    _copilotGeneratedArt.value = null
+  }
+
   fun createCopilotSession(uid: String, title: String, persona: String) {
     cancelCopilotPrompt()
+    _copilotFollowUps.value = emptyList()
+    _copilotGeneratedArt.value = null
     val sid = "chat_${UUID.randomUUID().toString().take(8)}"
+    val curMode = _copilotMode.value
     viewModelScope.launch {
       chatDao.upsertSession(
         CopilotSessionEntity(
           id = sid,
           userId = uid.ifBlank { "local_pilot" },
-          title = title.ifBlank { "Mission Briefing" },
+          title = title.ifBlank { "New Tactical Session" },
           persona = persona,
           updatedAtMs = System.currentTimeMillis(),
+          pinned = false,
+          modeTag = curMode,
         )
       )
       selectCopilotSession(sid)
+    }
+  }
+
+  fun renameCopilotSession(sessionId: String, newTitle: String) {
+    if (sessionId.isBlank() || newTitle.isBlank()) return
+    viewModelScope.launch {
+      chatDao.renameSession(sessionId, newTitle)
+      _socialNotice.value = "Renamed thread to ${newTitle.trim().take(28)}."
+    }
+  }
+
+  fun togglePinCopilotSession(sessionId: String, currentlyPinned: Boolean) {
+    if (sessionId.isBlank()) return
+    viewModelScope.launch {
+      chatDao.setSessionPinned(sessionId, !currentlyPinned)
+    }
+  }
+
+  fun searchCopilotHistory(uid: String, query: String) {
+    val clean = query.trim()
+    if (clean.isBlank()) {
+      _copilotSearchHits.value = emptyList()
+      return
+    }
+    viewModelScope.launch {
+      _copilotSearchHits.value = chatDao.searchMessagesByUser(uid.ifBlank { "local_pilot" }, clean)
+    }
+  }
+
+  fun buildCopilotMarkdownExport(personaName: String): String {
+    val activeSession = _chatSessions.value.firstOrNull { it.id == _activeSessionId.value }
+    return buildString {
+      appendLine("# ${activeSession?.title ?: "Rural ERides GO Co-Pilot Thread"}")
+      appendLine("- Persona: $personaName")
+      appendLine("- Mode: ${activeSession?.modeTag ?: _copilotMode.value}")
+      appendLine()
+      _messages.value.forEach { msg ->
+        appendLine(if (msg.isUser) "## Pilot" else "## ${msg.persona}")
+        appendLine(msg.text)
+        appendLine()
+      }
     }
   }
 
@@ -650,6 +737,10 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
 
   fun selectCopilotSession(sessionId: String) {
     _activeSessionId.value = sessionId
+    _copilotFollowUps.value = emptyList()
+    _chatSessions.value.firstOrNull { it.id == sessionId }?.let { s ->
+      if (s.modeTag.isNotBlank()) _copilotMode.value = s.modeTag
+    }
     msgJob?.cancel()
     msgJob =
       viewModelScope.launch {
@@ -676,6 +767,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
       msgJob = null
       _activeSessionId.value = ""
       _messages.value = emptyList()
+      _copilotFollowUps.value = emptyList()
     }
     viewModelScope.launch {
       chatDao.deleteSessionMessages(sessionId)
@@ -719,6 +811,9 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
         var streamingSession: VoiceAudioManager.StreamingTtsBufferSession? = null
         var completedNormally = false
         try {
+          val activeMode = _copilotMode.value
+          val existingSession =
+            if (_activeSessionId.value.isNotBlank()) chatDao.getSessionById(_activeSessionId.value) else null
           val historyBeforeTurn =
             if (_activeSessionId.value.isBlank()) emptyList()
             else _messages.value.toList()
@@ -729,14 +824,22 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
                 CopilotSessionEntity(
                   id = newSid,
                   userId = effectiveUid,
-                  title = userMsg.text.take(32),
+                  title = userMsg.text.take(36),
                   persona = personaName,
                   updatedAtMs = System.currentTimeMillis(),
+                  pinned = false,
+                  modeTag = activeMode,
                 )
               )
               selectCopilotSession(newSid)
               newSid
             }
+          val resolvedTitle =
+            existingSession?.title?.takeIf {
+              it.isNotBlank() &&
+                it != "New Tactical Session" &&
+                it != "Mission Briefing"
+            } ?: userMsg.text.take(36)
           chatDao.insertMessage(
             CopilotMessageEntity(
               id = userMsg.id,
@@ -750,7 +853,82 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
           )
           _copilotBusy.value = true
           _streamingText.value = ""
-          val webCtx = if (useWebSearch) LiveCloudServices.webSearchGrounding(userMsg.text) else ""
+          _copilotFollowUps.value = emptyList()
+
+          if (activeMode == "IMAGE_GEN") {
+            val imgRes =
+              com.example.ai.GeminiStudioEngine().generateOrEditImage(
+                prompt = userMsg.text,
+                sourceBitmap = bitmap,
+                aspectRatioKey = "1:1",
+              )
+            imgRes.fold(
+              onSuccess = { gen ->
+                _copilotGeneratedArt.value = gen.bitmap
+                val replyText =
+                  gen.captionText.ifBlank {
+                    "Generated custom artwork for: \"${userMsg.text.take(90)}\" (${gen.modelUsed}). Tap Preview above to publish to Porch Talk or regenerate."
+                  }
+                chatDao.insertMessage(
+                  CopilotMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    sessionId = sid,
+                    isUser = false,
+                    text = replyText,
+                    persona = "$personaName • Studio",
+                    widgetTag = null,
+                    timestampMs = System.currentTimeMillis(),
+                  )
+                )
+                chatDao.upsertSession(
+                  CopilotSessionEntity(
+                    id = sid,
+                    userId = effectiveUid,
+                    title = resolvedTitle,
+                    persona = personaName,
+                    updatedAtMs = System.currentTimeMillis(),
+                    pinned = existingSession?.pinned ?: false,
+                    modeTag = activeMode,
+                  )
+                )
+                _copilotFollowUps.value = listOf("Make it cyberpunk neon at night", "Switch style to vintage national park poster", "Add dramatic trail dusk lighting")
+              },
+              onFailure = { err ->
+                chatDao.insertMessage(
+                  CopilotMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    sessionId = sid,
+                    isUser = false,
+                    text = "Image Studio couldn't generate that frame: ${err.message ?: "Check connection & API key."}",
+                    persona = "$personaName • Studio",
+                    widgetTag = null,
+                    timestampMs = System.currentTimeMillis(),
+                  )
+                )
+              },
+            )
+            completedNormally = true
+            return@launch
+          }
+
+          val effectiveWeb = useWebSearch || activeMode == "DEEP_RESEARCH"
+          val webCtx = if (effectiveWeb) LiveCloudServices.webSearchGrounding(userMsg.text) else ""
+          val modeDirective =
+            when (activeMode) {
+              "DEEP_RESEARCH" ->
+                "MODE: DEEP RESEARCH REPORT. Deliver a thorough, structured multi-section synthesis with clear headings, verifiable engineering facts, trade-offs, and cite any live web sources provided."
+              "CANVAS" ->
+                "MODE: INTERACTIVE CANVAS DOCUMENT. Structure your response as a crisp, cleanly formatted Markdown document with # Title, ## Sections, bulleted specs, and actionable checklists ready for editing."
+              "GUIDED_LEARN" ->
+                "MODE: GUIDED LEARNING TUTOR. Break the concept into digestible step-by-step milestones tailored to the rider's level and end with one targeted check-in question."
+              else -> ""
+            }
+          val combinedDirective =
+            listOf(
+              customDirective.trim(),
+              modeDirective,
+              "At the very end on a new line, include [FOLLOWUPS: short follow-up 1 | short follow-up 2 | short follow-up 3].",
+            ).filter { it.isNotBlank() }.joinToString("\n")
           var finalAnswer = ""
 
           val settings = SettingsStore(ctx).settingsFlow.first()
@@ -761,7 +939,8 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
           var sentenceSplitter: VoiceAudioManager.StreamingSentenceSplitter? = null
           var emittedSpeechLen = 0
           val fullWidgetRegex = Regex("\\[WIDGET:\\s*(TELEMETRY|WEATHER|SOS)\\s*]")
-          val trailingIncompleteTagRegex = Regex("\\[(?:W(?:I(?:D(?:G(?:E(?:T(?::[^\\]]*)?)?)?)?)?)?)?$")
+          val fullFollowupRegex = Regex("\\[FOLLOWUPS:\\s*([^\\]]+)\\s*]")
+          val trailingIncompleteTagRegex = Regex("\\[(?:(?:W(?:I(?:D(?:G(?:E(?:T(?::[^\\]]*)?)?)?)?)?)?)|(?:F(?:O(?:L(?:L(?:O(?:W(?:U(?:P(?:S(?::[^\\]]*)?)?)?)?)?)?)?)?)?))$")
 
           if (useStreamingBuffer) {
             val session =
@@ -780,6 +959,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
                 val cleanSentence =
                   sentence
                     .replace(fullWidgetRegex, "")
+                    .replace(fullFollowupRegex, "")
                     .trim()
                 if (cleanSentence.isNotBlank()) {
                   session.enqueueTextFragment(cleanSentence)
@@ -796,12 +976,12 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
               telemetryContext = telemetryContext,
               weatherContext = weatherContext,
               webContext = webCtx,
-              verbosity = verbosity,
-              customDirective = customDirective,
+              verbosity = if (activeMode == "DEEP_RESEARCH") "Deep Dive" else verbosity,
+              customDirective = combinedDirective,
               modelId = modelId,
               temperature = temperature,
-              thinkingLevel = thinkingLevel,
-              detailLevel = detailLevel,
+              thinkingLevel = if (activeMode == "DEEP_RESEARCH") "high" else thinkingLevel,
+              detailLevel = if (activeMode == "DEEP_RESEARCH" || activeMode == "CANVAS") "deep" else detailLevel,
               isRidingNow = isRidingNow,
             )
             .catch { e ->
@@ -815,7 +995,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
             }
             .collect { partial ->
               finalAnswer = partial
-              val strippedFull = partial.replace(fullWidgetRegex, "")
+              val strippedFull = partial.replace(fullWidgetRegex, "").replace(fullFollowupRegex, "")
               val safeDisplay = strippedFull.replace(trailingIncompleteTagRegex, "").trimEnd()
               _streamingText.value = safeDisplay
               if (useStreamingBuffer && sentenceSplitter != null && safeDisplay.length > emittedSpeechLen) {
@@ -832,9 +1012,18 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
               finalAnswer.contains("[WIDGET: SOS]") -> "SOS"
               else -> null
             }
+          val extractedFollowups =
+            fullFollowupRegex.find(finalAnswer)?.groupValues?.getOrNull(1)
+              ?.split("|")
+              ?.map { it.trim() }
+              ?.filter { it.isNotBlank() }
+              ?.take(3)
+              .orEmpty()
+          _copilotFollowUps.value = extractedFollowups
           val cleaned =
             finalAnswer
               .replace(fullWidgetRegex, "")
+              .replace(fullFollowupRegex, "")
               .trim()
               .ifBlank { "No response received." }
 
@@ -853,9 +1042,11 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
             CopilotSessionEntity(
               id = sid,
               userId = effectiveUid,
-              title = userMsg.text.take(32),
+              title = resolvedTitle,
               persona = personaName,
               updatedAtMs = System.currentTimeMillis(),
+              pinned = existingSession?.pinned ?: false,
+              modeTag = activeMode,
             )
           )
 
@@ -1030,6 +1221,27 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
   fun clearQueue() {
     val cur = _activeVideo.value
     _playerQueue.value = if (cur != null) listOf(cur) else emptyList()
+  }
+
+  fun moveQueueItem(fromIdx: Int, toIdx: Int) {
+    val q = _playerQueue.value.toMutableList()
+    if (fromIdx !in q.indices || toIdx !in q.indices || fromIdx == toIdx) return
+    val moved = q.removeAt(fromIdx)
+    q.add(toIdx, moved)
+    _playerQueue.value = q
+  }
+
+  fun toggleFavoriteCreator(uid: String, channelTitle: String) {
+    val cleanTitle = channelTitle.trim()
+    if (cleanTitle.isBlank()) return
+    val effectiveUid = uid.ifBlank { "local_pilot" }
+    viewModelScope.launch {
+      val updated = localVault.toggleFavoriteCreator(effectiveUid, cleanTitle)
+      _favoriteCreators.value = updated
+      val isFav = updated.any { it.equals(cleanTitle, ignoreCase = true) }
+      _socialNotice.value =
+        if (isFav) "Added $cleanTitle to Favorite Creators." else "Removed $cleanTitle from Favorite Creators."
+    }
   }
 
   fun setSleepTimerMinutes(minutes: Int) {
@@ -1254,6 +1466,70 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
+  fun generateVideoTakeaways(
+    video: YouTubeVideoItem,
+    modelId: String = GeminiModelCatalog.GEMINI_3_1_FLASH_LITE,
+  ) {
+    if (_videoTakeawaysBusyId.value == video.videoId) return
+    viewModelScope.launch {
+      _videoTakeawaysBusyId.value = video.videoId
+      val prompt =
+        "Provide a structured PEV technical breakdown of this video:\n" +
+          "1) Concise 2-sentence Summary\n" +
+          "2) Key Specs, Mods, Parts & Metrics mentioned (bulleted)\n" +
+          "3) Suggested Topic Chapters / Highlights (${video.durationLabel})\n" +
+          "4) Workshop / Ride Safety Takeaway"
+      val res = aiRepo.interrogateVideo(video.title, video.description, prompt, "PEV Chief Engineer", "Detailed", modelId)
+      res.onSuccess { text ->
+        _videoTakeawaysMap.value = _videoTakeawaysMap.value + (video.videoId to text)
+      }.onFailure { err ->
+        _socialNotice.value = err.message ?: "Could not generate AI takeaways."
+      }
+      _videoTakeawaysBusyId.value = null
+    }
+  }
+
+  fun shareVideoToBoard(
+    callsign: String,
+    badge: String,
+    video: YouTubeVideoItem,
+    extraNotes: String = "",
+  ) {
+    if (!cloudSyncReady) {
+      _socialNotice.value = "Sign in to share videos directly to Porch Talk."
+      return
+    }
+    val safeNotes = extraNotes.trim()
+    val body =
+      buildString {
+        appendLine("Shared from Channel Feed (${video.channelTitle} • ${video.durationLabel})")
+        if (safeNotes.isNotBlank()) {
+          appendLine()
+          appendLine(safeNotes)
+        }
+        appendLine()
+        append("Watch: https://youtu.be/${video.videoId}")
+      }
+    createPost(
+      callsign = callsign,
+      badge = badge,
+      category = "TRAIL_VIDEOS",
+      title = video.title.take(115),
+      body = body,
+      bitmap = null,
+      pollQuestion = "",
+      pollOptions = emptyList(),
+      priceUsd = 0.0,
+      location = "",
+      telemetrySummary = "${video.channelTitle} • ${video.durationLabel}",
+      helpNeeded = false,
+      speedTrap = false,
+      stolenAlert = false,
+      externalImageUrl = video.thumbnailUrl,
+      onDone = { _socialNotice.value = "Shared video to Porch Talk feed!" },
+    )
+  }
+
   fun submitVideoRequestToBoard(callsign: String, badge: String, topic: String, details: String) {
     if (!cloudSyncReady) {
       _socialNotice.value = "Sign in to publish requests to Community Board."
@@ -1384,26 +1660,80 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     }
   }
 
+  fun generatePostArtwork(
+    title: String,
+    body: String,
+    category: String,
+    stylePreset: String,
+    customPrompt: String = "",
+    onResult: (Bitmap) -> Unit,
+  ) {
+    if (_artGenBusy.value) return
+    viewModelScope.launch {
+      _artGenBusy.value = true
+      _artGenError.value = ""
+      val res =
+        aiRepo.generatePostCoverArtBitmap(
+          title = title,
+          body = body,
+          category = category,
+          stylePreset = stylePreset,
+          customPrompt = customPrompt,
+        )
+      res.fold(
+        onSuccess = { gen ->
+          onResult(gen.bitmap)
+          _socialNotice.value = "AI cover art ready (${gen.modelUsed})."
+        },
+        onFailure = { err ->
+          _artGenError.value = err.message ?: "Could not generate AI cover art right now."
+        },
+      )
+      _artGenBusy.value = false
+    }
+  }
+
+  fun clearArtGenError() {
+    _artGenError.value = ""
+  }
+
+  fun reactToPost(postId: String, reactionLabel: String, callsign: String) {
+    toggleLikePost(postId)
+    if (cloudSyncReady && reactionLabel != "Volt") {
+      commentOnPost(postId, callsign, reactionLabel)
+    }
+  }
+
   fun repostToBoard(
     original: BoardPost,
     myCallsign: String,
     myBadge: String,
     commentary: String = "",
   ) {
+    val cleanAuthor = original.authorCallsign.ifBlank { "PILOT" }.replace("|", "/")
+    val cleanCat = original.category.ifBlank { "UNIVERSAL" }.replace("|", "/")
+    val cleanTitle = original.title.trim().ifBlank { "Transmission" }.replace("|", "/").replace("\n", " ").take(100)
+    val cleanExcerpt =
+      original.body
+        .replace(Regex("\\[QUOTE:[^\\]]+\\]\\n?"), "")
+        .trim()
+        .replace("|", "/")
+        .replace("\n", " ")
+        .take(180)
+    val quoteHeader = "[QUOTE:@$cleanAuthor|$cleanCat|$cleanTitle|$cleanExcerpt]"
     val boostBody =
       buildString {
+        append(quoteHeader)
         if (commentary.isNotBlank()) {
+          append("\n")
           append(commentary.trim())
-          append("\n\n")
         }
-        append("BOOSTED FROM @${original.authorCallsign}: ${original.title}\n")
-        append(original.body.take(1800))
       }
     createPost(
       callsign = myCallsign,
       badge = myBadge,
       category = original.category.ifBlank { "UNIVERSAL" },
-      title = "Boost: ${original.title}".take(115),
+      title = if (commentary.isNotBlank()) "QT @${original.authorCallsign}: ${original.title}".take(115) else "Boost: ${original.title}".take(115),
       body = boostBody,
       bitmap = null,
       pollQuestion = "",
@@ -1414,7 +1744,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
       helpNeeded = original.helpNeeded,
       speedTrap = original.speedTrap,
       stolenAlert = original.stolenAlert,
-      onDone = { _socialNotice.value = "Boosted live to Community Board." },
+      onDone = { _socialNotice.value = if (commentary.isNotBlank()) "Quote repost published live!" else "Boosted live to Porch Talk." },
     )
   }
 

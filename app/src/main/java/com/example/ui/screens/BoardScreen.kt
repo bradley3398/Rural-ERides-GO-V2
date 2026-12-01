@@ -456,8 +456,21 @@ fun BoardScreen(
           )
         }
         item {
+          val resolvedFriendsCount =
+            remember(pilots, followedPilotIds, myUid, mutedPeerIds) {
+              pilots.count { p ->
+                p.userId.isNotBlank() &&
+                  p.userId != myUid &&
+                  !mutedPeerIds.contains(p.userId) &&
+                  followedPilotIds.contains(p.userId) &&
+                  com.example.data.PilotAuthenticityGuard.isDisplayablePilotProfile(
+                    p = p,
+                    currentUid = myUid.takeIf { it.isNotBlank() },
+                  )
+              }
+            }
           BoardTabPill(
-            label = "Friends (${followedPilotIds.size})",
+            label = "Friends ($resolvedFriendsCount)",
             icon = Icons.Default.Group,
             selected = activeSubTab == 5,
             onClick = { playCue(VoiceAudioManager.TouchCue.TAB_SWITCH); activeSubTab = 5 },
@@ -1077,6 +1090,13 @@ fun BoardScreen(
                     }
                     item {
                       FilterChip(
+                        selected = withPhotoOnly,
+                        onClick = { playCue(VoiceAudioManager.TouchCue.BUTTON_TAP); withPhotoOnly = !withPhotoOnly },
+                        label = { Text("Media & AI Art", maxLines = 1, softWrap = false) },
+                      )
+                    }
+                    item {
+                      FilterChip(
                         selected = selectedCategory == "MARKETPLACE",
                         onClick = { playCue(VoiceAudioManager.TouchCue.BUTTON_TAP); selectedCategory = if (selectedCategory == "MARKETPLACE") "ALL" else "MARKETPLACE" },
                         label = { Text("Swap Meet ($marketCount)", maxLines = 1, softWrap = false) },
@@ -1476,6 +1496,7 @@ fun BoardScreen(
                   onInspectImage = { url -> lightboxImageUrl = url },
                   onInspectVideo = { vUrl, vTitle -> activeVideoPlayback = vUrl to vTitle },
                   onCopyNotice = { msg -> localNotice = msg },
+                  onReact = { label -> socialVm.reactToPost(post.id, label, callsign) },
                 )
               }
             }

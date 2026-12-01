@@ -1,33 +1,49 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.FamilySafetyGuard
 import com.example.core.LiveCloudServices
+import com.example.core.OfflineRecoveryState
+import com.example.core.OfflineTrailEngine
 import com.example.data.ActiveNavRoute
-import com.example.data.AlertTonePreset
 import com.example.data.ChannelPresence
 import com.example.data.ChannelSpeakerState
 import com.example.data.ChannelWebRtcSignal
 import com.example.data.CommunityRepository
+import com.example.data.ConvoyMemberState
+import com.example.data.ConvoySosAlert
+import com.example.data.GpxTrailRecord
 import com.example.data.LiveChargingStation
+import com.example.data.LocalRiderVault
 import com.example.data.MasterSettings
 import com.example.data.NavRouteProfile
+import com.example.data.OfflineMapRegion
 import com.example.data.RadarHazard
 import com.example.data.RadarMeetup
 import com.example.data.RadarRider
 import com.example.data.RadarWaypoint
+import com.example.data.RideConvoy
+import com.example.data.RideSession
+import com.example.data.RiderRepository
 import com.example.data.WalkieVoiceLog
 import com.example.data.WeatherGeoLocation
 import com.example.hardware.VoiceAudioManager
+import com.example.ui.components.buildPolylineBoundingBox
+import com.example.ui.components.buildRadiusBoundingBox
+import com.example.ui.components.clearAllOfflineTileCache
+import com.example.ui.components.computeOfflineTileCacheBytes
+import com.example.ui.components.downloadOfflineTileRegion
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "RadarViewModel"
 
@@ -43,6 +60,8 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
 
   private val ctx = application.applicationContext
   private val repo = CommunityRepository(ctx)
+  private val riderRepo = RiderRepository(ctx)
+  private val localVault = LocalRiderVault(ctx)
   val audio = VoiceAudioManager(ctx)
 
   private val _riders = MutableStateFlow<List<RadarRider>>(emptyList())
@@ -134,16 +153,66 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
   private val _isTransmitting = MutableStateFlow(false)
   val isTransmitting: StateFlow<Boolean> = _isTransmitting.asStateFlow()
 
+  // Offline GPX / KML Trails & Map Cache State
+  private val _gpxTrails = MutableStateFlow<List<GpxTrailRecord>>(emptyList())
+  val gpxTrails: StateFlow<List<GpxTrailRecord>> = _gpxTrails.asStateFlow()
+
+  private val _offlineRegions = MutableStateFlow<List<OfflineMapRegion>>(emptyList())
+  val offlineRegions: StateFlow<List<OfflineMapRegion>> = _offlineRegions.asStateFlow()
+
+  private val _tileCacheBytes = MutableStateFlow(0L)
+  val tileCacheBytes: StateFlow<Long> = _tileCacheBytes.asStateFlow()
+
+  private val _regionDownloadProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+  val regionDownloadProgress: StateFlow<Pair<Int, Int>?> = _regionDownloadProgress.asStateFlow()
+
+  private val _offlineTrailStatus = MutableStateFlow("")
+  val offlineTrailStatus: StateFlow<String> = _offlineTrailStatus.asStateFlow()
+
+  private val _offlineRecoveryState = MutableStateFlow<OfflineRecoveryState?>(null)
+  val offlineRecoveryState: StateFlow<OfflineRecoveryState?> = _offlineRecoveryState.asStateFlow()
+
+  private val _trailImportBusy = MutableStateFlow(false)
+  val trailImportBusy: StateFlow<Boolean> = _trailImportBusy.asStateFlow()
+
+  // Group Ride Convoy Sync & SOS Alerts
+  private val _myActiveConvoys = MutableStateFlow<List<RideConvoy>>(emptyList())
+  val myActiveConvoys: StateFlow<List<RideConvoy>> = _myActiveConvoys.asStateFlow()
+
+  private val _activeConvoy = MutableStateFlow<RideConvoy?>(null)
+  val activeConvoy: StateFlow<RideConvoy?> = _activeConvoy.asStateFlow()
+
+  private val _convoyMembers = MutableStateFlow<List<ConvoyMemberState>>(emptyList())
+  val convoyMembers: StateFlow<List<ConvoyMemberState>> = _convoyMembers.asStateFlow()
+
+  private val _convoySosAlerts = MutableStateFlow<List<ConvoySosAlert>>(emptyList())
+  val convoySosAlerts: StateFlow<List<ConvoySosAlert>> = _convoySosAlerts.asStateFlow()
+
+  private val _convoyTailGapMeters = MutableStateFlow(0.0)
+  val convoyTailGapMeters: StateFlow<Double> = _convoyTailGapMeters.asStateFlow()
+
+  private val _myConvoyFlare = MutableStateFlow("ROLLING")
+  val myConvoyFlare: StateFlow<String> = _myConvoyFlare.asStateFlow()
+
+  private val _convoyStatusMsg = MutableStateFlow("")
+  val convoyStatusMsg: StateFlow<String> = _convoyStatusMsg.asStateFlow()
+
   private var radarJob: Job? = null
   private var channelJob: Job? = null
+  private var offlineDataJob: Job? = null
+  private var convoyListJob: Job? = null
+  private var convoyDetailJob: Job? = null
   private var boundSessionKey: String? = null
   private var boundUid = ""
   private var firebaseBound = false
   private var supabaseToken = ""
   private var lastBeaconSentMs = 0L
+  private var lastConvoyTelemetryMs = 0L
 
   private val cloudBound: Boolean
     get() = firebaseBound || (supabaseToken.isNotBlank() && boundUid.isNotBlank())
+
+  private fun effectiveOfflineUid(): String = boundUid.ifBlank { "local_pilot" }
 
   fun bindCloudSession(
     uid: String?,
@@ -152,7 +221,7 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
   ) {
     val cleanUid = uid.orEmpty().trim()
     val nextKey =
-      if (cleanUid.isBlank()) null
+      if (cleanUid.isBlank()) "local:$firebaseAuthenticated"
       else "$cleanUid:$firebaseAuthenticated:${supabaseAccessToken.hashCode()}"
     if (nextKey == boundSessionKey) return
     boundSessionKey = nextKey
@@ -162,6 +231,35 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
 
     radarJob?.cancel()
     channelJob?.cancel()
+    offlineDataJob?.cancel()
+    convoyListJob?.cancel()
+    convoyDetailJob?.cancel()
+
+    val offlineUid = effectiveOfflineUid()
+    offlineDataJob =
+      viewModelScope.launch {
+        _gpxTrails.value = localVault.loadGpxTrails(offlineUid)
+        _offlineRegions.value = localVault.loadOfflineMapRegions(offlineUid)
+        _tileCacheBytes.value = withContext(Dispatchers.IO) { computeOfflineTileCacheBytes(ctx) }
+        if (firebaseBound && cleanUid.isNotBlank()) {
+          riderRepo
+            .observeGpxTrails(cleanUid)
+            .catch { e ->
+              if (e is CancellationException) throw e
+              Log.w(TAG, "GPX trails stream error: ${e.message}")
+            }
+            .collect { cloudTrails ->
+              if (cloudTrails.isNotEmpty() || _gpxTrails.value.isEmpty()) {
+                val merged =
+                  (cloudTrails + _gpxTrails.value.filter { local -> cloudTrails.none { it.id == local.id } })
+                    .distinctBy { it.id.ifBlank { "${it.name}_${it.pointCount}" } }
+                _gpxTrails.value = merged
+                localVault.saveGpxTrails(offlineUid, merged)
+              }
+            }
+        }
+      }
+
     if (!cloudBound) {
       _riders.value = emptyList()
       _meetups.value = emptyList()
@@ -171,7 +269,42 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
       _speaker.value = null
       _walkieLogs.value = emptyList()
       _webRtcSignals.value = emptyList()
+      _myActiveConvoys.value = emptyList()
+      _activeConvoy.value = null
+      _convoyMembers.value = emptyList()
+      _convoySosAlerts.value = emptyList()
+      _convoyTailGapMeters.value = 0.0
       return
+    }
+
+    if (firebaseBound) {
+      convoyListJob =
+        viewModelScope.launch {
+          repo
+            .observeMyActiveConvoys()
+            .catch { e ->
+              if (e is CancellationException) throw e
+              Log.w(TAG, "Convoys stream error: ${e.message}")
+            }
+            .collect { convoys ->
+              _myActiveConvoys.value = convoys
+              val curId = _activeConvoy.value?.id
+              val nextSelected =
+                if (!curId.isNullOrBlank()) convoys.firstOrNull { it.id == curId } ?: convoys.firstOrNull()
+                else convoys.firstOrNull()
+              if (nextSelected?.id != curId || nextSelected != _activeConvoy.value) {
+                _activeConvoy.value = nextSelected
+                if (nextSelected == null) {
+                  convoyDetailJob?.cancel()
+                  _convoyMembers.value = emptyList()
+                  _convoySosAlerts.value = emptyList()
+                  _convoyTailGapMeters.value = 0.0
+                } else if (nextSelected.id != curId) {
+                  subscribeConvoyDetails(nextSelected.id)
+                }
+              }
+            }
+        }
     }
 
     if (firebaseBound) {
@@ -723,6 +856,7 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         vehicleWh = vehicleWh,
       ).onSuccess { route ->
         _activeNavRoute.value = route
+        _offlineRecoveryState.value = null
         _navCurrentStepIndex.value = 0
         _navRemainingDistKm.value = route.totalDistanceKm
         _navRemainingSec.value = route.totalDurationSec
@@ -746,6 +880,42 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         _navStatusMsg.value = "Route error: ${err.localizedMessage ?: "Unable to route"}"
       }
       _navRouting.value = false
+    }
+  }
+
+  fun startOfflineTrailNavigation(
+    trail: GpxTrailRecord,
+    profile: NavRouteProfile = NavRouteProfile.GRAVEL_TRAIL,
+    settings: MasterSettings,
+    vehicleWh: Long = 1500L,
+  ) {
+    navRouteJob?.cancel()
+    val route =
+      OfflineTrailEngine.buildOfflineNavRoute(
+        record = trail,
+        profile = profile,
+        vehicleWh = vehicleWh,
+      )
+    _activeNavRoute.value = route
+    _offlineRecoveryState.value = null
+    _navCurrentStepIndex.value = 0
+    _navRemainingDistKm.value = route.totalDistanceKm
+    _navRemainingSec.value = route.totalDurationSec
+    _navDistanceToTurnM.value = route.steps.firstOrNull()?.distanceM ?: (route.totalDistanceKm * 1000.0)
+    _navOffRouteAlert.value = false
+    _navSearchResults.value = emptyList()
+    lastSpokenStepIdx = -1
+    _navStatusMsg.value = "Offline trail guidance armed (${trail.name})."
+    if (settings.navVoiceGuidance && !settings.autoMuteAlertsWhileRiding) {
+      audio.playAlertTonePreset(settings.navTurnTone, settings.globalVolume)
+      val firstInstr = route.steps.firstOrNull()?.instruction ?: "Follow trail"
+      audio.speakWithActiveSettings(
+        text = "Offline trail guidance started for ${trail.name}. $firstInstr",
+        settings = settings,
+        volumePct = settings.globalVolume,
+        preferFastLocal = true,
+      )
+      lastSpokenStepIdx = 0
     }
   }
 
@@ -808,7 +978,25 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
 
-    // Off-route check against route polyline
+    if (route.providerSource.startsWith("Offline GPX", ignoreCase = true)) {
+      val recovery =
+        OfflineTrailEngine.evaluateCrossTrackRecovery(
+          riderLat = lat,
+          riderLng = lng,
+          polyline = route.polylinePoints,
+          offTrailThresholdM = 45.0,
+        )
+      _offlineRecoveryState.value = recovery
+      _navOffRouteAlert.value = recovery.offTrail
+      if (recovery.offTrail) {
+        _navStatusMsg.value =
+          "${recovery.crossTrackDistanceM.toInt()}m off trail • Head ${recovery.cardinalDirection} (${recovery.bearingToTrailDeg.toInt()}°) to rejoin"
+      }
+      return
+    }
+
+    // Live online route off-route check against route polyline
+    _offlineRecoveryState.value = null
     val minPolyDistM =
       route.polylinePoints.minOfOrNull { (pLat, pLng) -> haversineKm(lat, lng, pLat, pLng) * 1000.0 } ?: 0.0
     val isOffRoute = minPolyDistM > 85.0
@@ -834,6 +1022,7 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
     navRouteJob = null
     _navRouting.value = false
     _activeNavRoute.value = null
+    _offlineRecoveryState.value = null
     _navCurrentStepIndex.value = 0
     _navDistanceToTurnM.value = 0.0
     _navRemainingDistKm.value = 0.0
@@ -845,6 +1034,212 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
       audio.speakText("Navigation cancelled.", volumePct = volumePct)
     }
     _navStatusMsg.value = "Navigation cancelled."
+  }
+
+  // --------------------------------------------------------------------------
+  // OFFLINE GPX / KML TRAILS & OSMDROID MAP TILE CACHE MANAGER
+  // --------------------------------------------------------------------------
+  fun refreshOfflineStorageStats() {
+    viewModelScope.launch {
+      _tileCacheBytes.value = withContext(Dispatchers.IO) { computeOfflineTileCacheBytes(ctx) }
+    }
+  }
+
+  fun importGpxOrKmlUri(uri: Uri, displayName: String) {
+    if (_trailImportBusy.value) return
+    val uid = effectiveOfflineUid()
+    viewModelScope.launch {
+      _trailImportBusy.value = true
+      _offlineTrailStatus.value = "Parsing trail geometry..."
+      val parsedRes =
+        withContext(Dispatchers.IO) {
+          runCatching {
+            ctx.contentResolver.openInputStream(uri)?.use { stream ->
+              OfflineTrailEngine.parseTrailStream(stream, displayName).getOrThrow()
+            } ?: error("Unable to open selected GPX/KML file.")
+          }
+        }
+      parsedRes.onSuccess { parsed ->
+        val localId = "trail_${UUID.randomUUID().toString().take(8)}"
+        var record = OfflineTrailEngine.toRecord(userId = uid, parsed = parsed, id = localId, offlineCached = false)
+        if (firebaseBound && boundUid.isNotBlank()) {
+          riderRepo.saveGpxTrail(boundUid, record).onSuccess { savedId ->
+            record = record.copy(id = savedId, userId = boundUid)
+          }
+        }
+        val next = listOf(record) + _gpxTrails.value.filterNot { it.id == record.id }
+        _gpxTrails.value = next
+        localVault.saveGpxTrails(uid, next)
+        _offlineTrailStatus.value =
+          "Imported ${record.name} (${"%.1f".format(record.distanceKm)} km, ${record.turnCount} turns)."
+      }.onFailure { err ->
+        _offlineTrailStatus.value = "Import failed: ${err.localizedMessage ?: "Invalid GPX/KML file"}"
+      }
+      _trailImportBusy.value = false
+    }
+  }
+
+  fun saveRideAsOfflineTrail(ride: RideSession) {
+    val uid = effectiveOfflineUid()
+    viewModelScope.launch {
+      OfflineTrailEngine.fromRecordedRide(uid, ride)
+        .onSuccess { rawRecord ->
+          var record = rawRecord.copy(id = "trail_${UUID.randomUUID().toString().take(8)}")
+          if (firebaseBound && boundUid.isNotBlank()) {
+            riderRepo.saveGpxTrail(boundUid, record).onSuccess { savedId ->
+              record = record.copy(id = savedId, userId = boundUid)
+            }
+          }
+          val next = listOf(record) + _gpxTrails.value
+          _gpxTrails.value = next
+          localVault.saveGpxTrails(uid, next)
+          _offlineTrailStatus.value = "Saved '${record.name}' (${"%.1f".format(record.distanceKm)} km) as offline GPX trail."
+        }
+        .onFailure { err ->
+          _offlineTrailStatus.value = err.localizedMessage ?: "Cannot convert ride to trail."
+        }
+    }
+  }
+
+  fun deleteGpxTrail(trailId: String) {
+    val uid = effectiveOfflineUid()
+    viewModelScope.launch {
+      if (firebaseBound && boundUid.isNotBlank()) {
+        riderRepo.deleteGpxTrail(boundUid, trailId)
+      }
+      val next = _gpxTrails.value.filterNot { it.id == trailId }
+      _gpxTrails.value = next
+      localVault.saveGpxTrails(uid, next)
+      _offlineTrailStatus.value = "Offline trail removed."
+    }
+  }
+
+  fun downloadOfflineRegion(
+    name: String,
+    centerLat: Double,
+    centerLng: Double,
+    radiusKm: Double,
+    layerId: String,
+    zoomMin: Int = 11,
+    zoomMax: Int = 16,
+  ) {
+    if (centerLat == 0.0 && centerLng == 0.0) {
+      _offlineTrailStatus.value = "GPS fix required to download map tiles around your position."
+      return
+    }
+    if (_regionDownloadProgress.value != null) return
+    val bbox = buildRadiusBoundingBox(centerLat, centerLng, radiusKm.coerceIn(1.0, 25.0))
+    startRegionDownloadInternal(name = name, bbox = bbox, layerId = layerId, zoomMin = zoomMin, zoomMax = zoomMax, linkedTrailId = null)
+  }
+
+  fun downloadRegionAroundTrail(
+    trail: GpxTrailRecord,
+    layerId: String,
+    zoomMin: Int = 11,
+    zoomMax: Int = 16,
+  ) {
+    if (_regionDownloadProgress.value != null) return
+    val pts = OfflineTrailEngine.parseTrackPointsJson(trail.polylineJson).map { it.lat to it.lng }
+    val bbox = buildPolylineBoundingBox(pts, padKm = 1.8)
+    if (bbox == null) {
+      _offlineTrailStatus.value = "Trail has no valid GPS coordinates for tile download."
+      return
+    }
+    startRegionDownloadInternal(
+      name = "${trail.name} Corridor",
+      bbox = bbox,
+      layerId = layerId,
+      zoomMin = zoomMin,
+      zoomMax = zoomMax,
+      linkedTrailId = trail.id,
+    )
+  }
+
+  private fun startRegionDownloadInternal(
+    name: String,
+    bbox: org.osmdroid.util.BoundingBox,
+    layerId: String,
+    zoomMin: Int,
+    zoomMax: Int,
+    linkedTrailId: String?,
+  ) {
+    val uid = effectiveOfflineUid()
+    _regionDownloadProgress.value = 0 to 1
+    _offlineTrailStatus.value = "Caching offline tiles for $name (Z$zoomMin–Z$zoomMax)..."
+    downloadOfflineTileRegion(
+      context = ctx,
+      layerId = layerId,
+      bbox = bbox,
+      zoomMin = zoomMin,
+      zoomMax = zoomMax,
+      onProgress = { completed, total ->
+        _regionDownloadProgress.value = completed to total
+      },
+      onComplete = { success, tileCount, errorMsg ->
+        viewModelScope.launch {
+          _regionDownloadProgress.value = null
+          val cacheBytes = withContext(Dispatchers.IO) { computeOfflineTileCacheBytes(ctx) }
+          _tileCacheBytes.value = cacheBytes
+          if (success) {
+            val reg =
+              OfflineMapRegion(
+                id = "reg_${UUID.randomUUID().toString().take(8)}",
+                name = name.trim().take(60).ifBlank { "Sector Tile Pack" },
+                minLat = bbox.latSouth,
+                minLng = bbox.lonWest,
+                maxLat = bbox.latNorth,
+                maxLng = bbox.lonEast,
+                zoomMin = zoomMin,
+                zoomMax = zoomMax,
+                tileCount = tileCount,
+                sizeBytes = cacheBytes,
+                downloadedAtMs = System.currentTimeMillis(),
+              )
+            val nextRegs = listOf(reg) + _offlineRegions.value
+            _offlineRegions.value = nextRegs
+            localVault.saveOfflineMapRegions(uid, nextRegs)
+            if (!linkedTrailId.isNullOrBlank()) {
+              val updatedTrails =
+                _gpxTrails.value.map { t ->
+                  if (t.id == linkedTrailId) {
+                    val u = t.copy(offlineCached = true)
+                    if (firebaseBound && boundUid.isNotBlank()) {
+                      launch { riderRepo.saveGpxTrail(boundUid, u) }
+                    }
+                    u
+                  } else t
+                }
+              _gpxTrails.value = updatedTrails
+              localVault.saveGpxTrails(uid, updatedTrails)
+            }
+            _offlineTrailStatus.value = "Offline pack '$name' ready ($tileCount tiles)."
+          } else {
+            _offlineTrailStatus.value = errorMsg ?: "Offline download finished with tile errors."
+          }
+        }
+      },
+    )
+  }
+
+  fun deleteOfflineRegionRecord(regionId: String) {
+    val uid = effectiveOfflineUid()
+    viewModelScope.launch {
+      val next = _offlineRegions.value.filterNot { it.id == regionId }
+      _offlineRegions.value = next
+      localVault.saveOfflineMapRegions(uid, next)
+      _offlineTrailStatus.value = "Region entry removed."
+    }
+  }
+
+  fun clearOfflineTiles() {
+    val uid = effectiveOfflineUid()
+    viewModelScope.launch {
+      val ok = withContext(Dispatchers.IO) { clearAllOfflineTileCache(ctx) }
+      _offlineRegions.value = emptyList()
+      localVault.saveOfflineMapRegions(uid, emptyList())
+      _tileCacheBytes.value = withContext(Dispatchers.IO) { computeOfflineTileCacheBytes(ctx) }
+      _offlineTrailStatus.value = if (ok) "Offline tile storage cleared." else "Unable to clear tile cache."
+    }
   }
 
   fun loadLiveChargingStations(lat: Double, lng: Double, radiusKm: Int = 15) {
@@ -864,6 +1259,315 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         .onFailure { _navStatusMsg.value = "Charger scan failed: ${it.localizedMessage}" }
       _chargersLoading.value = false
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // GROUP RIDE CONVOY SYNC & LIVE SOS ALERTS
+  // --------------------------------------------------------------------------
+  private fun subscribeConvoyDetails(convoyId: String) {
+    convoyDetailJob?.cancel()
+    if (!firebaseBound || convoyId.isBlank()) return
+    convoyDetailJob =
+      viewModelScope.launch {
+        launch {
+          repo
+            .observeConvoy(convoyId)
+            .catch { e ->
+              if (e is CancellationException) throw e
+              Log.w(TAG, "Convoy detail error: ${e.message}")
+            }
+            .collect { c ->
+              if (c == null || c.status.equals("ENDED", ignoreCase = true)) {
+                _activeConvoy.value = null
+                _convoyMembers.value = emptyList()
+                _convoySosAlerts.value = emptyList()
+                _convoyTailGapMeters.value = 0.0
+              } else {
+                _activeConvoy.value = c
+                recomputeTailGap(c, _convoyMembers.value)
+              }
+            }
+        }
+        launch {
+          repo
+            .observeConvoyMembers(convoyId)
+            .catch { e ->
+              if (e is CancellationException) throw e
+              Log.w(TAG, "Convoy members error: ${e.message}")
+            }
+            .collect { list ->
+              _convoyMembers.value = list
+              _activeConvoy.value?.let { recomputeTailGap(it, list) }
+            }
+        }
+        launch {
+          repo
+            .observeConvoySosAlerts(convoyId)
+            .catch { e ->
+              if (e is CancellationException) throw e
+              Log.w(TAG, "Convoy SOS alerts error: ${e.message}")
+            }
+            .collect { alerts ->
+              _convoySosAlerts.value = alerts
+            }
+        }
+      }
+  }
+
+  private fun recomputeTailGap(convoy: RideConvoy, members: List<ConvoyMemberState>) {
+    val withCoords = members.filter { it.lat != 0.0 || it.lng != 0.0 }
+    if (withCoords.size < 2) {
+      _convoyTailGapMeters.value = 0.0
+      return
+    }
+    val leader = withCoords.firstOrNull { it.userId == convoy.leaderUid } ?: withCoords.first()
+    val sweep =
+      withCoords.firstOrNull { it.userId == convoy.sweepUid && it.userId != leader.userId }
+    val gapM =
+      if (sweep != null) {
+        haversineKm(leader.lat, leader.lng, sweep.lat, sweep.lng) * 1000.0
+      } else {
+        withCoords
+          .filter { it.userId != leader.userId }
+          .maxOfOrNull { haversineKm(leader.lat, leader.lng, it.lat, it.lng) * 1000.0 }
+          ?: 0.0
+      }
+    _convoyTailGapMeters.value = gapM
+  }
+
+  fun selectActiveConvoy(convoy: RideConvoy) {
+    _activeConvoy.value = convoy
+    subscribeConvoyDetails(convoy.id)
+  }
+
+  fun createConvoy(
+    title: String,
+    leaderCallsign: String,
+    lat: Double,
+    lng: Double,
+  ) {
+    if (!firebaseBound) {
+      _convoyStatusMsg.value = "Sign in with Google + verified email to start a cloud Convoy."
+      return
+    }
+    viewModelScope.launch {
+      val trailName = _activeNavRoute.value?.destinationName.orEmpty()
+      repo.createConvoy(title, leaderCallsign, trailName, lat, lng)
+        .onSuccess { c ->
+          _activeConvoy.value = c
+          subscribeConvoyDetails(c.id)
+          _convoyStatusMsg.value = "Convoy '${c.title}' live — Code: ${c.joinCode}"
+        }
+        .onFailure { err ->
+          _convoyStatusMsg.value = err.message ?: "Unable to create convoy."
+        }
+    }
+  }
+
+  fun joinConvoyByCode(
+    joinCode: String,
+    callsign: String,
+    lat: Double,
+    lng: Double,
+    batteryPct: Int,
+  ) {
+    if (!firebaseBound) {
+      _convoyStatusMsg.value = "Sign in with Google + verified email to join a Convoy."
+      return
+    }
+    viewModelScope.launch {
+      repo.joinConvoyByCode(joinCode, callsign, lat, lng, batteryPct)
+        .onSuccess { c ->
+          _activeConvoy.value = c
+          subscribeConvoyDetails(c.id)
+          _convoyStatusMsg.value = "Joined convoy '${c.title}' (${c.joinCode})."
+        }
+        .onFailure { err ->
+          _convoyStatusMsg.value = err.message ?: "Unable to join convoy."
+        }
+    }
+  }
+
+  fun leaveActiveConvoy() {
+    val cur = _activeConvoy.value ?: return
+    viewModelScope.launch {
+      repo.leaveConvoy(cur.id)
+        .onSuccess {
+          convoyDetailJob?.cancel()
+          _activeConvoy.value = null
+          _convoyMembers.value = emptyList()
+          _convoySosAlerts.value = emptyList()
+          _convoyTailGapMeters.value = 0.0
+          _convoyStatusMsg.value = "Left convoy '${cur.title}'."
+        }
+        .onFailure { err ->
+          _convoyStatusMsg.value = err.message ?: "Unable to leave convoy."
+        }
+    }
+  }
+
+  fun setConvoyStatus(nextStatus: String) {
+    val cur = _activeConvoy.value ?: return
+    viewModelScope.launch {
+      repo.updateConvoyControl(convoyId = cur.id, status = nextStatus)
+        .onSuccess { _convoyStatusMsg.value = "Convoy status set to $nextStatus." }
+        .onFailure { err -> _convoyStatusMsg.value = err.message ?: "Failed updating convoy status." }
+    }
+  }
+
+  fun assignConvoySweep(sweepUid: String) {
+    val cur = _activeConvoy.value ?: return
+    viewModelScope.launch {
+      repo.updateConvoyControl(convoyId = cur.id, sweepUid = sweepUid)
+        .onSuccess { _convoyStatusMsg.value = "Sweep rider updated." }
+        .onFailure { err -> _convoyStatusMsg.value = err.message ?: "Unable to assign sweep." }
+    }
+  }
+
+  fun setConvoyRegroupPin(lat: Double, lng: Double, label: String = "Regroup Rally Point") {
+    val cur = _activeConvoy.value ?: return
+    viewModelScope.launch {
+      repo.updateConvoyControl(
+        convoyId = cur.id,
+        regroupLat = lat,
+        regroupLng = lng,
+        regroupLabel = label,
+      ).onSuccess {
+        _convoyStatusMsg.value = "Regroup rally point dropped."
+      }.onFailure { err ->
+        _convoyStatusMsg.value = err.message ?: "Failed setting regroup point."
+      }
+    }
+  }
+
+  fun sendConvoyFlare(
+    flare: String,
+    callsign: String,
+    lat: Double,
+    lng: Double,
+    speedKmh: Double,
+    headingDeg: Double,
+    batteryPct: Int,
+  ) {
+    _myConvoyFlare.value = flare
+    val cur = _activeConvoy.value ?: return
+    val role =
+      when (boundUid) {
+        cur.leaderUid -> "LEADER"
+        cur.sweepUid -> "SWEEP"
+        else -> "RIDER"
+      }
+    viewModelScope.launch {
+      repo.publishConvoyMemberState(
+        convoyId = cur.id,
+        callsign = callsign,
+        role = role,
+        lat = lat,
+        lng = lng,
+        speedKmh = speedKmh,
+        headingDeg = headingDeg,
+        batteryPct = batteryPct,
+        statusFlare = flare,
+      )
+      _convoyStatusMsg.value = "Flare broadcast: $flare"
+    }
+  }
+
+  fun syncMyConvoyTelemetryIfDue(
+    callsign: String,
+    lat: Double,
+    lng: Double,
+    speedKmh: Double,
+    headingDeg: Double,
+    batteryPct: Int,
+  ) {
+    val cur = _activeConvoy.value ?: return
+    if (!firebaseBound || (lat == 0.0 && lng == 0.0)) return
+    val now = System.currentTimeMillis()
+    if (now - lastConvoyTelemetryMs < 5_000L) return
+    lastConvoyTelemetryMs = now
+    val role =
+      when (boundUid) {
+        cur.leaderUid -> "LEADER"
+        cur.sweepUid -> "SWEEP"
+        else -> "RIDER"
+      }
+    viewModelScope.launch {
+      repo.publishConvoyMemberState(
+        convoyId = cur.id,
+        callsign = callsign,
+        role = role,
+        lat = lat,
+        lng = lng,
+        speedKmh = speedKmh,
+        headingDeg = headingDeg,
+        batteryPct = batteryPct,
+        statusFlare = _myConvoyFlare.value,
+      )
+    }
+  }
+
+  fun broadcastConvoySosAlert(
+    callsign: String,
+    triggerType: String,
+    reason: String,
+    lat: Double,
+    lng: Double,
+    batteryPct: Int,
+    peakG: Double,
+  ) {
+    val cur = _activeConvoy.value ?: return
+    if (!firebaseBound) return
+    _myConvoyFlare.value = "SOS"
+    viewModelScope.launch {
+      val role =
+        when (boundUid) {
+          cur.leaderUid -> "LEADER"
+          cur.sweepUid -> "SWEEP"
+          else -> "RIDER"
+        }
+      repo.publishConvoyMemberState(
+        convoyId = cur.id,
+        callsign = callsign,
+        role = role,
+        lat = lat,
+        lng = lng,
+        speedKmh = 0.0,
+        headingDeg = 0.0,
+        batteryPct = batteryPct,
+        statusFlare = "SOS",
+      )
+      repo.broadcastConvoySosAlert(
+        convoyId = cur.id,
+        senderCallsign = callsign,
+        triggerType = triggerType,
+        reason = reason,
+        lat = lat,
+        lng = lng,
+        batteryPct = batteryPct,
+        peakG = peakG,
+      ).onSuccess {
+        _convoyStatusMsg.value = "Emergency SOS alert sent to all Convoy riders!"
+      }
+    }
+  }
+
+  fun resolveConvoySosAlert(alertId: String) {
+    val cur = _activeConvoy.value ?: return
+    viewModelScope.launch {
+      repo.resolveConvoySosAlert(cur.id, alertId)
+        .onSuccess {
+          if (_myConvoyFlare.value == "SOS") _myConvoyFlare.value = "ROLLING"
+          _convoyStatusMsg.value = "SOS alert cleared."
+        }
+        .onFailure { err ->
+          _convoyStatusMsg.value = err.message ?: "Unable to resolve SOS alert."
+        }
+    }
+  }
+
+  fun clearConvoyStatus() {
+    _convoyStatusMsg.value = ""
   }
 
   companion object {

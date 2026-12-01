@@ -24,8 +24,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -120,12 +122,18 @@ fun PostComposerDialog(
   val chrome = LocalTacticalChrome.current
   val uploadProgress by socialVm.mediaUploadProgress.collectAsStateWithLifecycle()
   val composerNotice by socialVm.socialNotice.collectAsStateWithLifecycle()
+  val artGenBusy by socialVm.artGenBusy.collectAsStateWithLifecycle()
+  val artGenError by socialVm.artGenError.collectAsStateWithLifecycle()
   var category by remember(initialCategory) { mutableStateOf(initialCategory.ifBlank { "UNIVERSAL" }) }
   var title by remember(initialTitle) { mutableStateOf(initialTitle) }
   var body by remember(initialBody) { mutableStateOf(initialBody) }
   var bitmap by remember { mutableStateOf<Bitmap?>(null) }
   var mediaUri by remember { mutableStateOf<Uri?>(null) }
   var isVideoSelected by remember { mutableStateOf(false) }
+  var showAiArtStudio by remember { mutableStateOf(false) }
+  var aiArtStyle by remember { mutableStateOf("Neon Cyber") }
+  var aiArtPrompt by remember { mutableStateOf("") }
+  var aiArtAttached by remember { mutableStateOf(false) }
   var pollQ by remember { mutableStateOf("") }
   var pollOpt1 by remember { mutableStateOf("") }
   var pollOpt2 by remember { mutableStateOf("") }
@@ -343,6 +351,92 @@ fun PostComposerDialog(
             maxLines = 1,
             softWrap = false,
           )
+        }
+      }
+
+      TacticalOutlinedButton(
+        onClick = {
+          socialVm.clearArtGenError()
+          showAiArtStudio = !showAiArtStudio
+        },
+        modifier = Modifier.fillMaxWidth().testTag("composer_ai_art_studio_toggle"),
+      ) {
+        Icon(Icons.Default.Brush, null, Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+          if (showAiArtStudio) "Hide AI Art Cover Studio" else "AI Art Cover Studio (Generate Post Card)",
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
+
+      AnimatedVisibility(visible = showAiArtStudio) {
+        TacticalCard {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              "GEMINI AI POST CARD ARTWORK",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Black,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              items(listOf("Neon Cyber", "Photoreal Trail", "Vintage Poster", "Tech Blueprint", "Comic Art")) { style ->
+                TacticalFilterChip(
+                  selected = aiArtStyle == style,
+                  onClick = { aiArtStyle = style },
+                  label = style,
+                )
+              }
+            }
+            OutlinedTextField(
+              value = aiArtPrompt,
+              onValueChange = { aiArtPrompt = it },
+              label = { Text("Art Scene Prompt (optional — auto-uses post title)") },
+              placeholder = { Text("72V custom electric trail rig at sunset on gravel ridge...") },
+              singleLine = false,
+              maxLines = 3,
+              shape = chrome.smallShape,
+              colors = tacticalOutlinedTextFieldColors(),
+              modifier = Modifier.fillMaxWidth().testTag("composer_ai_art_prompt"),
+            )
+            if (artGenBusy) {
+              LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+              Text(
+                "Painting custom $aiArtStyle post artwork...",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            if (artGenError.isNotBlank()) {
+              Text(
+                text = artGenError,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+              )
+            }
+            TacticalButton(
+              onClick = {
+                socialVm.generatePostArtwork(
+                  title = title,
+                  body = body,
+                  category = category,
+                  stylePreset = aiArtStyle,
+                  customPrompt = aiArtPrompt,
+                ) { generatedBmp ->
+                  bitmap = generatedBmp
+                  mediaUri = null
+                  isVideoSelected = false
+                  aiArtAttached = true
+                }
+              },
+              enabled = !artGenBusy,
+              modifier = Modifier.fillMaxWidth().testTag("composer_generate_ai_art_button"),
+            ) {
+              Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
+              Spacer(Modifier.width(6.dp))
+              Text(if (aiArtAttached && bitmap != null) "Regenerate AI Cover Art" else "Generate AI Cover Art")
+            }
+          }
         }
       }
 

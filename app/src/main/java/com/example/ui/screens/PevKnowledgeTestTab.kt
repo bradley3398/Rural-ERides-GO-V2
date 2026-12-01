@@ -286,6 +286,10 @@ internal fun PevKnowledgeTestView(
     listOf("All Categories", "Battery & BMS", "e-Moto & Scooter", "EUC Dynamics", "Trail & Safety")
   }
   var selectedCategory by remember { mutableStateOf("All Categories") }
+  var studyFlashcardMode by remember { mutableStateOf(false) }
+  var flashcardFlipped by remember { mutableStateOf(false) }
+  var flashcardIdx by remember { mutableIntStateOf(0) }
+  var masteredCardIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   val customAiQuestions = remember { mutableStateListOf<PevQuizQuestion>() }
 
   val activeQuestions = remember(selectedCategory, customAiQuestions.size) {
@@ -306,6 +310,8 @@ internal fun PevKnowledgeTestView(
 
   val safeIdx = currentIdx.coerceIn(0, (activeQuestions.size - 1).coerceAtLeast(0))
   val currentQuestion = activeQuestions.getOrNull(safeIdx)
+  val safeFlashIdx = flashcardIdx.coerceIn(0, (activeQuestions.size - 1).coerceAtLeast(0))
+  val currentFlashcard = activeQuestions.getOrNull(safeFlashIdx)
 
   fun resetQuiz(newCategory: String = selectedCategory) {
     selectedCategory = newCategory
@@ -382,12 +388,36 @@ internal fun PevKnowledgeTestView(
 
       Spacer(Modifier.height(8.dp))
 
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+          selected = !studyFlashcardMode,
+          onClick = { studyFlashcardMode = false },
+          label = { Text("Exam Mode", style = MaterialTheme.typography.labelSmall) },
+          modifier = Modifier.testTag("pev_knowledge_mode_quiz"),
+        )
+        FilterChip(
+          selected = studyFlashcardMode,
+          onClick = {
+            studyFlashcardMode = true
+            flashcardFlipped = false
+          },
+          label = { Text("Study Flashcards (${masteredCardIds.size}/${activeQuestions.size})", style = MaterialTheme.typography.labelSmall) },
+          modifier = Modifier.testTag("pev_knowledge_mode_flashcards"),
+        )
+      }
+
+      Spacer(Modifier.height(6.dp))
+
       // Category Filter Strip
       LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(categories) { cat ->
           FilterChip(
             selected = selectedCategory == cat,
-            onClick = { resetQuiz(cat) },
+            onClick = {
+              flashcardIdx = 0
+              flashcardFlipped = false
+              resetQuiz(cat)
+            },
             label = { Text(cat, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
             colors = FilterChipDefaults.filterChipColors(
               selectedContainerColor = Color(0xFF22C55E).copy(alpha = 0.24f),
@@ -404,6 +434,7 @@ internal fun PevKnowledgeTestView(
       LinearProgressIndicator(
         progress = {
           if (activeQuestions.isEmpty()) 0f
+          else if (studyFlashcardMode) ((safeFlashIdx + 1).toFloat() / activeQuestions.size.toFloat()).coerceIn(0f, 1f)
           else ((safeIdx + 1).toFloat() / activeQuestions.size.toFloat()).coerceIn(0f, 1f)
         },
         modifier = Modifier.fillMaxWidth().height(6.dp),
@@ -413,7 +444,66 @@ internal fun PevKnowledgeTestView(
 
       Spacer(Modifier.height(10.dp))
 
-      if (quizFinished || currentQuestion == null) {
+      if (studyFlashcardMode && currentFlashcard != null) {
+        val isMastered = currentFlashcard.id in masteredCardIds
+        Surface(
+          onClick = { flashcardFlipped = !flashcardFlipped },
+          shape = RoundedCornerShape(14.dp),
+          color = if (flashcardFlipped) Color(0xFF062C22) else Color(0xFF0A101F),
+          border = BorderStroke(1.5.dp, if (isMastered) Color(0xFF39FF14) else Color(0xFF38BDF8)),
+          modifier = Modifier.fillMaxWidth().testTag("pev_flashcard_surface"),
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = if (flashcardFlipped) "ANSWER & ENGINEERING WHY" else "CARD ${safeFlashIdx + 1}/${activeQuestions.size} • TAP TO FLIP",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                color = if (flashcardFlipped) Color(0xFF4ADE80) else Color(0xFF38BDF8),
+              )
+              if (isMastered) {
+                Text("✓ MASTERED", fontSize = 10.sp, fontWeight = FontWeight.Black, color = Color(0xFF39FF14))
+              }
+            }
+            if (!flashcardFlipped) {
+              Text(currentFlashcard.question, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+              Text("[${currentFlashcard.category}]", style = MaterialTheme.typography.labelSmall, color = Color(0xFF93C5FD))
+            } else {
+              Text(
+                text = "Key Answer: ${currentFlashcard.options.getOrElse(currentFlashcard.correctIndex) { "" }}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFF4ADE80),
+              )
+              Text(currentFlashcard.explanation, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.94f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedButton(
+                onClick = {
+                  flashcardFlipped = false
+                  flashcardIdx = if (safeFlashIdx <= 0) activeQuestions.lastIndex else safeFlashIdx - 1
+                },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+              ) { Text("Prev") }
+              OutlinedButton(
+                onClick = {
+                  masteredCardIds =
+                    if (isMastered) masteredCardIds - currentFlashcard.id
+                    else masteredCardIds + currentFlashcard.id
+                },
+                modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
+              ) { Text(if (isMastered) "Mastered ✓" else "Mark Mastered") }
+              Button(
+                onClick = {
+                  flashcardFlipped = false
+                  flashcardIdx = (safeFlashIdx + 1) % activeQuestions.size
+                },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+              ) { Text("Next") }
+            }
+          }
+        }
+      } else if (quizFinished || currentQuestion == null) {
         // EXAM COMPLETE SUMMARY CARD
         Surface(
           shape = RoundedCornerShape(14.dp),

@@ -108,6 +108,8 @@ class AhrsStreamProcessor(context: Context) : SensorEventListener {
   private var recordingActive: Boolean = false
   private var rideStartTimeMs: Long = 0L
   private var crashThresholdG: Float = 8.0f
+  private var latestSpeedKmh: Double = 0.0
+  private var hasGpsSpeedFix: Boolean = false
 
   private var sensorsRegistered = false
   private var activePollingHz = -1
@@ -236,6 +238,13 @@ class AhrsStreamProcessor(context: Context) : SensorEventListener {
   fun updateCrashConfig(thresholdG: Float) {
     synchronized(stateLock) {
       crashThresholdG = thresholdG.coerceIn(6.0f, 15.0f)
+    }
+  }
+
+  fun updateGpsKinematics(speedKmh: Double, hasFix: Boolean) {
+    synchronized(stateLock) {
+      latestSpeedKmh = speedKmh.coerceAtLeast(0.0)
+      hasGpsSpeedFix = hasFix
     }
   }
 
@@ -372,18 +381,29 @@ class AhrsStreamProcessor(context: Context) : SensorEventListener {
             rawPitchDeg = fallbackPitch
             rawRollDeg = fallbackRoll
           }
+          val nextPitch = if (hasRotationVectorFix) staged.pitchDeg else (rawPitchDeg - pitchOffsetDeg).coerceIn(-90f, 90f)
+          val nextRoll = if (hasRotationVectorFix) staged.rollDeg else (rawRollDeg - rollOffsetDeg).coerceIn(-90f, 90f)
+          val maxGyroDps =
+            maxOf(
+              kotlin.math.abs(staged.gyroPitchRateDps),
+              kotlin.math.abs(staged.gyroRollRateDps),
+              kotlin.math.abs(staged.gyroYawRateDps),
+            )
           val confirmedCrash =
             !staged.crashDetected &&
-              crashDetector.evaluateSample(
+              crashDetector.evaluate3StageSample(
                 recording = recordingActive,
                 gForce = gForce,
                 thresholdG = crashThresholdG,
                 rideStartTimeMs = rideStartTimeMs,
+                speedKmh = latestSpeedKmh,
+                hasGpsSpeedFix = hasGpsSpeedFix,
+                pitchDeg = nextPitch,
+                rollDeg = nextRoll,
+                maxGyroDps = maxGyroDps,
                 nowMs = nowMs,
               )
           val crash = staged.crashDetected || confirmedCrash
-          val nextPitch = if (hasRotationVectorFix) staged.pitchDeg else (rawPitchDeg - pitchOffsetDeg).coerceIn(-90f, 90f)
-          val nextRoll = if (hasRotationVectorFix) staged.rollDeg else (rawRollDeg - rollOffsetDeg).coerceIn(-90f, 90f)
           val nextPeakLeft = if (nextRoll < 0f) maxOf(staged.peakLeanLeftDeg, kotlin.math.abs(nextRoll)) else staged.peakLeanLeftDeg
           val nextPeakRight = if (nextRoll > 0f) maxOf(staged.peakLeanRightDeg, nextRoll) else staged.peakLeanRightDeg
 

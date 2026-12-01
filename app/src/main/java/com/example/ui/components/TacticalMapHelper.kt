@@ -32,10 +32,14 @@ import com.example.data.ColorModeOverride
 import com.example.data.MasterSettings
 import com.example.data.VisualStyleMode
 import java.net.URLEncoder
+import java.io.File
 import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.cachemanager.CacheManager
+import org.osmdroid.tileprovider.modules.SqlTileWriter
 import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
@@ -102,17 +106,115 @@ fun resolveMapTileSource(layerId: String): ITileSource {
 
 @Volatile private var osmdroidConfigured = false
 
+fun persistentOsmdroidTileDir(context: Context): File =
+  File(context.applicationContext.filesDir, "osmdroid_tiles").apply { mkdirs() }
+
+fun computeOfflineTileCacheBytes(context: Context): Long {
+  val dir = persistentOsmdroidTileDir(context)
+  return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+}
+
+fun clearAllOfflineTileCache(context: Context): Boolean =
+  runCatching {
+    val dir = persistentOsmdroidTileDir(context)
+    dir.listFiles()?.forEach { it.deleteRecursively() }
+    true
+  }.getOrDefault(false)
+
+fun buildRadiusBoundingBox(centerLat: Double, centerLng: Double, radiusKm: Double): BoundingBox {
+  val latDelta = (radiusKm / 111.132).coerceIn(0.01, 2.5)
+  val cosLat = kotlin.math.cos(Math.toRadians(centerLat)).coerceAtLeast(0.2)
+  val lngDelta = (radiusKm / (111.32 * cosLat)).coerceIn(0.01, 2.5)
+  return BoundingBox(
+    (centerLat + latDelta).coerceIn(-85.0, 85.0),
+    (centerLng + lngDelta).coerceIn(-179.9, 179.9),
+    (centerLat - latDelta).coerceIn(-85.0, 85.0),
+    (centerLng - lngDelta).coerceIn(-179.9, 179.9),
+  )
+}
+
+fun buildPolylineBoundingBox(points: List<Pair<Double, Double>>, padKm: Double = 2.0): BoundingBox? {
+  if (points.isEmpty()) return null
+  var minLat = Double.MAX_VALUE
+  var maxLat = -Double.MAX_VALUE
+  var minLng = Double.MAX_VALUE
+  var maxLng = -Double.MAX_VALUE
+  points.forEach { (lat, lng) ->
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+    if (lng < minLng) minLng = lng
+    if (lng > maxLng) maxLng = lng
+  }
+  val padLat = (padKm / 111.132).coerceIn(0.008, 1.0)
+  val padLng = (padKm / (111.32 * kotlin.math.cos(Math.toRadians((minLat + maxLat) * 0.5)).coerceAtLeast(0.2))).coerceIn(0.008, 1.0)
+  return BoundingBox(
+    (maxLat + padLat).coerceIn(-85.0, 85.0),
+    (maxLng + padLng).coerceIn(-179.9, 179.9),
+    (minLat - padLat).coerceIn(-85.0, 85.0),
+    (minLng - padLng).coerceIn(-179.9, 179.9),
+  )
+}
+
+fun downloadOfflineTileRegion(
+  context: Context,
+  layerId: String,
+  bbox: BoundingBox,
+  zoomMin: Int = 11,
+  zoomMax: Int = 16,
+  onProgress: (completed: Int, total: Int) -> Unit,
+  onComplete: (success: Boolean, tileCount: Int, errorMessage: String?) -> Unit,
+): CacheManager.CacheManagerTask? {
+  ensureOsmdroidConfigured(context)
+  val safeMin = zoomMin.coerceIn(8, 16)
+  val safeMax = zoomMax.coerceIn(safeMin, 16)
+  val source = resolveMapTileSource(layerId)
+  val writer = SqlTileWriter()
+  val cacheMgr = CacheManager(source, writer, safeMin, safeMax)
+  val estTotal = cacheMgr.possibleTilesInArea(bbox, safeMin, safeMax).coerceAtLeast(1)
+  return cacheMgr.downloadAreaAsyncNoUI(
+    context.applicationContext,
+    bbox,
+    safeMin,
+    safeMax,
+    object : CacheManager.CacheManagerCallback {
+      override fun onTaskComplete() {
+        runCatching { writer.onDetach() }
+        onComplete(true, estTotal, null)
+      }
+
+      override fun onTaskFailed(errors: Int) {
+        runCatching { writer.onDetach() }
+        onComplete(false, estTotal, "Downloaded with $errors tile error(s). Check network connection.")
+      }
+
+      override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMinCb: Int, zoomMaxCb: Int) {
+        onProgress(progress.coerceIn(0, estTotal), estTotal)
+      }
+
+      override fun downloadStarted() {
+        onProgress(0, estTotal)
+      }
+
+      override fun setPossibleTilesInArea(total: Int) {
+        onProgress(0, total.coerceAtLeast(1))
+      }
+    },
+  )
+}
+
 @Suppress("DEPRECATION")
 fun ensureOsmdroidConfigured(context: Context) {
   if (osmdroidConfigured) return
   try {
     val appCtx = context.applicationContext
-    val tileCacheDir = java.io.File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
+    val tileCacheDir = persistentOsmdroidTileDir(appCtx)
     val cfg = Configuration.getInstance()
     cfg.load(appCtx, PreferenceManager.getDefaultSharedPreferences(appCtx))
-    cfg.userAgentValue = "RuralERidesGO/27.0 (Android PEV Navigation)"
+    cfg.userAgentValue = "RuralERidesGO/80.0 (Android PEV Navigation)"
     cfg.osmdroidBasePath = appCtx.filesDir
     cfg.osmdroidTileCache = tileCacheDir
+    cfg.tileFileSystemCacheMaxBytes = 512L * 1024L * 1024L
+    cfg.tileFileSystemCacheTrimBytes = 420L * 1024L * 1024L
     osmdroidConfigured = true
   } catch (_: Throwable) {
     // Suppress osmdroid setup errors

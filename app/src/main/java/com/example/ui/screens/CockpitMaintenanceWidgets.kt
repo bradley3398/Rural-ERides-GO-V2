@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -78,9 +80,11 @@ import com.example.ui.components.speedUnitLabel
 @Composable
 fun PredictiveMaintenanceCard(
   vehicle: PevVehicle?,
+  vehicles: List<PevVehicle> = emptyList(),
   tasks: List<MaintenanceTask>,
   wearStates: List<MaintenanceWearState>,
   serviceLogs: List<ServiceLogRecord>,
+  serviceSpendSummary: Triple<Double, Int, Double>? = null,
   preflightChecked: Set<String>,
   trailKitChecked: Set<String> = emptySet(),
   settings: MasterSettings,
@@ -94,6 +98,7 @@ fun PredictiveMaintenanceCard(
   onToggleTrailKit: (itemKey: String) -> Unit = {},
   onResetTrailKit: () -> Unit = {},
   onAddServiceLog: (component: String, notes: String, costUsd: Double) -> Unit,
+  onAddServiceLogRich: ((component: String, notes: String, costUsd: Double, vehicleId: String, vehicleName: String, category: String, partSummary: String, vendorUrl: String) -> Unit)? = null,
   onDeleteServiceLog: (logId: String) -> Unit,
 ) {
   val ctx = LocalContext.current
@@ -109,6 +114,12 @@ fun PredictiveMaintenanceCard(
   var logComp by remember { mutableStateOf("") }
   var logNotes by remember { mutableStateOf("") }
   var logCostStr by remember { mutableStateOf("") }
+  var logCategory by remember { mutableStateOf("TIRE") }
+  var logPartSummary by remember { mutableStateOf("") }
+  var logVendorUrl by remember { mutableStateOf("") }
+  var logVehicleId by remember(vehicle?.id) { mutableStateOf(vehicle?.id.orEmpty()) }
+  var filterVehicleId by remember { mutableStateOf("ALL") }
+  var filterCategory by remember { mutableStateOf("ALL") }
 
   val odoKm = vehicle?.odometerKm ?: 0.0
 
@@ -404,33 +415,104 @@ fun PredictiveMaintenanceCard(
         }
       }
       else -> {
-        val totalSpend = serviceLogs.sumOf { it.costUsd }
-        if (serviceLogs.isNotEmpty()) {
-          Surface(
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-          ) {
+        val logCategories = listOf("ALL", "TIRE", "BRAKE", "BATTERY", "BEARING", "SUSPENSION", "CONTROLLER", "MOTOR", "FIRMWARE", "OTHER")
+        val filteredLogs =
+          remember(serviceLogs, filterVehicleId, filterCategory) {
+            serviceLogs.filter { l ->
+              val matchesVeh = filterVehicleId == "ALL" || l.vehicleId == filterVehicleId
+              val matchesCat = filterCategory == "ALL" || l.componentCategory.equals(filterCategory, ignoreCase = true)
+              matchesVeh && matchesCat
+            }
+          }
+        val filteredSpend = filteredLogs.sumOf { it.costUsd.coerceAtLeast(0.0) }
+        val filteredOdoMiles =
+          remember(filterVehicleId, vehicles, vehicle, filteredLogs) {
+            val km =
+              when {
+                filterVehicleId != "ALL" ->
+                  maxOf(
+                    vehicles.firstOrNull { it.id == filterVehicleId }?.odometerKm ?: 0.0,
+                    filteredLogs.maxOfOrNull { it.odometerKm } ?: 0.0,
+                  )
+                else ->
+                  maxOf(
+                    vehicles.sumOf { it.odometerKm }.takeIf { it > 0.0 } ?: odoKm,
+                    filteredLogs.maxOfOrNull { it.odometerKm } ?: 0.0,
+                  )
+              }
+            km * PevBatteryPhysics.MI_PER_KM
+          }
+        val useVmSummary = serviceSpendSummary != null && filterVehicleId == "ALL" && filterCategory == "ALL"
+        val displaySpend = if (useVmSummary) serviceSpendSummary!!.first else filteredSpend
+        val displayCount = if (useVmSummary) serviceSpendSummary!!.second else filteredLogs.size
+        val displayCostPerMile =
+          if (useVmSummary) serviceSpendSummary!!.third
+          else if (filteredOdoMiles >= 1.0) filteredSpend / filteredOdoMiles else 0.0
+
+        Surface(
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+          shape = MaterialTheme.shapes.small,
+          modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("barn_service_spend_summary"),
+        ) {
+          Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
-              Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+              Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text("Total Barn Service Spend", style = MaterialTheme.typography.labelMedium)
+              Text("Barn Service Spend ($displayCount logs)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
               Text(
-                "$${"%.2f".format(totalSpend)} (${serviceLogs.size} logs)",
-                style = MaterialTheme.typography.labelMedium,
+                "$${"%.2f".format(displaySpend)}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 softWrap = false,
               )
             }
+            Text(
+              if (displayCostPerMile > 0.0) "Running Cost: $${"%.2f".format(displayCostPerMile)}/mi across logged mileage"
+              else "Log parts & ride miles to track $/mile operating cost",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.secondary,
+            )
           }
         }
+
+        if (vehicles.size > 1) {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            item {
+              FilterChip(
+                selected = filterVehicleId == "ALL",
+                onClick = { filterVehicleId = "ALL" },
+                label = { Text("All Rigs", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              )
+            }
+            items(vehicles, key = { it.id }) { v ->
+              FilterChip(
+                selected = filterVehicleId == v.id,
+                onClick = { filterVehicleId = v.id },
+                label = { Text(v.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              )
+            }
+          }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+          items(logCategories) { cat ->
+            FilterChip(
+              selected = filterCategory == cat,
+              onClick = { filterCategory = cat },
+              label = { Text(cat, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              modifier = Modifier.testTag("log_filter_cat_$cat"),
+            )
+          }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedButton(
             onClick = {
               playCue()
+              logVehicleId = vehicle?.id.orEmpty()
               showAddLog = true
             },
             modifier = Modifier.weight(1f).testTag("add_service_log_button"),
@@ -452,8 +534,8 @@ fun PredictiveMaintenanceCard(
           }
         }
         Spacer(Modifier.height(6.dp))
-        if (tasks.isEmpty() && serviceLogs.isEmpty()) {
-          Text("No tasks or service logs yet. Tap Log Service or Add Task above.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (tasks.isEmpty() && filteredLogs.isEmpty()) {
+          Text("No tasks or matching service logs yet. Tap Log Service or Add Task above.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         tasks.forEach { t ->
           Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -462,6 +544,7 @@ fun PredictiveMaintenanceCard(
                 playCue(VoiceAudioManager.TouchCue.ACTION_CONFIRM)
                 onToggleDone(t)
               },
+              modifier = Modifier.size(48.dp),
             ) {
               Icon(
                 Icons.Default.CheckCircle,
@@ -479,30 +562,65 @@ fun PredictiveMaintenanceCard(
                 playCue(VoiceAudioManager.TouchCue.TOGGLE_OFF)
                 onDeleteTask(t.id)
               },
+              modifier = Modifier.size(48.dp),
             ) {
               Icon(Icons.Default.Delete, contentDescription = "Delete Task")
             }
           }
         }
-        serviceLogs.take(10).forEach { log ->
+        filteredLogs.take(20).forEach { log ->
           Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("service_log_card_${log.id}"),
           ) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Text("${log.component} • ${log.dateLabel}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                if (log.notes.isNotBlank()) Text(log.notes, style = MaterialTheme.typography.bodySmall)
-                if (log.costUsd > 0.0) Text("Cost: $${"%.2f".format(log.costUsd)}", style = MaterialTheme.typography.labelSmall)
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                  Text(
+                    "${log.component} • ${log.dateLabel}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                  Text(
+                    "[${log.componentCategory.ifBlank { "OTHER" }}]${if (log.vehicleName.isNotBlank()) " • ${log.vehicleName}" else ""} • Odo ${"%.0f".format(formatDistValue(log.odometerKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                  )
+                  if (log.partSummary.isNotBlank()) {
+                    Text("Part: ${log.partSummary}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                  }
+                  if (log.notes.isNotBlank()) Text(log.notes, style = MaterialTheme.typography.bodySmall)
+                  if (log.costUsd > 0.0) {
+                    Text("Cost: $${"%.2f".format(log.costUsd)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                  }
+                }
+                IconButton(
+                  onClick = {
+                    playCue(VoiceAudioManager.TouchCue.TOGGLE_OFF)
+                    onDeleteServiceLog(log.id)
+                  },
+                  modifier = Modifier.size(48.dp),
+                ) {
+                  Icon(Icons.Default.Delete, contentDescription = "Delete Log")
+                }
               }
-              IconButton(
-                onClick = {
-                  playCue(VoiceAudioManager.TouchCue.TOGGLE_OFF)
-                  onDeleteServiceLog(log.id)
-                },
-              ) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete Log")
+              val cleanUrl = log.vendorUrl.trim()
+              if (cleanUrl.startsWith("https://", ignoreCase = true) || cleanUrl.startsWith("http://", ignoreCase = true)) {
+                TextButton(
+                  onClick = {
+                    runCatching {
+                      ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cleanUrl)))
+                    }.onFailure {
+                      Toast.makeText(ctx, "Unable to open link", Toast.LENGTH_SHORT).show()
+                    }
+                  },
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  modifier = Modifier.testTag("service_log_vendor_${log.id}"),
+                ) {
+                  Text("Open Part / Vendor Link ↗", style = MaterialTheme.typography.labelSmall)
+                }
               }
             }
           }
@@ -538,26 +656,99 @@ fun PredictiveMaintenanceCard(
   }
 
   if (showAddLog) {
+    val cats = listOf("TIRE", "BRAKE", "BATTERY", "BEARING", "SUSPENSION", "CONTROLLER", "MOTOR", "FIRMWARE", "OTHER")
+    val chosenVehicle = vehicles.firstOrNull { it.id == logVehicleId } ?: vehicle
     AlertDialog(
       onDismissRequest = { showAddLog = false },
       title = { Text("Record Barn Service Log") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(value = logComp, onValueChange = { logComp = it }, label = { Text("Component (e.g. Rear Knobby Tire)") })
-          OutlinedTextField(value = logNotes, onValueChange = { logNotes = it }, label = { Text("Work Performed / Notes") })
-          OutlinedTextField(value = logCostStr, onValueChange = { logCostStr = it }, label = { Text("Parts Cost USD") })
+          if (vehicles.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              items(vehicles, key = { it.id }) { v ->
+                FilterChip(
+                  selected = chosenVehicle?.id == v.id,
+                  onClick = { logVehicleId = v.id },
+                  label = { Text(v.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                )
+              }
+            }
+          }
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(cats) { c ->
+              FilterChip(
+                selected = logCategory == c,
+                onClick = { logCategory = c },
+                label = { Text(c, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              )
+            }
+          }
+          OutlinedTextField(
+            value = logComp,
+            onValueChange = { logComp = it },
+            label = { Text("Component (e.g. Rear Knobby Tire)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("service_log_comp_input"),
+          )
+          OutlinedTextField(
+            value = logPartSummary,
+            onValueChange = { logPartSummary = it },
+            label = { Text("Part Model / Spec (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("service_log_part_input"),
+          )
+          OutlinedTextField(
+            value = logCostStr,
+            onValueChange = { logCostStr = it },
+            label = { Text("Parts Cost USD") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("service_log_cost_input"),
+          )
+          OutlinedTextField(
+            value = logVendorUrl,
+            onValueChange = { logVendorUrl = it },
+            label = { Text("Vendor Link https://... (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("service_log_url_input"),
+          )
+          OutlinedTextField(
+            value = logNotes,
+            onValueChange = { logNotes = it },
+            label = { Text("Work Performed / Notes") },
+            modifier = Modifier.fillMaxWidth().testTag("service_log_notes_input"),
+          )
         }
       },
       confirmButton = {
-        Button(onClick = {
-          onAddServiceLog(logComp.ifBlank { "General Barn Service" }, logNotes, logCostStr.toDoubleOrNull() ?: 0.0)
-          playCue(VoiceAudioManager.TouchCue.ACTION_CONFIRM)
-          Toast.makeText(ctx, "Service log recorded!", Toast.LENGTH_SHORT).show()
-          logComp = ""
-          logNotes = ""
-          logCostStr = ""
-          showAddLog = false
-        }) { Text("Log Service") }
+        Button(
+          onClick = {
+            val comp = logComp.ifBlank { "General Barn Service" }
+            val cost = logCostStr.toDoubleOrNull() ?: 0.0
+            if (onAddServiceLogRich != null) {
+              onAddServiceLogRich(
+                comp,
+                logNotes,
+                cost,
+                chosenVehicle?.id.orEmpty(),
+                chosenVehicle?.name.orEmpty(),
+                logCategory,
+                logPartSummary,
+                logVendorUrl,
+              )
+            } else {
+              onAddServiceLog(comp, logNotes, cost)
+            }
+            playCue(VoiceAudioManager.TouchCue.ACTION_CONFIRM)
+            Toast.makeText(ctx, "Service log recorded!", Toast.LENGTH_SHORT).show()
+            logComp = ""
+            logNotes = ""
+            logCostStr = ""
+            logPartSummary = ""
+            logVendorUrl = ""
+            showAddLog = false
+          },
+          modifier = Modifier.testTag("confirm_service_log_button"),
+        ) { Text("Log Service") }
       },
       dismissButton = { TextButton(onClick = { showAddLog = false }) { Text("Cancel") } },
     )

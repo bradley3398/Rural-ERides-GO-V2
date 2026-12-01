@@ -1418,4 +1418,418 @@ class CommunityRepository(
       handleFirestoreError(e, OperationType.CREATE, "youtube_engagements/$videoId/comments")
       Result.failure(e)
     }
+
+  // --------------------------------------------------------------------------
+  // GROUP RIDE CONVOYS & LIVE SOS ALERTS
+  // --------------------------------------------------------------------------
+  fun observeMyActiveConvoys(): Flow<List<RideConvoy>> {
+    val uid = auth.currentUser?.uid ?: return kotlinx.coroutines.flow.flowOf(emptyList())
+    return db.collection("convoys")
+      .whereArrayContains("memberUids", uid)
+      .snapshots()
+      .map { snap ->
+        snap
+          .toObjects(RideConvoy::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          .filter { !it.status.equals("ENDED", ignoreCase = true) }
+          .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+      }
+  }
+
+  fun observeConvoy(convoyId: String): Flow<RideConvoy?> =
+    db.collection("convoys")
+      .document(convoyId)
+      .snapshots()
+      .map { snap ->
+        if (!snap.exists()) null
+        else snap.toObject(RideConvoy::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+      }
+
+  fun observeConvoyMembers(convoyId: String): Flow<List<ConvoyMemberState>> {
+    val uid = auth.currentUser?.uid ?: return kotlinx.coroutines.flow.flowOf(emptyList())
+    return db.collection("convoys")
+      .document(convoyId)
+      .collection("members")
+      .whereArrayContains("memberUids", uid)
+      .snapshots()
+      .map { snap ->
+        snap
+          .toObjects(ConvoyMemberState::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          .sortedByDescending { it.role == "LEADER" }
+      }
+  }
+
+  fun observeConvoySosAlerts(convoyId: String): Flow<List<ConvoySosAlert>> {
+    val uid = auth.currentUser?.uid ?: return kotlinx.coroutines.flow.flowOf(emptyList())
+    return db.collection("convoys")
+      .document(convoyId)
+      .collection("sos_alerts")
+      .whereArrayContains("memberUids", uid)
+      .snapshots()
+      .map { snap ->
+        snap
+          .toObjects(ConvoySosAlert::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          .filter { !it.resolved }
+          .sortedByDescending { it.createdAt?.seconds ?: 0L }
+      }
+  }
+
+  suspend fun createConvoy(
+    title: String,
+    leaderCallsign: String,
+    activeTrailName: String = "",
+    lat: Double = 0.0,
+    lng: Double = 0.0,
+  ): Result<RideConvoy> =
+    try {
+      if (isTestLab()) {
+        return Result.success(
+          RideConvoy(
+            id = "conv_testlab",
+            joinCode = "VOLT99",
+            title = title,
+            leaderUid = "testlab_uid",
+            leaderCallsign = leaderCallsign.ifBlank { "TrailLead" },
+            memberUids = listOf("testlab_uid"),
+            status = "STAGING",
+          )
+        )
+      }
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(leaderCallsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set your pilot callsign first before creating a convoy."))
+      }
+      val joinCode =
+        ("R" + UUID.randomUUID().toString().replace("-", "").uppercase().take(5))
+      val convoyId = "conv_${UUID.randomUUID().toString().take(8)}"
+      val cleanTitle = title.trim().take(60).ifBlank { "$safeCallsign Convoy" }
+      val cleanLat = lat.coerceIn(-90.0, 90.0)
+      val cleanLng = lng.coerceIn(-180.0, 180.0)
+      val regroupLabel = if (cleanLat != 0.0 || cleanLng != 0.0) "Staging Trailhead" else ""
+      db.collection("convoys")
+        .document(convoyId)
+        .set(
+          mapOf(
+            "joinCode" to joinCode,
+            "title" to cleanTitle,
+            "leaderUid" to uid,
+            "leaderCallsign" to safeCallsign,
+            "sweepUid" to "",
+            "memberUids" to listOf(uid),
+            "regroupLat" to cleanLat,
+            "regroupLng" to cleanLng,
+            "regroupLabel" to regroupLabel,
+            "activeTrailName" to activeTrailName.trim().take(80),
+            "status" to "STAGING",
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        )
+        .await()
+
+      publishConvoyMemberState(
+        convoyId = convoyId,
+        callsign = safeCallsign,
+        role = "LEADER",
+        lat = cleanLat,
+        lng = cleanLng,
+        speedKmh = 0.0,
+        headingDeg = 0.0,
+        batteryPct = 100,
+        statusFlare = "ROLLING",
+      )
+
+      Result.success(
+        RideConvoy(
+          id = convoyId,
+          joinCode = joinCode,
+          title = cleanTitle,
+          leaderUid = uid,
+          leaderCallsign = safeCallsign,
+          sweepUid = "",
+          memberUids = listOf(uid),
+          regroupLat = cleanLat,
+          regroupLng = cleanLng,
+          regroupLabel = regroupLabel,
+          activeTrailName = activeTrailName.trim().take(80),
+          status = "STAGING",
+        )
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, "convoys")
+      Result.failure(e)
+    }
+
+  suspend fun joinConvoyByCode(
+    joinCode: String,
+    callsign: String,
+    lat: Double = 0.0,
+    lng: Double = 0.0,
+    batteryPct: Int = 100,
+  ): Result<RideConvoy> =
+    try {
+      val cleanCode = joinCode.trim().uppercase().replace(Regex("[^A-Z0-9\\-]"), "")
+      if (cleanCode.length !in 4..16) {
+        return Result.failure(IllegalArgumentException("Enter a valid convoy join code (4-16 chars)."))
+      }
+      val uid = requireVerifiedEmailUid()
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) {
+        return Result.failure(IllegalStateException("Set your pilot callsign before joining a convoy."))
+      }
+      val query =
+        db.collection("convoys")
+          .whereEqualTo("joinCode", cleanCode)
+          .limit(1)
+          .get()
+          .await()
+      val doc = query.documents.firstOrNull()
+        ?: return Result.failure(IllegalStateException("No active convoy found for code $cleanCode."))
+      val convoy =
+        doc.toObject(RideConvoy::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          ?: return Result.failure(IllegalStateException("Unable to read convoy."))
+      if (convoy.status.equals("ENDED", ignoreCase = true)) {
+        return Result.failure(IllegalStateException("Convoy '$cleanCode' has already ended."))
+      }
+      if (uid !in convoy.memberUids) {
+        val nextMembers = convoy.memberUids + uid
+        doc.reference
+          .update(
+            mapOf(
+              "memberUids" to nextMembers,
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          )
+          .await()
+      }
+      val role =
+        when (uid) {
+          convoy.leaderUid -> "LEADER"
+          convoy.sweepUid -> "SWEEP"
+          else -> "RIDER"
+        }
+      publishConvoyMemberState(
+        convoyId = convoy.id,
+        callsign = safeCallsign,
+        role = role,
+        lat = lat,
+        lng = lng,
+        speedKmh = 0.0,
+        headingDeg = 0.0,
+        batteryPct = batteryPct,
+        statusFlare = "ROLLING",
+      )
+      Result.success(if (uid in convoy.memberUids) convoy else convoy.copy(memberUids = convoy.memberUids + uid))
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "convoys")
+      Result.failure(e)
+    }
+
+  suspend fun leaveConvoy(convoyId: String): Result<Unit> =
+    try {
+      if (isTestLab()) return Result.success(Unit)
+      val uid = requireVerifiedEmailUid()
+      val ref = db.collection("convoys").document(convoyId)
+      val snap = ref.get().await()
+      if (!snap.exists()) return Result.success(Unit)
+      val convoy = snap.toObject(RideConvoy::class.java)
+      if (convoy != null) {
+        if (convoy.leaderUid == uid) {
+          if (!convoy.status.equals("ENDED", ignoreCase = true)) {
+            ref.update(mapOf("status" to "ENDED", "updatedAt" to FieldValue.serverTimestamp())).await()
+          }
+        } else if (uid in convoy.memberUids) {
+          ref.update(
+            mapOf(
+              "memberUids" to convoy.memberUids.filterNot { it == uid },
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          ).await()
+        }
+      }
+      runCatching { ref.collection("members").document(uid).delete().await() }
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "convoys/$convoyId")
+      Result.failure(e)
+    }
+
+  suspend fun updateConvoyControl(
+    convoyId: String,
+    status: String? = null,
+    sweepUid: String? = null,
+    regroupLat: Double? = null,
+    regroupLng: Double? = null,
+    regroupLabel: String? = null,
+    activeTrailName: String? = null,
+  ): Result<Unit> =
+    try {
+      if (isTestLab()) return Result.success(Unit)
+      val uid = requireVerifiedEmailUid()
+      val ref = db.collection("convoys").document(convoyId)
+      val snap = ref.get().await()
+      val convoy = snap.toObject(RideConvoy::class.java)
+        ?: return Result.failure(IllegalStateException("Convoy no longer exists."))
+      if (convoy.leaderUid != uid) {
+        return Result.failure(IllegalStateException("Only the convoy leader can update convoy controls."))
+      }
+      val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+      if (status != null && status in listOf("STAGING", "ROLLING", "PAUSED", "ENDED")) {
+        updates["status"] = status
+      }
+      if (sweepUid != null) updates["sweepUid"] = sweepUid.take(128)
+      if (regroupLat != null) updates["regroupLat"] = regroupLat.coerceIn(-90.0, 90.0)
+      if (regroupLng != null) updates["regroupLng"] = regroupLng.coerceIn(-180.0, 180.0)
+      if (regroupLabel != null) updates["regroupLabel"] = regroupLabel.trim().take(80)
+      if (activeTrailName != null) updates["activeTrailName"] = activeTrailName.trim().take(80)
+      ref.update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, "convoys/$convoyId")
+      Result.failure(e)
+    }
+
+  suspend fun publishConvoyMemberState(
+    convoyId: String,
+    callsign: String,
+    role: String,
+    lat: Double,
+    lng: Double,
+    speedKmh: Double,
+    headingDeg: Double,
+    batteryPct: Int,
+    statusFlare: String,
+  ): Result<Unit> =
+    try {
+      if (isTestLab()) return Result.success(Unit)
+      val uid = requireVerifiedEmailUid()
+      val parentSnap = db.collection("convoys").document(convoyId).get().await()
+      val convoy = parentSnap.toObject(RideConvoy::class.java)
+        ?: return Result.failure(IllegalStateException("Convoy closed."))
+      if (uid !in convoy.memberUids) {
+        return Result.failure(IllegalStateException("You are not a member of this convoy."))
+      }
+      val safeCallsign = resolveSafeCallsign(callsign)
+      if (safeCallsign.isBlank()) return Result.failure(IllegalStateException("Missing pilot callsign."))
+      val cleanRole =
+        when {
+          uid == convoy.leaderUid -> "LEADER"
+          uid == convoy.sweepUid -> "SWEEP"
+          role in listOf("LEADER", "SWEEP", "RIDER") -> role
+          else -> "RIDER"
+        }
+      val cleanFlare =
+        if (statusFlare in listOf("ROLLING", "REGROUP", "TECH", "LOW_BAT", "SOS")) statusFlare else "ROLLING"
+      val memberRef = db.collection("convoys").document(convoyId).collection("members").document(uid)
+      val memberSnap = memberRef.get().await()
+      val payload =
+        mapOf(
+          "userId" to uid,
+          "convoyId" to convoyId,
+          "memberUids" to convoy.memberUids,
+          "callsign" to safeCallsign,
+          "role" to cleanRole,
+          "lat" to lat.coerceIn(-90.0, 90.0),
+          "lng" to lng.coerceIn(-180.0, 180.0),
+          "speedKmh" to speedKmh.coerceIn(0.0, 250.0),
+          "headingDeg" to headingDeg.coerceIn(0.0, 360.0),
+          "batteryPct" to batteryPct.coerceIn(0, 100),
+          "statusFlare" to cleanFlare,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      if (!memberSnap.exists()) {
+        memberRef.set(payload + ("createdAt" to FieldValue.serverTimestamp())).await()
+      } else {
+        memberRef.update(payload).await()
+      }
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "convoys/$convoyId/members")
+      Result.failure(e)
+    }
+
+  suspend fun broadcastConvoySosAlert(
+    convoyId: String,
+    senderCallsign: String,
+    triggerType: String,
+    reason: String,
+    lat: Double,
+    lng: Double,
+    batteryPct: Int,
+    peakG: Double,
+  ): Result<String> =
+    try {
+      if (isTestLab()) return Result.success("sos_testlab")
+      val uid = requireVerifiedEmailUid()
+      val parentSnap = db.collection("convoys").document(convoyId).get().await()
+      val convoy = parentSnap.toObject(RideConvoy::class.java)
+        ?: return Result.failure(IllegalStateException("Convoy not found."))
+      if (uid !in convoy.memberUids) {
+        return Result.failure(IllegalStateException("Not a member of this convoy."))
+      }
+      val safeCallsign = resolveSafeCallsign(senderCallsign)
+      val cleanTrigger = if (triggerType == "AUTO_IMPACT") "AUTO_IMPACT" else "MANUAL_SOS"
+      val aid = "sos_${UUID.randomUUID().toString().take(8)}"
+      db.collection("convoys")
+        .document(convoyId)
+        .collection("sos_alerts")
+        .document(aid)
+        .set(
+          mapOf(
+            "convoyId" to convoyId,
+            "senderUid" to uid,
+            "senderCallsign" to safeCallsign,
+            "memberUids" to convoy.memberUids,
+            "triggerType" to cleanTrigger,
+            "reason" to reason.trim().take(240).ifBlank { "Emergency SOS triggered" },
+            "lat" to lat.coerceIn(-90.0, 90.0),
+            "lng" to lng.coerceIn(-180.0, 180.0),
+            "batteryPct" to batteryPct.coerceIn(0, 100),
+            "peakG" to peakG.coerceIn(0.0, 50.0),
+            "resolved" to false,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        )
+        .await()
+      Result.success(aid)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, "convoys/$convoyId/sos_alerts")
+      Result.failure(e)
+    }
+
+  suspend fun resolveConvoySosAlert(convoyId: String, alertId: String): Result<Unit> =
+    try {
+      if (isTestLab()) return Result.success(Unit)
+      requireVerifiedEmailUid()
+      db.collection("convoys")
+        .document(convoyId)
+        .collection("sos_alerts")
+        .document(alertId)
+        .update(
+          mapOf(
+            "resolved" to true,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        )
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, "convoys/$convoyId/sos_alerts/$alertId")
+      Result.failure(e)
+    }
 }

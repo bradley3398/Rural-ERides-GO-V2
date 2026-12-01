@@ -9,21 +9,29 @@ import com.example.ai.ErrorCodeDiagResult
 import com.example.ai.GeminiAiRepository
 import com.example.ai.GeminiModelCatalog
 import com.example.ai.UpgradeCompatibilityResult
+import com.example.core.BuildSimulationOutput
+import com.example.core.CustomPevBuildEngine
 import com.example.core.LiveCloudServices
+import com.example.data.CustomPevBuild
+import com.example.data.LocalRiderVault
 import com.example.data.MechanicDiagMessage
 import com.example.data.PevCatalogData
 import com.example.data.PevPartItem
 import com.example.data.PevSpecRecord
 import com.example.data.PevStoreDirectory
+import com.example.data.RiderRepository
 import com.example.data.UiState
 import com.example.data.VisionAnomalyBox
 import com.example.data.YouTubeVideoItem
 import java.util.UUID
 import com.example.core.ReminderScheduler
 import com.example.data.SettingsStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -197,8 +205,164 @@ class MechanicViewModel(application: Application) : AndroidViewModel(application
 
   private val stockVerifySemaphore = Semaphore(4)
 
+  // CUSTOM PEV BUILD STUDIO STATE
+  private val riderRepo = RiderRepository(ctx)
+  private val localVault = LocalRiderVault(ctx)
+  private var boundBuildUid: String = "local_pilot"
+  private var boundBuildFb: Boolean = false
+  private var buildObserverJob: Job? = null
+
+  private val _draftBuild =
+    MutableStateFlow(
+      CustomPevBuildEngine.applySimulation(
+        CustomPevBuild(
+          name = "Custom 20S6P Trail Build",
+          category = "SCOOTER",
+          seriesCount = 20,
+          parallelCount = 6,
+          cellModel = "21700 Molicel P45B",
+          bmsContinuousAmps = 160.0,
+          controllerModel = "VESC 100/250",
+          controllerMaxVoltage = 100.0,
+          controllerPhaseAmps = 350.0,
+          controllerBatteryAmps = 150.0,
+          motorModel = "60H Dual / Single Hub",
+          motorKv = 28.0,
+          motorWatts = 5000,
+          gearRatio = 1.0,
+          wheelDiameterIn = 11.0,
+          tireSpec = "11-inch CST Knobby",
+          brakeSpec = "4-Piston Hydraulic 203mm",
+        )
+      )
+    )
+  val draftBuild: StateFlow<CustomPevBuild> = _draftBuild.asStateFlow()
+
+  private val _buildSimulation =
+    MutableStateFlow(CustomPevBuildEngine.simulate(_draftBuild.value))
+  val buildSimulation: StateFlow<BuildSimulationOutput> = _buildSimulation.asStateFlow()
+
+  private val _savedBuilds = MutableStateFlow<List<CustomPevBuild>>(emptyList())
+  val savedBuilds: StateFlow<List<CustomPevBuild>> = _savedBuilds.asStateFlow()
+
+  private val _buildStatusMsg = MutableStateFlow("")
+  val buildStatusMsg: StateFlow<String> = _buildStatusMsg.asStateFlow()
+
   init {
     loadPersistedHistory()
+  }
+
+  fun bindUser(uid: String?, firebaseAuthenticated: Boolean = true) {
+    val effectiveUid = uid?.ifBlank { "local_pilot" } ?: "local_pilot"
+    val effectiveFb = firebaseAuthenticated && !uid.isNullOrBlank()
+    if (effectiveUid == boundBuildUid && effectiveFb == boundBuildFb && buildObserverJob != null) return
+    boundBuildUid = effectiveUid
+    boundBuildFb = effectiveFb
+    buildObserverJob?.cancel()
+    buildObserverJob =
+      viewModelScope.launch {
+        _savedBuilds.value = localVault.loadCustomBuilds(effectiveUid)
+        if (effectiveFb) {
+          riderRepo
+            .observeCustomBuilds(effectiveUid)
+            .catch { e ->
+              if (e is CancellationException) throw e
+            }
+            .collect { cloud ->
+              _savedBuilds.value = cloud
+              localVault.saveCustomBuilds(effectiveUid, cloud)
+            }
+        }
+      }
+  }
+
+  fun updateDraftBuild(transform: (CustomPevBuild) -> CustomPevBuild) {
+    val updated = CustomPevBuildEngine.applySimulation(transform(_draftBuild.value))
+    _draftBuild.value = updated
+    _buildSimulation.value = CustomPevBuildEngine.simulate(updated)
+  }
+
+  fun seedDraftFromPreset(spec: PevSpecRecord) {
+    val seeded = CustomPevBuildEngine.seedFromSpec(spec, userId = boundBuildUid)
+    _draftBuild.value = seeded
+    _buildSimulation.value = CustomPevBuildEngine.simulate(seeded)
+    _buildStatusMsg.value = "Seeded Build Studio from ${spec.brand} ${spec.name}."
+  }
+
+  fun loadSavedBuild(build: CustomPevBuild) {
+    val synced = CustomPevBuildEngine.applySimulation(build)
+    _draftBuild.value = synced
+    _buildSimulation.value = CustomPevBuildEngine.simulate(synced)
+    _buildStatusMsg.value = "Loaded '${build.name}' into Build Studio."
+  }
+
+  fun saveDraftBuild() {
+    val uid = boundBuildUid.ifBlank { "local_pilot" }
+    viewModelScope.launch {
+      val simulated = CustomPevBuildEngine.applySimulation(_draftBuild.value)
+      val bid = simulated.id.ifBlank { "build_${UUID.randomUUID().toString().take(8)}" }
+      val toSave = simulated.copy(id = bid, userId = uid)
+      _draftBuild.value = toSave
+      _buildSimulation.value = CustomPevBuildEngine.simulate(toSave)
+
+      val nextLocal = listOf(toSave) + _savedBuilds.value.filterNot { it.id == bid }
+      _savedBuilds.value = nextLocal
+      localVault.saveCustomBuilds(uid, nextLocal)
+
+      if (boundBuildFb) {
+        val res = riderRepo.saveCustomBuild(uid, toSave)
+        res.onSuccess {
+          _buildStatusMsg.value = "Saved '${toSave.name}' to cloud garage."
+        }.onFailure { err ->
+          _buildStatusMsg.value = "Saved locally (cloud sync queued: ${err.message ?: "offline"})."
+        }
+      } else {
+        _buildStatusMsg.value = "Saved '${toSave.name}' to local workshop vault."
+      }
+    }
+  }
+
+  fun deleteCustomBuild(buildId: String) {
+    val uid = boundBuildUid.ifBlank { "local_pilot" }
+    viewModelScope.launch {
+      val next = _savedBuilds.value.filterNot { it.id == buildId }
+      _savedBuilds.value = next
+      localVault.saveCustomBuilds(uid, next)
+      if (_draftBuild.value.id == buildId) {
+        _draftBuild.value = _draftBuild.value.copy(id = "", deployedVehicleId = "")
+      }
+      if (boundBuildFb) {
+        riderRepo.deleteCustomBuild(uid, buildId)
+      }
+      _buildStatusMsg.value = "Custom build deleted."
+    }
+  }
+
+  fun markBuildDeployed(buildId: String, vehicleId: String) {
+    val uid = boundBuildUid.ifBlank { "local_pilot" }
+    viewModelScope.launch {
+      val updatedDraft =
+        if (_draftBuild.value.id == buildId || buildId.isBlank()) {
+          _draftBuild.value.copy(deployedVehicleId = vehicleId)
+        } else {
+          _draftBuild.value
+        }
+      _draftBuild.value = updatedDraft
+      if (buildId.isNotBlank()) {
+        val next = _savedBuilds.value.map { b -> if (b.id == buildId) b.copy(deployedVehicleId = vehicleId) else b }
+        _savedBuilds.value = next
+        localVault.saveCustomBuilds(uid, next)
+        val target = next.firstOrNull { it.id == buildId }
+        if (boundBuildFb && target != null) {
+          riderRepo.saveCustomBuild(uid, target)
+        }
+      }
+      _buildStatusMsg.value = "Build deployed to active Garage fleet."
+    }
+  }
+
+  fun clearBuildStatus() {
+    _buildStatusMsg.value = ""
   }
 
   private fun loadPersistedHistory() {

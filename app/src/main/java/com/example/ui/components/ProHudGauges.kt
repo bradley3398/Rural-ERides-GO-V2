@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -71,19 +73,23 @@ fun LiveHudCompassTape(
   pitchDeg: Float = 0f,
   rollDeg: Float = 0f,
 ) {
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val norm = ((bearingDeg % 360f) + 360f) % 360f
   val degInt = norm.roundToInt() % 360
   val cardinal = headingCardinalText(norm)
   val chrome = LocalTacticalChrome.current
   val onSurface = MaterialTheme.colorScheme.onSurface
-  val surfaceTint = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-  val borderTint = accent.copy(alpha = 0.45f)
+  val borderTint = accent.copy(alpha = 0.55f)
 
-  Surface(
-    color = surfaceTint,
-    shape = chrome.smallShape,
-    border = BorderStroke(chrome.buttonBorderWidth, borderTint),
-    modifier = modifier.fillMaxWidth().height(36.dp).testTag("hud_live_compass_tape"),
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .height(38.dp)
+        .clip(chrome.smallShape)
+        .hardwareHousingSurface(alloyBrush, cornerRadius = 8.dp, textureAlpha = 0.62f, accentRim = accent)
+        .border(chrome.buttonBorderWidth, borderTint, chrome.smallShape)
+        .testTag("hud_live_compass_tape"),
   ) {
     Row(
       modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -214,13 +220,30 @@ fun SuperbikeTachHud(
   secondary: Color,
   surfaceBg: Color,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val chrome = LocalTacticalChrome.current
   val peakFrac = ((formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit)) / 60.0).toFloat().coerceIn(0f, 1f)
-  Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 18.dp, textureAlpha = 0.78f, accentRim = accent)
+        .border(1.8.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+        .padding(6.dp),
   ) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(12.dp))
+          .background(Color(0xFF060911))
+          .lcdGlassOptics(cornerRadius = 12.dp, glareAlpha = 0.085f, showPolarizerGrid = false, backlightEdgeTint = accent)
+          .padding(horizontal = 10.dp, vertical = 8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
     // Top Shift-Light LED Strip + Lean Pill
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -324,6 +347,7 @@ fun SuperbikeTachHud(
         }
       }
     }
+    }
   }
 }
 
@@ -338,32 +362,44 @@ fun F1TelemetryWheelHud(
   secondary: Color,
   surfaceBg: Color,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val chrome = LocalTacticalChrome.current
-  Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(20.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 20.dp, textureAlpha = 0.85f, accentRim = accent)
+        .border(2.dp, Color(0xFF3B475C), RoundedCornerShape(20.dp))
+        .padding(10.dp),
   ) {
-    // 15 Sequential F1 Shift LEDs (5 Green -> 5 Red -> 5 Blue)
-    Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
-      val leds = 15
-      val spacing = size.width / leds
-      for (i in 0 until leds) {
-        val active = i.toFloat() / leds < progress
-        val ledColor =
-          when {
-            !active -> surfaceBg
-            i < 5 -> Color(0xFF22C55E)
-            i < 10 -> Color(0xFFFF3B30)
-            else -> Color(0xFF38BDF8)
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      // 15 Sequential F1 Shift LEDs (5 Green -> 5 Red -> 5 Blue) with phosphor halo
+      Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+        val leds = 15
+        val spacing = size.width / leds
+        for (i in 0 until leds) {
+          val active = i.toFloat() / leds < progress
+          val ledColor =
+            when {
+              !active -> surfaceBg
+              i < 5 -> Color(0xFF22C55E)
+              i < 10 -> Color(0xFFFF3B30)
+              else -> Color(0xFF38BDF8)
+            }
+          val ctr = Offset(spacing * i + spacing / 2f, size.height / 2f)
+          if (active) {
+            drawCircle(color = ledColor.copy(alpha = 0.28f), radius = 9.dp.toPx(), center = ctr)
           }
-        drawCircle(
-          color = ledColor,
-          radius = 6.5.dp.toPx(),
-          center = Offset(spacing * i + spacing / 2f, size.height / 2f),
-        )
+          drawCircle(color = ledColor, radius = 6.dp.toPx(), center = ctr)
+          drawCircle(color = Color.White.copy(alpha = if (active) 0.45f else 0.1f), radius = 2.dp.toPx(), center = Offset(ctr.x - 1.5f, ctr.y - 1.5f))
+        }
       }
-    }
 
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -448,6 +484,7 @@ fun F1TelemetryWheelHud(
         }
       }
     }
+    }
   }
 }
 
@@ -459,14 +496,27 @@ fun FighterJetHud(
   settings: MasterSettings,
   accent: Color,
 ) {
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val chrome = LocalTacticalChrome.current
   val hudGreen = if (settings.nightVisionMode) accent else Color(0xFF39FF14)
   Box(
     modifier =
       Modifier
         .fillMaxWidth()
-        .height(176.dp)
-        .background(Color(0xE0040B07), chrome.cardShape),
+        .height(186.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .hardwareHousingSurface(alloyBrush, cornerRadius = 16.dp, textureAlpha = 0.65f, accentRim = hudGreen)
+        .border(2.dp, hudGreen.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+        .padding(6.dp),
+  ) {
+  Box(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .clip(RoundedCornerShape(11.dp))
+        .background(Color(0xE8040B07))
+        .lcdGlassOptics(cornerRadius = 11.dp, glareAlpha = 0.12f, showPolarizerGrid = false, backlightEdgeTint = hudGreen),
     contentAlignment = Alignment.Center,
   ) {
     Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
@@ -557,6 +607,7 @@ fun FighterJetHud(
       }
     }
   }
+  }
 }
 
 @Composable
@@ -570,11 +621,24 @@ fun TacticalCompassRoseHud(
   secondary: Color,
   surfaceBg: Color,
 ) {
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val norm = ((telemetry.bearingDeg % 360f) + 360f) % 360f
   val onSurface = MaterialTheme.colorScheme.onSurface
   val peakFrac = ((formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit)) / 60.0).toFloat().coerceIn(0f, 1f)
 
-  Box(contentAlignment = Alignment.Center, modifier = Modifier.size(186.dp)) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      Modifier
+        .size(196.dp)
+        .clip(RoundedCornerShape(98.dp))
+        .hardwareHousingSurface(alloyBrush, cornerRadius = 98.dp, textureAlpha = 0.62f, accentRim = accent)
+        .border(2.2.dp, Color(0xFF475569), RoundedCornerShape(98.dp))
+        .padding(7.dp)
+        .clip(RoundedCornerShape(91.dp))
+        .background(Color(0xFF070B12))
+        .lcdGlassOptics(cornerRadius = 91.dp, glareAlpha = 0.10f, showPolarizerGrid = false, backlightEdgeTint = accent),
+  ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       val cx = size.width / 2f
       val cy = size.height / 2f
@@ -678,15 +742,39 @@ fun DualTwinClusterHud(
   secondary: Color,
   surfaceBg: Color,
 ) {
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val batFrac = (telemetry.batteryPct / 100f).coerceIn(0f, 1f)
   val tickTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(22.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 22.dp, textureAlpha = 0.72f)
+        .border(2.dp, Color(0xFF3B475C), RoundedCornerShape(22.dp))
+        .padding(vertical = 8.dp, horizontal = 6.dp),
+  ) {
   Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
     horizontalArrangement = Arrangement.SpaceEvenly,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    // Left Speedometer Dial with graduated ticks
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(146.dp)) {
+    // Left Speedometer Dial with machined chrome bezel + graduated ticks
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier =
+        Modifier
+          .size(142.dp)
+          .clip(RoundedCornerShape(71.dp))
+          .hardwareHousingSurface(alloyBrush, cornerRadius = 71.dp, textureAlpha = 0.58f)
+          .border(1.8.dp, Color(0xFF475569), RoundedCornerShape(71.dp))
+          .padding(5.dp)
+          .clip(RoundedCornerShape(66.dp))
+          .background(Color(0xFF070A11))
+          .lcdGlassOptics(cornerRadius = 66.dp, glareAlpha = 0.09f, showPolarizerGrid = false),
+    ) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val r = size.minDimension * 0.42f
@@ -720,8 +808,20 @@ fun DualTwinClusterHud(
       Text("%.1f".format(formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)), fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 
-    // Right Battery & Voltage Dial with low-battery warning arc
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(146.dp)) {
+    // Right Battery & Voltage Dial with machined chrome bezel + low-battery warning arc
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier =
+        Modifier
+          .size(142.dp)
+          .clip(RoundedCornerShape(71.dp))
+          .hardwareHousingSurface(alloyBrush, cornerRadius = 71.dp, textureAlpha = 0.58f)
+          .border(1.8.dp, Color(0xFF475569), RoundedCornerShape(71.dp))
+          .padding(5.dp)
+          .clip(RoundedCornerShape(66.dp))
+          .background(Color(0xFF070A11))
+          .lcdGlassOptics(cornerRadius = 66.dp, glareAlpha = 0.09f, showPolarizerGrid = false),
+    ) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         drawArc(surfaceBg, 135f, 270f, false, style = Stroke(11f, cap = StrokeCap.Round))
         drawArc(Color(0x66FF4D6D), 135f, 54f, false, style = Stroke(11f, cap = StrokeCap.Butt))
@@ -733,6 +833,7 @@ fun DualTwinClusterHud(
         Text("${"%.1f".format(telemetry.estimatedVoltage)}V", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
+  }
   }
 }
 
@@ -747,12 +848,25 @@ fun RetroSynthWedgeHud(
   secondary: Color,
   surfaceBg: Color,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
   val chrome = LocalTacticalChrome.current
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .hardwareHousingSurface(chassisBrush, cornerRadius = 16.dp, textureAlpha = 0.65f, accentRim = Color(0xFFFF4FD8))
+        .border(2.dp, Color(0xFF4C1D95), RoundedCornerShape(16.dp))
+        .padding(6.dp),
+  ) {
   Column(
     modifier =
       Modifier
         .fillMaxWidth()
-        .background(Color(0xE00D061A), chrome.cardShape)
+        .clip(RoundedCornerShape(11.dp))
+        .background(Color(0xEB0D061A))
+        .lcdGlassOptics(cornerRadius = 11.dp, glareAlpha = 0.10f, showPolarizerGrid = true, backlightEdgeTint = Color(0xFFFF4FD8))
         .padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -801,6 +915,7 @@ fun RetroSynthWedgeHud(
       }
     }
   }
+  }
 }
 
 /**
@@ -819,6 +934,7 @@ fun EucLeanCarvingHud(
   secondary: Color,
   surfaceBg: Color,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val chrome = LocalTacticalChrome.current
   val pwmUsedPct = (progress * 88f + (telemetry.voltageSagV.toFloat() * 1.8f)).roundToInt().coerceIn(4, 98)
   val pwmSafetyPct = (100 - pwmUsedPct).coerceIn(2, 96)
@@ -837,14 +953,24 @@ fun EucLeanCarvingHud(
       else -> "MED"
     }
 
-  Surface(
-    color = Color(0xFF070B12),
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(2.dp, pwmAlertColor.copy(alpha = 0.65f)),
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 18.dp, textureAlpha = 0.78f, accentRim = pwmAlertColor)
+        .border(2.dp, pwmAlertColor.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+        .padding(6.dp),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(10.dp),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(13.dp))
+          .background(Color(0xFF070B12))
+          .lcdGlassOptics(cornerRadius = 13.dp, glareAlpha = 0.095f, showPolarizerGrid = false, backlightEdgeTint = pwmAlertColor)
+          .padding(10.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

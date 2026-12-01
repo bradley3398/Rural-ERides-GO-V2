@@ -41,18 +41,37 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "TelemetryEngine"
 
+internal enum class CrashDetectionStage {
+  IDLE,
+  IMPACT_DETECTED,
+  TUMBLE_CONFIRMED,
+  IMMOBILITY_WATCH,
+}
+
 internal class CrashImpactDetector(
   private val gracePeriodMs: Long = 3_000L,
   private val sampleWindowMs: Long = 350L,
   private val cooldownMs: Long = 5_000L,
+  private val tumbleWindowMs: Long = 2_500L,
+  private val immobilityDurationMs: Long = 3_500L,
 ) {
   private var consecutiveHighSamples = 0
   private var firstHighSampleMs = 0L
   private var cooldownUntilMs = 0L
 
+  // 3-Stage smart SOS state
+  var currentStage: CrashDetectionStage = CrashDetectionStage.IDLE
+    private set
+  private var lastMovingSpeedMs: Long = 0L
+  private var impactTimestampMs: Long = 0L
+  private var immobilityStartMs: Long = 0L
+
   fun reset(nowMs: Long = System.currentTimeMillis(), applyCooldown: Boolean = false) {
     consecutiveHighSamples = 0
     firstHighSampleMs = 0L
+    currentStage = CrashDetectionStage.IDLE
+    impactTimestampMs = 0L
+    immobilityStartMs = 0L
     if (applyCooldown) {
       cooldownUntilMs = nowMs + cooldownMs
     }
@@ -94,6 +113,115 @@ internal class CrashImpactDetector(
       firstHighSampleMs = 0L
     }
     return confirmed
+  }
+
+  /**
+   * Smart 3-Stage Crash Detection Pipeline:
+   * 1) Pre-Impact Speed Gate (>= 10 km/h within last 6s when GPS fix active) + High-G Impact Spike
+   * 2) Secondary Tumble/Tilt (|pitch| >= 55° OR |roll| >= 55° OR gyro >= 180°/s)
+   * 3) Post-Crash Immobility (< 4 km/h & near 1G for >= 3.5s)
+   */
+  fun evaluate3StageSample(
+    recording: Boolean,
+    gForce: Float,
+    thresholdG: Float,
+    rideStartTimeMs: Long,
+    speedKmh: Double,
+    hasGpsSpeedFix: Boolean,
+    pitchDeg: Float,
+    rollDeg: Float,
+    maxGyroDps: Float,
+    nowMs: Long = System.currentTimeMillis(),
+  ): Boolean {
+    if (!recording || rideStartTimeMs <= 0L) {
+      lastMovingSpeedMs = 0L
+      reset()
+      return false
+    }
+    if (nowMs - rideStartTimeMs < gracePeriodMs || nowMs < cooldownUntilMs) {
+      if (hasGpsSpeedFix && speedKmh >= 10.0) {
+        lastMovingSpeedMs = nowMs
+      }
+      consecutiveHighSamples = 0
+      return false
+    }
+
+    if (hasGpsSpeedFix && speedKmh >= 10.0) {
+      lastMovingSpeedMs = nowMs
+    }
+
+    val effectiveThreshold = thresholdG.coerceIn(6.0f, 15.0f)
+    val speedGatePassed =
+      if (hasGpsSpeedFix) (lastMovingSpeedMs > 0L && (nowMs - lastMovingSpeedMs) <= 6_000L) || speedKmh >= 10.0
+      else true
+
+    when (currentStage) {
+      CrashDetectionStage.IDLE -> {
+        if (gForce >= effectiveThreshold && speedGatePassed) {
+          if (consecutiveHighSamples == 0 || (nowMs - firstHighSampleMs) > sampleWindowMs) {
+            consecutiveHighSamples = 1
+            firstHighSampleMs = nowMs
+          } else {
+            consecutiveHighSamples += 1
+          }
+          val extremeThreshold = maxOf(effectiveThreshold * 1.45f, 12.5f)
+          val impactHit = consecutiveHighSamples >= 2 || gForce >= extremeThreshold
+          if (impactHit) {
+            currentStage = CrashDetectionStage.IMPACT_DETECTED
+            impactTimestampMs = nowMs
+            consecutiveHighSamples = 0
+            firstHighSampleMs = 0L
+          }
+        } else {
+          consecutiveHighSamples = 0
+          firstHighSampleMs = 0L
+        }
+        return false
+      }
+
+      CrashDetectionStage.IMPACT_DETECTED -> {
+        val elapsedSinceImpact = nowMs - impactTimestampMs
+        if (elapsedSinceImpact > tumbleWindowMs) {
+          // Rider never tumbled/flipped — likely heavy suspension bottom-out
+          reset(nowMs = nowMs, applyCooldown = false)
+          return false
+        }
+        val tumbled =
+          kotlin.math.abs(pitchDeg) >= 55f ||
+            kotlin.math.abs(rollDeg) >= 55f ||
+            maxGyroDps >= 180f
+        if (tumbled) {
+          currentStage = CrashDetectionStage.IMMOBILITY_WATCH
+          immobilityStartMs = nowMs
+        }
+        return false
+      }
+
+      CrashDetectionStage.TUMBLE_CONFIRMED -> {
+        currentStage = CrashDetectionStage.IMMOBILITY_WATCH
+        immobilityStartMs = nowMs
+        return false
+      }
+
+      CrashDetectionStage.IMMOBILITY_WATCH -> {
+        // Rider picked rig back up and rode away (> 6 km/h) -> cancel alert
+        if (hasGpsSpeedFix && speedKmh >= 6.0) {
+          reset(nowMs = nowMs, applyCooldown = false)
+          return false
+        }
+        val settled = gForce in 0.65f..1.55f && maxGyroDps < 55f
+        if (!settled) {
+          // Still rolling/tumbling — restart settled immobility timer
+          immobilityStartMs = nowMs
+          return false
+        }
+        if ((nowMs - immobilityStartMs) >= immobilityDurationMs) {
+          reset(nowMs = nowMs, applyCooldown = true)
+          return true
+        }
+        return false
+      }
+    }
   }
 }
 
@@ -394,6 +522,7 @@ class TelemetryEngine(context: Context) {
         localFallbackProcessor = null
 
         ahrsService.processor.updateCrashConfig(crashThresholdG)
+        ahrsService.processor.updateGpsKinematics(_telemetry.value.speedKmh, _telemetry.value.lat != 0.0 || _telemetry.value.lng != 0.0)
         if (_telemetry.value.recording) {
           ahrsService.processor.setRideRecordingState(true, rideStartTimeMs)
         }
@@ -892,6 +1021,7 @@ class TelemetryEngine(context: Context) {
       }
 
       val nextSpeedKmh = step.displaySpeedKmh
+      activeProcessor().updateGpsKinematics(nextSpeedKmh, hasFix = loc.latitude != 0.0 || loc.longitude != 0.0)
       val nextMax =
         if (step.acceptableAccuracy && nextSpeedKmh <= 200.0 && nextSpeedKmh > cur.maxSpeedKmh) {
           nextSpeedKmh

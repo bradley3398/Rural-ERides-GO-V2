@@ -751,6 +751,7 @@ data class MasterSettings(
   val lastNotifiedUpdateTag: String = "",
   val skippedUpdateTag: String = "",
   val lastUpdateCheckMs: Long = 0L,
+  val backgroundRideServiceEnabled: Boolean = true,
 ) {
   val cardCornerRadiusDp: Int
     get() =

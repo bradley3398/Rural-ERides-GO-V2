@@ -61,6 +61,7 @@ fun Ukc1ColorTftHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
   val cyanTft = Color(0xFF22D3EE)
   val magentaTft = Color(0xFFE11D74)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
@@ -69,11 +70,16 @@ fun Ukc1ColorTftHud(
   val distVal = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
   val distLbl = distUnitLabel(settings.distanceUnit).uppercase()
 
-  Surface(
-    color = Color(0xFF10131B),
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(2.5.dp, Color(0xFF334155)),
-    modifier = Modifier.fillMaxWidth().height(212.dp).padding(horizontal = 6.dp).testTag("hud_ukc1_color_tft"),
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(212.dp)
+        .padding(horizontal = 6.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .hardwareHousingSurface(carbonBrush, cornerRadius = 18.dp, textureAlpha = 0.78f, accentRim = cyanTft)
+        .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+        .testTag("hud_ukc1_color_tft"),
   ) {
     Column(
       modifier =
@@ -83,30 +89,7 @@ fun Ukc1ColorTftHud(
           .clip(RoundedCornerShape(12.dp))
           .background(Brush.verticalGradient(listOf(Color(0xFF0A0D14), Color(0xFF05070B))))
           .border(1.2.dp, Color(0xFF1F2D42), RoundedCornerShape(12.dp))
-          .drawWithContent {
-            drawContent()
-            val arSheen = Path().apply {
-              moveTo(0f, 0f)
-              lineTo(size.width * 0.44f, 0f)
-              lineTo(size.width * 0.14f, size.height)
-              lineTo(0f, size.height * 0.72f)
-              close()
-            }
-            drawPath(
-              arSheen,
-              Brush.linearGradient(
-                listOf(Color.White.copy(alpha = 0.085f), Color.Transparent),
-                start = Offset(0f, 0f),
-                end = Offset(size.width * 0.4f, size.height * 0.7f),
-              ),
-            )
-            drawLine(
-              color = Color.Black.copy(alpha = 0.55f),
-              start = Offset(0f, 1.dp.toPx()),
-              end = Offset(size.width, 1.dp.toPx()),
-              strokeWidth = 2.dp.toPx(),
-            )
-          }
+          .lcdGlassOptics(cornerRadius = 12.dp, glareAlpha = 0.095f, showPolarizerGrid = false, backlightEdgeTint = cyanTft)
           .padding(horizontal = 12.dp, vertical = 9.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -285,6 +268,8 @@ fun T8WideTftHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val neonGreen = Color(0xFF22E55A)
   val goldArc = Color(0xFFFACC15)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
@@ -297,11 +282,14 @@ fun T8WideTftHud(
     modifier = Modifier.fillMaxWidth().height(214.dp).padding(horizontal = 4.dp).testTag("hud_t8_wide_tft"),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Surface(
-      color = Color(0xFF11141B),
-      shape = RoundedCornerShape(16.dp),
-      border = BorderStroke(2.5.dp, Color(0xFF334155)),
-      modifier = Modifier.fillMaxWidth().weight(1f),
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .clip(RoundedCornerShape(16.dp))
+          .hardwareHousingSurface(chassisBrush, cornerRadius = 16.dp, textureAlpha = 0.72f, accentRim = neonGreen)
+          .border(2.2.dp, Color(0xFF334155), RoundedCornerShape(16.dp)),
     ) {
       Column(
         modifier =
@@ -311,30 +299,7 @@ fun T8WideTftHud(
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF04060A))
             .border(1.2.dp, Color(0xFF1D293B), RoundedCornerShape(10.dp))
-            .drawWithContent {
-              drawContent()
-              val arSheen = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(size.width * 0.48f, 0f)
-                lineTo(size.width * 0.16f, size.height)
-                lineTo(0f, size.height * 0.65f)
-                close()
-              }
-              drawPath(
-                arSheen,
-                Brush.linearGradient(
-                  listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
-                  start = Offset(0f, 0f),
-                  end = Offset(size.width * 0.45f, size.height * 0.68f),
-                ),
-              )
-              drawLine(
-                color = Color.Black.copy(alpha = 0.52f),
-                start = Offset(0f, 1.dp.toPx()),
-                end = Offset(size.width, 1.dp.toPx()),
-                strokeWidth = 2.dp.toPx(),
-              )
-            }
+            .lcdGlassOptics(cornerRadius = 10.dp, glareAlpha = 0.09f, showPolarizerGrid = false, backlightEdgeTint = neonGreen)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -467,8 +432,9 @@ fun T8WideTftHud(
       modifier = Modifier
         .width(56.dp)
         .height(14.dp)
-        .background(Color(0xFF1F2633), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
-        .border(1.dp, Color(0xFF3E4A5E), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)),
+        .clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
+        .hardwareHousingSurface(alloyBrush, cornerRadius = 6.dp, textureAlpha = 0.55f)
+        .border(1.dp, Color(0xFF475569), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)),
     )
   }
 }
@@ -488,6 +454,8 @@ fun M6cPortraitVaHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val chassisBrush = rememberHudMaterialBrush(HudSurfaceMaterial.MATTE_CHASSIS)
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val limeRing = Color(0xFFA3E635)
   val purplePas = Color(0xFFA78BFA)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
@@ -500,11 +468,14 @@ fun M6cPortraitVaHud(
     horizontalArrangement = Arrangement.Center,
   ) {
     // Left 3-Button Handlebar Pod (+ / ⏻ / -)
-    Surface(
-      color = Color(0xFF171B24),
-      shape = RoundedCornerShape(10.dp),
-      border = BorderStroke(1.5.dp, Color(0xFF3B4657)),
-      modifier = Modifier.width(42.dp).height(116.dp),
+    Box(
+      modifier =
+        Modifier
+          .width(42.dp)
+          .height(116.dp)
+          .clip(RoundedCornerShape(10.dp))
+          .hardwareHousingSurface(chassisBrush, cornerRadius = 10.dp, textureAlpha = 0.65f)
+          .border(1.4.dp, Color(0xFF3B4657), RoundedCornerShape(10.dp)),
     ) {
       Column(
         modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -524,11 +495,14 @@ fun M6cPortraitVaHud(
       horizontalAlignment = Alignment.CenterHorizontally,
       modifier = Modifier.width(190.dp).fillMaxHeight(),
     ) {
-      Surface(
-        color = Color(0xFF0E1118),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(2.5.dp, Color(0xFF384252)),
-        modifier = Modifier.fillMaxWidth().weight(1f),
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .clip(RoundedCornerShape(14.dp))
+            .hardwareHousingSurface(chassisBrush, cornerRadius = 14.dp, textureAlpha = 0.72f)
+            .border(2.2.dp, Color(0xFF384252), RoundedCornerShape(14.dp)),
       ) {
         Column(
           modifier =
@@ -537,15 +511,7 @@ fun M6cPortraitVaHud(
               .padding(7.dp)
               .clip(RoundedCornerShape(8.dp))
               .background(Brush.verticalGradient(listOf(Color(0xFF161D29), Color(0xFF0A0E16))))
-              .drawBehind {
-                val glare = Path().apply {
-                  moveTo(0f, 0f)
-                  lineTo(size.width * 0.45f, 0f)
-                  lineTo(0f, size.height * 0.35f)
-                  close()
-                }
-                drawPath(glare, Color.White.copy(alpha = 0.06f))
-              }
+              .lcdGlassOptics(cornerRadius = 8.dp, glareAlpha = 0.095f, showPolarizerGrid = false)
               .padding(horizontal = 9.dp, vertical = 7.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.SpaceBetween,
@@ -650,8 +616,22 @@ fun M6cPortraitVaHud(
         Modifier.width(126.dp).height(18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Box(Modifier.width(22.dp).fillMaxHeight().background(Color(0xFF1D222D), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)).border(1.dp, Color(0xFF3F4A5C), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)))
-        Box(Modifier.width(22.dp).fillMaxHeight().background(Color(0xFF1D222D), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)).border(1.dp, Color(0xFF3F4A5C), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)))
+        Box(
+          Modifier
+            .width(22.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
+            .hardwareHousingSurface(alloyBrush, cornerRadius = 6.dp, textureAlpha = 0.55f)
+            .border(1.dp, Color(0xFF475569), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)),
+        )
+        Box(
+          Modifier
+            .width(22.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
+            .hardwareHousingSurface(alloyBrush, cornerRadius = 6.dp, textureAlpha = 0.55f)
+            .border(1.dp, Color(0xFF475569), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)),
+        )
       }
     }
   }
@@ -672,6 +652,7 @@ fun T1PortraitVaHud(
   telemetry: LiveTelemetrySnapshot,
   settings: MasterSettings,
 ) {
+  val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
   val iceRing = Color(0xFF7DD3FC)
   val pas = deriveGearLevel(settings.rideMode, telemetry.speedKmh)
   val watts = estPowerWatts(telemetry)
@@ -689,38 +670,27 @@ fun T1PortraitVaHud(
         .height(22.dp)
         .align(Alignment.BottomCenter)
         .padding(bottom = 2.dp)
-        .background(Color(0xFF1E242E), RoundedCornerShape(10.dp))
-        .border(1.dp, Color(0xFF353E4D), RoundedCornerShape(10.dp)),
+        .clip(RoundedCornerShape(10.dp))
+        .hardwareHousingSurface(alloyBrush, cornerRadius = 10.dp, textureAlpha = 0.58f)
+        .border(1.dp, Color(0xFF475569), RoundedCornerShape(10.dp)),
     )
 
-    Surface(
-      color = Color(0xFF050608),
-      shape = RoundedCornerShape(12.dp),
-      border = BorderStroke(2.dp, Color(0xFF2B323F)),
-      modifier = Modifier.width(178.dp).height(234.dp).padding(bottom = 8.dp),
+    Box(
+      modifier =
+        Modifier
+          .width(178.dp)
+          .height(234.dp)
+          .padding(bottom = 8.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(Color(0xFF040507))
+          .border(2.dp, Color(0xFF2F3746), RoundedCornerShape(12.dp)),
     ) {
       Column(
         modifier =
           Modifier
             .fillMaxSize()
             .background(Color(0xFF030406))
-            .drawWithContent {
-              drawContent()
-              val arSheen = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(size.width * 0.55f, 0f)
-                lineTo(0f, size.height * 0.52f)
-                close()
-              }
-              drawPath(
-                arSheen,
-                Brush.linearGradient(
-                  listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
-                  start = Offset(0f, 0f),
-                  end = Offset(size.width * 0.5f, size.height * 0.5f),
-                ),
-              )
-            }
+            .lcdGlassOptics(cornerRadius = 12.dp, glareAlpha = 0.11f, showPolarizerGrid = false)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,

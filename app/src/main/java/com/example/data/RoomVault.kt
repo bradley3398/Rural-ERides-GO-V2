@@ -40,6 +40,8 @@ data class CopilotSessionEntity(
   val title: String,
   val persona: String,
   val updatedAtMs: Long,
+  val pinned: Boolean = false,
+  val modeTag: String = "CHAT",
 )
 
 data class CopilotMessageEntity(
@@ -69,7 +71,17 @@ interface CopilotChatDao {
 
   fun observeMessages(sessionId: String): Flow<List<CopilotMessageEntity>>
 
+  suspend fun getSessionById(sessionId: String): CopilotSessionEntity?
+
   suspend fun upsertSession(session: CopilotSessionEntity)
+
+  suspend fun renameSession(sessionId: String, newTitle: String)
+
+  suspend fun setSessionPinned(sessionId: String, pinned: Boolean)
+
+  suspend fun updateSessionMode(sessionId: String, modeTag: String)
+
+  suspend fun searchMessagesByUser(userId: String, query: String): List<CopilotMessageEntity>
 
   suspend fun insertMessage(msg: CopilotMessageEntity)
 
@@ -170,6 +182,11 @@ class AppDatabase private constructor(context: Context) {
           .map { queryMessages(sessionId) }
           .flowOn(Dispatchers.IO)
 
+      override suspend fun getSessionById(sessionId: String): CopilotSessionEntity? =
+        withContext(Dispatchers.IO) {
+          querySessionById(sessionId)
+        }
+
       override suspend fun upsertSession(session: CopilotSessionEntity) {
         withContext(Dispatchers.IO) {
           val values =
@@ -179,6 +196,8 @@ class AppDatabase private constructor(context: Context) {
               put("title", session.title)
               put("persona", session.persona)
               put("updatedAtMs", session.updatedAtMs)
+              put("pinned", if (session.pinned) 1 else 0)
+              put("modeTag", session.modeTag.ifBlank { "CHAT" })
             }
           dbHelper.writableDatabase.insertWithOnConflict(
             "copilot_sessions",
@@ -189,6 +208,35 @@ class AppDatabase private constructor(context: Context) {
         }
         sessionsChanged.tryEmit(Unit)
       }
+
+      override suspend fun renameSession(sessionId: String, newTitle: String) {
+        withContext(Dispatchers.IO) {
+          val values = ContentValues().apply { put("title", newTitle.trim().take(80)) }
+          dbHelper.writableDatabase.update("copilot_sessions", values, "id = ?", arrayOf(sessionId))
+        }
+        sessionsChanged.tryEmit(Unit)
+      }
+
+      override suspend fun setSessionPinned(sessionId: String, pinned: Boolean) {
+        withContext(Dispatchers.IO) {
+          val values = ContentValues().apply { put("pinned", if (pinned) 1 else 0) }
+          dbHelper.writableDatabase.update("copilot_sessions", values, "id = ?", arrayOf(sessionId))
+        }
+        sessionsChanged.tryEmit(Unit)
+      }
+
+      override suspend fun updateSessionMode(sessionId: String, modeTag: String) {
+        withContext(Dispatchers.IO) {
+          val values = ContentValues().apply { put("modeTag", modeTag.ifBlank { "CHAT" }) }
+          dbHelper.writableDatabase.update("copilot_sessions", values, "id = ?", arrayOf(sessionId))
+        }
+        sessionsChanged.tryEmit(Unit)
+      }
+
+      override suspend fun searchMessagesByUser(userId: String, query: String): List<CopilotMessageEntity> =
+        withContext(Dispatchers.IO) {
+          querySearchMessages(userId, query)
+        }
 
       override suspend fun insertMessage(msg: CopilotMessageEntity) {
         withContext(Dispatchers.IO) {
@@ -267,11 +315,33 @@ class AppDatabase private constructor(context: Context) {
     return result
   }
 
+  private fun querySessionById(sessionId: String): CopilotSessionEntity? {
+    dbHelper.readableDatabase
+      .rawQuery(
+        "SELECT id, userId, title, persona, updatedAtMs, pinned, modeTag FROM copilot_sessions WHERE id = ? LIMIT 1",
+        arrayOf(sessionId),
+      )
+      .use { c ->
+        if (c.moveToFirst()) {
+          return CopilotSessionEntity(
+            id = c.getString(0),
+            userId = c.getString(1),
+            title = c.getString(2),
+            persona = c.getString(3),
+            updatedAtMs = c.getLong(4),
+            pinned = if (c.isNull(5)) false else c.getInt(5) != 0,
+            modeTag = if (c.isNull(6)) "CHAT" else c.getString(6),
+          )
+        }
+      }
+    return null
+  }
+
   private fun querySessions(userId: String): List<CopilotSessionEntity> {
     val result = mutableListOf<CopilotSessionEntity>()
     dbHelper.readableDatabase
       .rawQuery(
-        "SELECT id, userId, title, persona, updatedAtMs FROM copilot_sessions WHERE userId = ? ORDER BY updatedAtMs DESC",
+        "SELECT id, userId, title, persona, updatedAtMs, pinned, modeTag FROM copilot_sessions WHERE userId = ? ORDER BY pinned DESC, updatedAtMs DESC",
         arrayOf(userId),
       )
       .use { c ->
@@ -283,6 +353,8 @@ class AppDatabase private constructor(context: Context) {
               title = c.getString(2),
               persona = c.getString(3),
               updatedAtMs = c.getLong(4),
+              pinned = if (c.isNull(5)) false else c.getInt(5) != 0,
+              modeTag = if (c.isNull(6)) "CHAT" else c.getString(6),
             )
           )
         }
@@ -315,8 +387,42 @@ class AppDatabase private constructor(context: Context) {
     return result
   }
 
+  private fun querySearchMessages(userId: String, query: String): List<CopilotMessageEntity> {
+    val clean = query.trim()
+    if (clean.isBlank()) return emptyList()
+    val result = mutableListOf<CopilotMessageEntity>()
+    dbHelper.readableDatabase
+      .rawQuery(
+        """
+        SELECT m.id, m.sessionId, m.isUser, m.text, m.persona, m.widgetTag, m.timestampMs
+        FROM copilot_messages m
+        INNER JOIN copilot_sessions s ON s.id = m.sessionId
+        WHERE s.userId = ? AND LOWER(m.text) LIKE ?
+        ORDER BY m.timestampMs DESC
+        LIMIT 30
+        """.trimIndent(),
+        arrayOf(userId, "%${clean.lowercase()}%"),
+      )
+      .use { c ->
+        while (c.moveToNext()) {
+          result.add(
+            CopilotMessageEntity(
+              id = c.getString(0),
+              sessionId = c.getString(1),
+              isUser = c.getInt(2) != 0,
+              text = c.getString(3),
+              persona = c.getString(4),
+              widgetTag = if (c.isNull(5)) null else c.getString(5),
+              timestampMs = c.getLong(6),
+            )
+          )
+        }
+      }
+    return result
+  }
+
   private class VaultSqliteHelper(context: Context) :
-    SQLiteOpenHelper(context, "rural_erides_vault.db", null, 2) {
+    SQLiteOpenHelper(context, "rural_erides_vault.db", null, 3) {
 
     init {
       setWriteAheadLoggingEnabled(true)
@@ -393,10 +499,25 @@ class AppDatabase private constructor(context: Context) {
           userId TEXT NOT NULL,
           title TEXT NOT NULL,
           persona TEXT NOT NULL,
-          updatedAtMs INTEGER NOT NULL
+          updatedAtMs INTEGER NOT NULL,
+          pinned INTEGER NOT NULL DEFAULT 0,
+          modeTag TEXT NOT NULL DEFAULT 'CHAT'
         )
         """.trimIndent()
       )
+      val sessionCols = mutableSetOf<String>()
+      db.rawQuery("PRAGMA table_info(copilot_sessions)", null).use { c ->
+        val nameIdx = c.getColumnIndex("name")
+        while (c.moveToNext()) {
+          if (nameIdx >= 0) sessionCols += c.getString(nameIdx)
+        }
+      }
+      if ("pinned" !in sessionCols) {
+        db.execSQL("ALTER TABLE copilot_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+      }
+      if ("modeTag" !in sessionCols) {
+        db.execSQL("ALTER TABLE copilot_sessions ADD COLUMN modeTag TEXT NOT NULL DEFAULT 'CHAT'")
+      }
       db.execSQL(
         """
         CREATE TABLE IF NOT EXISTS copilot_messages (

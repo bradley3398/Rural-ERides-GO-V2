@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,6 +109,16 @@ fun BoardFriendsFinderTab(
     realPilots
       .filter { followedPilotIds.contains(it.userId) }
       .sortedWith(compareByDescending<PublicPilotProfile> { it.isLiveOnline() }.thenByDescending { it.xpPoints })
+  }
+
+  var autoSwitchedDiscover by remember { mutableStateOf(false) }
+  LaunchedEffect(myFriends.size, realPilots.size) {
+    if (!autoSwitchedDiscover && myFriends.isEmpty() && realPilots.isNotEmpty()) {
+      filterMode = "DISCOVER"
+      autoSwitchedDiscover = true
+    } else if (myFriends.isNotEmpty()) {
+      autoSwitchedDiscover = true
+    }
   }
 
   val onlineCount = remember(realPilots) { realPilots.count { it.isLiveOnline() } }

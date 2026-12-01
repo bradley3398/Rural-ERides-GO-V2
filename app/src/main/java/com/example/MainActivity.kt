@@ -222,6 +222,7 @@ fun VoltTrailRootApp(
     val fbAuth = activeUser?.firebaseAuthenticated == true
     val sbToken = supabaseSession?.accessToken.orEmpty()
     cockpitVm.bindUser(uid, fbAuth)
+    mechanicVm.bindUser(uid, fbAuth)
     socialVm.bindUser(
       uid = uid,
       firebaseAuthenticated = fbAuth,

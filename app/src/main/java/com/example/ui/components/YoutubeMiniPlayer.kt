@@ -105,6 +105,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.FamilySafetyGuard
+import com.example.ui.screens.ChannelAiTakeawaysSheet
+import com.example.ui.screens.ChannelQueueManagerSheet
 import com.example.viewmodel.CopilotSocialViewModel
 import com.example.viewmodel.SessionViewModel
 import java.net.URLEncoder
@@ -131,6 +133,8 @@ fun YoutubeMiniPlayerHost(
   val comments by socialVm.videoComments.collectAsStateWithLifecycle()
   val aiAnswer by socialVm.videoAiAnswer.collectAsStateWithLifecycle()
   val aiBusy by socialVm.videoAiBusy.collectAsStateWithLifecycle()
+  val videoTakeawaysMap by socialVm.videoTakeawaysMap.collectAsStateWithLifecycle()
+  val videoTakeawaysBusyId by socialVm.videoTakeawaysBusyId.collectAsStateWithLifecycle()
   val activeUser by sessionVm.activeUser.collectAsStateWithLifecycle()
   val profile by sessionVm.profile.collectAsStateWithLifecycle()
   val settings by sessionVm.settings.collectAsStateWithLifecycle()
@@ -159,6 +163,8 @@ fun YoutubeMiniPlayerHost(
   var commentText by remember { mutableStateOf("") }
   var miniSearchOpen by remember { mutableStateOf(false) }
   var miniSearchQuery by remember { mutableStateOf("") }
+  var showQueueSheet by remember { mutableStateOf(false) }
+  var showTakeawaysSheet by remember { mutableStateOf(false) }
 
   fun evalJs(script: String) {
     val wv = webViewRef ?: return
@@ -980,6 +986,33 @@ fun YoutubeMiniPlayerHost(
                   Text("Share", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
               }
+              Spacer(Modifier.height(6.dp))
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                  onClick = { showTakeawaysSheet = true },
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(1f).testTag("player_ai_takeaways_button"),
+                ) {
+                  Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
+                  Spacer(Modifier.width(5.dp))
+                  Text("AI Takeaways", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                  onClick = {
+                    socialVm.shareVideoToBoard(
+                      callsign = callsign,
+                      badge = settings.pilotRankBadge,
+                      video = video,
+                    )
+                  },
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  modifier = Modifier.weight(1f).testTag("player_post_to_porch_button"),
+                ) {
+                  Icon(Icons.Default.Share, null, Modifier.size(16.dp))
+                  Spacer(Modifier.width(5.dp))
+                  Text("Post to Porch", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+              }
             }
           }
 
@@ -988,13 +1021,23 @@ fun YoutubeMiniPlayerHost(
               TacticalCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                   Text("UP NEXT IN QUEUE (${queue.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                  TextButton(
-                    onClick = { socialVm.clearQueue() },
-                    modifier = Modifier.testTag("clear_player_queue_button"),
-                  ) {
-                    Icon(Icons.Default.DeleteSweep, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Clear")
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                      onClick = { showQueueSheet = true },
+                      modifier = Modifier.testTag("manage_player_queue_button"),
+                    ) {
+                      Icon(Icons.Default.QueueMusic, null, Modifier.size(16.dp))
+                      Spacer(Modifier.width(4.dp))
+                      Text("Manage")
+                    }
+                    TextButton(
+                      onClick = { socialVm.clearQueue() },
+                      modifier = Modifier.testTag("clear_player_queue_button"),
+                    ) {
+                      Icon(Icons.Default.DeleteSweep, null, Modifier.size(16.dp))
+                      Spacer(Modifier.width(4.dp))
+                      Text("Clear")
+                    }
                   }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1095,6 +1138,53 @@ fun YoutubeMiniPlayerHost(
         }
       }
     }
+    }
+
+    if (showQueueSheet) {
+      ChannelQueueManagerSheet(
+        queue = queue,
+        activeVideoId = video.videoId,
+        onDismiss = { showQueueSheet = false },
+        onPlayTrack = { track ->
+          showQueueSheet = false
+          socialVm.playInMiniPlayer(track, queue, expandTheater = true)
+        },
+        onMoveItem = { fromIdx, toIdx -> socialVm.moveQueueItem(fromIdx, toIdx) },
+        onRemoveItem = { vid -> socialVm.removeFromQueue(vid) },
+        onShuffleQueue = {
+          if (queue.size > 1) {
+            val shuf = queue.shuffled()
+            socialVm.playInMiniPlayer(shuf.first(), shuf, expandTheater = true)
+          }
+        },
+        onClearQueue = { socialVm.clearQueue() },
+      )
+    }
+
+    if (showTakeawaysSheet) {
+      ChannelAiTakeawaysSheet(
+        video = video,
+        takeawaysText = videoTakeawaysMap[video.videoId].orEmpty(),
+        isGenerating = videoTakeawaysBusyId == video.videoId,
+        qaAnswer = aiAnswer,
+        qaBusy = aiBusy,
+        onDismiss = { showTakeawaysSheet = false },
+        onGenerateTakeaways = { socialVm.generateVideoTakeaways(video, settings.aiModelId) },
+        onAskQuestion = { q -> socialVm.askVideoAi(video, q, "PEV Engineer", "Technical", settings.aiModelId) },
+        onSaveToVault = { notes ->
+          val saveUid = activeUser?.uid?.ifBlank { "local_pilot" } ?: "local_pilot"
+          socialVm.toggleSaveVideo(saveUid, video, note = notes, tag = "AI Notes")
+        },
+        onShareToPorchTalk = { notes ->
+          socialVm.shareVideoToBoard(
+            callsign = callsign,
+            badge = settings.pilotRankBadge,
+            video = video,
+            extraNotes = notes,
+          )
+          showTakeawaysSheet = false
+        },
+      )
     }
   }
 }

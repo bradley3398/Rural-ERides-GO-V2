@@ -2136,76 +2136,120 @@ fun SpeedometerHudGauge(
       }
     }
 
+    val carbonBrush = rememberHudMaterialBrush(HudSurfaceMaterial.CARBON_WEAVE)
+    val alloyBrush = rememberHudMaterialBrush(HudSurfaceMaterial.BRUSHED_ALLOY)
     Box(
       modifier = Modifier.fillMaxWidth().heightIn(min = 216.dp),
       contentAlignment = Alignment.Center,
     ) {
       when (settings.hudStyle) {
         HudStyle.MINIMAL -> {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-              text = "%.${settings.decimalPrecision.coerceIn(0, 2)}f".format(dispSpeed),
-              style = MaterialTheme.typography.displayLarge,
-              color = accent,
-            )
-            Text(unitLbl, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            Text(
-              "PEAK ${"%.1f".format(formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit))} $unitLbl • BAT ${telemetry.batteryPct}% • ${"%.1f".format(telemetry.estimatedVoltage)}V",
-              style = MaterialTheme.typography.labelMedium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-              "LEAN ${"%.0f".format(abs(telemetry.rollDeg))}° • PEAK ${"%.2f".format(telemetry.peakG)}G",
-              style = MaterialTheme.typography.labelSmall,
-              color = secondary,
-            )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .hardwareHousingSurface(carbonBrush, cornerRadius = 18.dp, textureAlpha = 0.72f, accentRim = accent)
+                .border(1.6.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+                .padding(6.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF060910))
+                .lcdGlassOptics(cornerRadius = 12.dp, glareAlpha = 0.085f, showPolarizerGrid = false, backlightEdgeTint = accent)
+                .padding(vertical = 14.dp, horizontal = 12.dp),
+          ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = "%.${settings.decimalPrecision.coerceIn(0, 2)}f".format(dispSpeed),
+                style = MaterialTheme.typography.displayLarge,
+                color = accent,
+              )
+              Text(unitLbl, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Spacer(Modifier.height(8.dp))
+              Text(
+                "PEAK ${"%.1f".format(formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit))} $unitLbl • BAT ${telemetry.batteryPct}% • ${"%.1f".format(telemetry.estimatedVoltage)}V",
+                style = MaterialTheme.typography.labelMedium,
+              )
+              Spacer(Modifier.height(4.dp))
+              Text(
+                "LEAN ${"%.0f".format(abs(telemetry.rollDeg))}° • PEAK ${"%.2f".format(telemetry.peakG)}G",
+                style = MaterialTheme.typography.labelSmall,
+                color = secondary,
+              )
+            }
           }
         }
         HudStyle.BAR -> {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .hardwareHousingSurface(carbonBrush, cornerRadius = 18.dp, textureAlpha = 0.76f, accentRim = accent)
+                .border(1.8.dp, Color(0xFF334155), RoundedCornerShape(18.dp))
+                .padding(6.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF060910))
+                .lcdGlassOptics(cornerRadius = 12.dp, glareAlpha = 0.09f, showPolarizerGrid = false, backlightEdgeTint = accent)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
           ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-              Text("%.1f".format(dispSpeed), style = MaterialTheme.typography.displayLarge, color = accent)
-              Spacer(Modifier.width(6.dp))
-              Text(unitLbl, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            Canvas(modifier = Modifier.fillMaxWidth().height(36.dp)) {
-              val segments = 24
-              val gap = 6f
-              val segW = (size.width - gap * (segments - 1)) / segments
-              for (i in 0 until segments) {
-                val frac = i.toFloat() / segments
-                val active = frac < progress
-                val isPeakSeg = peakFrac > 0.08f && abs(frac - peakFrac) < (1f / segments)
-                val col =
-                  when {
-                    isPeakSeg -> Color(0xFFFFEA00)
-                    !active -> surfaceBg
-                    i > segments * 0.8f -> Color(0xFFF43F5E)
-                    i > segments * 0.55f -> secondary
-                    else -> accent
-                  }
-                drawRoundRect(
-                  color = col,
-                  topLeft = Offset(i * (segW + gap), 0f),
-                  size = Size(segW, size.height),
-                  cornerRadius = CornerRadius(4f, 4f),
-                )
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Row(verticalAlignment = Alignment.Bottom) {
+                Text("%.1f".format(dispSpeed), style = MaterialTheme.typography.displayLarge, color = accent)
+                Spacer(Modifier.width(6.dp))
+                Text(unitLbl, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
               }
+              Spacer(Modifier.height(12.dp))
+              Canvas(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+                val segments = 24
+                val gap = 6f
+                val segW = (size.width - gap * (segments - 1)) / segments
+                for (i in 0 until segments) {
+                  val frac = i.toFloat() / segments
+                  val active = frac < progress
+                  val isPeakSeg = peakFrac > 0.08f && abs(frac - peakFrac) < (1f / segments)
+                  val col =
+                    when {
+                      isPeakSeg -> Color(0xFFFFEA00)
+                      !active -> surfaceBg
+                      i > segments * 0.8f -> Color(0xFFF43F5E)
+                      i > segments * 0.55f -> secondary
+                      else -> accent
+                    }
+                  drawRoundRect(
+                    color = col,
+                    topLeft = Offset(i * (segW + gap), 0f),
+                    size = Size(segW, size.height),
+                    cornerRadius = CornerRadius(4f, 4f),
+                  )
+                }
+              }
+              Spacer(Modifier.height(8.dp))
+              Text(
+                "TRIP ${"%.2f".format(formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)} • PEAK ${"%.1f".format(formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit))} $unitLbl",
+                style = MaterialTheme.typography.labelMedium,
+              )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-              "TRIP ${"%.2f".format(formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit))} ${distUnitLabel(settings.distanceUnit)} • PEAK ${"%.1f".format(formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit))} $unitLbl",
-              style = MaterialTheme.typography.labelMedium,
-            )
           }
         }
         HudStyle.AVIATION -> {
-          Box(contentAlignment = Alignment.Center, modifier = Modifier.size(196.dp)) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier
+                .size(204.dp)
+                .clip(CircleShape)
+                .hardwareHousingSurface(alloyBrush, cornerRadius = 102.dp, textureAlpha = 0.65f, accentRim = accent)
+                .border(2.2.dp, Color(0xFF475569), CircleShape)
+                .padding(7.dp)
+                .clip(CircleShape)
+                .lcdGlassOptics(cornerRadius = 95.dp, glareAlpha = 0.11f, showPolarizerGrid = false, backlightEdgeTint = accent),
+          ) {
             AhrsHorizonCanvas(
               pitchDeg = smoothTelemetry.pitchDeg,
               rollDeg = smoothTelemetry.rollDeg,
@@ -2299,106 +2343,128 @@ fun SpeedometerHudGauge(
         else -> {
           val sweep = settings.dialSweepDeg.toFloat().coerceIn(180f, 300f)
           val startAngle = 90f + (360f - sweep) / 2f
-          Canvas(modifier = Modifier.size(200.dp)) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val outerR = size.minDimension * 0.48f
-            val strokeW = if (settings.hudStyle == HudStyle.CYBER) 20f else 15f
-            val numPaint =
-              android.graphics.Paint().apply {
-                isAntiAlias = true
-                textAlign = android.graphics.Paint.Align.CENTER
-                textSize = 9.sp.toPx()
-                isFakeBoldText = true
-                color = onSurfaceTint.toArgb()
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier
+                .size(214.dp)
+                .clip(CircleShape)
+                .hardwareHousingSurface(alloyBrush, cornerRadius = 107.dp, textureAlpha = 0.65f, accentRim = accent)
+                .border(2.2.dp, Color(0xFF475569), CircleShape)
+                .padding(7.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF060911))
+                .lcdGlassOptics(cornerRadius = 100.dp, glareAlpha = 0.10f, showPolarizerGrid = false, backlightEdgeTint = accent),
+          ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+              val cx = size.width / 2f
+              val cy = size.height / 2f
+              val outerR = size.minDimension * 0.48f
+              val strokeW = if (settings.hudStyle == HudStyle.CYBER) 20f else 15f
+              val numPaint =
+                android.graphics.Paint().apply {
+                  isAntiAlias = true
+                  textAlign = android.graphics.Paint.Align.CENTER
+                  textSize = 9.sp.toPx()
+                  isFakeBoldText = true
+                  color = onSurfaceTint.toArgb()
+                }
+
+              // Outer instrument bezel ring
+              drawCircle(
+                color = onSurfaceTint.copy(alpha = 0.25f),
+                radius = outerR,
+                center = Offset(cx, cy),
+                style = Stroke(width = 2.dp.toPx()),
+              )
+              // Radial major/minor ticks + numerals
+              for (t in 0..12) {
+                val frac = t / 12f
+                val deg = startAngle + sweep * frac
+                val rad = Math.toRadians(deg.toDouble())
+                val isMajor = t % 2 == 0
+                val innerTick = outerR - (if (isMajor) 12f else 6f)
+                drawLine(
+                  color = if (frac > 0.8f) Color(0xFFF43F5E) else onSurfaceTint.copy(alpha = if (isMajor) 0.85f else 0.4f),
+                  start = Offset(cx + (innerTick * cos(rad)).toFloat(), cy + (innerTick * sin(rad)).toFloat()),
+                  end = Offset(cx + (outerR * cos(rad)).toFloat(), cy + (outerR * sin(rad)).toFloat()),
+                  strokeWidth = if (isMajor) 2.2f else 1.2f,
+                )
+                if (isMajor) {
+                  val spdVal = (maxGaugeSpeed * frac).roundToInt()
+                  val labelR = outerR - 23f
+                  drawContext.canvas.nativeCanvas.drawText(
+                    "$spdVal",
+                    cx + (labelR * cos(rad)).toFloat(),
+                    cy + (labelR * sin(rad)).toFloat() + 3f,
+                    numPaint,
+                  )
+                }
               }
 
-            // Outer instrument bezel ring
-            drawCircle(
-              color = onSurfaceTint.copy(alpha = 0.25f),
-              radius = outerR,
-              center = Offset(cx, cy),
-              style = Stroke(width = 2.dp.toPx()),
-            )
-            // Radial major/minor ticks + numerals
-            for (t in 0..12) {
-              val frac = t / 12f
-              val deg = startAngle + sweep * frac
-              val rad = Math.toRadians(deg.toDouble())
-              val isMajor = t % 2 == 0
-              val innerTick = outerR - (if (isMajor) 12f else 6f)
-              drawLine(
-                color = if (frac > 0.8f) Color(0xFFF43F5E) else onSurfaceTint.copy(alpha = if (isMajor) 0.85f else 0.4f),
-                start = Offset(cx + (innerTick * cos(rad)).toFloat(), cy + (innerTick * sin(rad)).toFloat()),
-                end = Offset(cx + (outerR * cos(rad)).toFloat(), cy + (outerR * sin(rad)).toFloat()),
-                strokeWidth = if (isMajor) 2.2f else 1.2f,
+              val arcR = outerR - 14f
+              drawArc(
+                color = surfaceBg,
+                startAngle = startAngle,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(cx - arcR, cy - arcR),
+                size = Size(arcR * 2f, arcR * 2f),
+                style = Stroke(width = strokeW, cap = StrokeCap.Round),
               )
-              if (isMajor) {
-                val spdVal = (maxGaugeSpeed * frac).roundToInt()
-                val labelR = outerR - 23f
-                drawContext.canvas.nativeCanvas.drawText(
-                  "$spdVal",
-                  cx + (labelR * cos(rad)).toFloat(),
-                  cy + (labelR * sin(rad)).toFloat() + 3f,
-                  numPaint,
+              drawArc(
+                brush = Brush.sweepGradient(listOf(accent, secondary, accent)),
+                startAngle = startAngle,
+                sweepAngle = sweep * progress,
+                useCenter = false,
+                topLeft = Offset(cx - arcR, cy - arcR),
+                size = Size(arcR * 2f, arcR * 2f),
+                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+              )
+              if (peakFrac > 0.08f) {
+                val pkRad = Math.toRadians((startAngle + sweep * peakFrac).toDouble())
+                drawCircle(
+                  color = Color(0xFFFFEA00),
+                  radius = 4.dp.toPx(),
+                  center = Offset(cx + (arcR * cos(pkRad)).toFloat(), cy + (arcR * sin(pkRad)).toFloat()),
                 )
               }
+              if (settings.hudStyle == HudStyle.ANALOG) {
+                val deg = startAngle + sweep * progress
+                val rad = Math.toRadians(deg.toDouble())
+                val c = Offset(cx, cy)
+                val r = arcR * 0.78f
+                drawLine(
+                  color = accent.copy(alpha = 0.3f),
+                  start = c,
+                  end = Offset(c.x + (r * cos(rad)).toFloat(), c.y + (r * sin(rad)).toFloat()),
+                  strokeWidth = 9f,
+                  cap = StrokeCap.Round,
+                )
+                drawLine(
+                  color = accent,
+                  start = c,
+                  end = Offset(c.x + (r * cos(rad)).toFloat(), c.y + (r * sin(rad)).toFloat()),
+                  strokeWidth = 4.5f,
+                  cap = StrokeCap.Round,
+                )
+                drawCircle(color = Color(0xFFCBD5E1), radius = 8f, center = c)
+                drawCircle(color = accent, radius = 5f, center = c)
+              }
             }
-
-            val arcR = outerR - 14f
-            drawArc(
-              color = surfaceBg,
-              startAngle = startAngle,
-              sweepAngle = sweep,
-              useCenter = false,
-              topLeft = Offset(cx - arcR, cy - arcR),
-              size = Size(arcR * 2f, arcR * 2f),
-              style = Stroke(width = strokeW, cap = StrokeCap.Round),
-            )
-            drawArc(
-              brush = Brush.sweepGradient(listOf(accent, secondary, accent)),
-              startAngle = startAngle,
-              sweepAngle = sweep * progress,
-              useCenter = false,
-              topLeft = Offset(cx - arcR, cy - arcR),
-              size = Size(arcR * 2f, arcR * 2f),
-              style = Stroke(width = strokeW, cap = StrokeCap.Round),
-            )
-            if (peakFrac > 0.08f) {
-              val pkRad = Math.toRadians((startAngle + sweep * peakFrac).toDouble())
-              drawCircle(
-                color = Color(0xFFFFEA00),
-                radius = 4.dp.toPx(),
-                center = Offset(cx + (arcR * cos(pkRad)).toFloat(), cy + (arcR * sin(pkRad)).toFloat()),
-              )
-            }
-            if (settings.hudStyle == HudStyle.ANALOG) {
-              val deg = startAngle + sweep * progress
-              val rad = Math.toRadians(deg.toDouble())
-              val c = Offset(cx, cy)
-              val r = arcR * 0.78f
-              drawLine(
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = "%.${settings.decimalPrecision.coerceIn(0, 1)}f".format(dispSpeed),
+                style = MaterialTheme.typography.displayLarge,
                 color = accent,
-                start = c,
-                end = Offset(c.x + (r * cos(rad)).toFloat(), c.y + (r * sin(rad)).toFloat()),
-                strokeWidth = 5f,
-                cap = StrokeCap.Round,
               )
-              drawCircle(color = accent, radius = 6f, center = c)
+              Text(unitLbl, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                "BAT ${telemetry.batteryPct}% • ${"%.1f".format(telemetry.estimatedVoltage)}V",
+                style = MaterialTheme.typography.labelSmall,
+                color = secondary,
+              )
             }
-          }
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-              text = "%.${settings.decimalPrecision.coerceIn(0, 1)}f".format(dispSpeed),
-              style = MaterialTheme.typography.displayLarge,
-              color = accent,
-            )
-            Text(unitLbl, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-              "BAT ${telemetry.batteryPct}% • ${"%.1f".format(telemetry.estimatedVoltage)}V",
-              style = MaterialTheme.typography.labelSmall,
-              color = secondary,
-            )
           }
         }
       }

@@ -647,6 +647,7 @@ fun AhrsCockpitBatterySettingsContent(
   selectedSubCategory: String? = null,
   onSelectSubCategory: (String) -> Unit = {},
 ) {
+  val ctx = LocalContext.current
   if (selectedSubCategory == null) {
     AndroidSettingsSubCategoryMenu(
       sectionHeader = "Telemetry & Hardware Sensors",
@@ -720,6 +721,25 @@ fun AhrsCockpitBatterySettingsContent(
         subtitle = "Displays speed charts, pie charts & GPS route maps in Ride History",
         checked = settings.showRideChartsOnDash,
       ) { v -> sessionVm.updateSettings { it.copy(showRideChartsOnDash = v) } }
+      AndroidSettingSwitch(
+        label = "Run Ride Telemetry & Radar in Background",
+        subtitle = "Keeps GPS tracking, ride logging, crash SOS & convoy telemetry alive via a live notification when minimized or screen off",
+        checked = settings.backgroundRideServiceEnabled,
+      ) { v ->
+        sessionVm.updateSettings { it.copy(backgroundRideServiceEnabled = v) }
+        if (v && com.example.hardware.RideForegroundService.hasLocationPermission(ctx)) {
+          com.example.hardware.RideForegroundService.userStoppedSession = false
+          com.example.hardware.RideForegroundService.startOrUpdate(
+            context = ctx,
+            title = "Rural ERides GO • Background Telemetry Active",
+            body = "GPS, sensors & convoy telemetry running in background",
+            recording = false,
+            forceNotify = true,
+          )
+        } else if (!v) {
+          com.example.hardware.RideForegroundService.stop(ctx)
+        }
+      }
       AndroidSettingSwitch(
         label = "Auto-Fetch Ride Photo & Brand Logo",
         subtitle = "Automatically downloads your vehicle's photo & official logo when adding a ride",

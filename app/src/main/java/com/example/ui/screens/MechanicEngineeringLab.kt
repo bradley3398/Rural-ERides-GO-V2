@@ -65,11 +65,14 @@ fun EngineeringLabTab(
   activeRigSummary: String = "72V 40Ah Performance PEV",
   currentOdomKm: Double = 0.0,
   distanceUnit: String = "mi",
+  activeVehicle: com.example.data.PevVehicle? = null,
+  onAskMechanicAi: (String) -> Unit = {},
 ) {
   val bayEntries =
     remember {
       listOf(
         EngBayEntry(0, "Error Decoder", "Diagnostics & AI"),
+        EngBayEntry(24, "Schematics", "Diagnostics & AI"),
         EngBayEntry(17, "Fitment AI", "Diagnostics & AI"),
         EngBayEntry(1, "Battery & Sag", "Battery & Power"),
         EngBayEntry(2, "Pack Builder", "Battery & Power"),
@@ -166,6 +169,7 @@ fun EngineeringLabTab(
         21 -> item { SpokeTensionLabBay() }
         22 -> item { HydraulicRotorSizerBay() }
         23 -> item { RuralCostAndSavingsBay() }
+        24 -> item { MechanicInteractiveDiagramsPanel(vehicle = activeVehicle, onAskMechanicAi = onAskMechanicAi) }
       }
       item(key = "mech_bench_pro_deck_26") {
         com.example.ui.components.TabDistributedProDeck(

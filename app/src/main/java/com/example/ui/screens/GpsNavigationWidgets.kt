@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.OfflineRecoveryState
 import com.example.data.ActiveNavRoute
 import com.example.data.LiveChargingStation
 import com.example.data.MasterSettings
@@ -106,6 +107,7 @@ fun LiveTurnByTurnNavBanner(
   offRouteAlert: Boolean,
   currentBatteryPct: Int,
   settings: MasterSettings,
+  offlineRecoveryState: OfflineRecoveryState? = null,
   onToggleVoice: () -> Unit,
   onReroute: () -> Unit,
   onStopNav: () -> Unit,
@@ -116,6 +118,8 @@ fun LiveTurnByTurnNavBanner(
   val ctx = LocalContext.current
   val activeStep = route.steps.getOrNull(currentStepIdx) ?: route.steps.firstOrNull()
   val nextStep = route.steps.getOrNull(currentStepIdx + 1)
+  val isOfflineTrail = route.providerSource.startsWith("Offline GPX", ignoreCase = true)
+  val isOfflineOffTrail = isOfflineTrail && (offlineRecoveryState?.offTrail == true)
   val arrivalBatteryPct = (currentBatteryPct - route.estimatedBatteryPctNeeded).coerceIn(0, 100)
   val lowRangeWarn = route.estimatedBatteryPctNeeded > currentBatteryPct
   val requestCancelNav = {
@@ -152,20 +156,28 @@ fun LiveTurnByTurnNavBanner(
       }
       Column(Modifier.weight(1f)) {
         Text(
-          if (offRouteAlert) "OFF-ROUTE — RECALCULATING"
-          else formatStepDistance(distanceToTurnM, settings.distanceUnit),
+          when {
+            isOfflineOffTrail && offlineRecoveryState != null ->
+              "OFF-TRAIL ${offlineRecoveryState.crossTrackDistanceM.toInt()}m • HEAD ${offlineRecoveryState.cardinalDirection} (${offlineRecoveryState.bearingToTrailDeg.toInt()}°)"
+            offRouteAlert && !isOfflineTrail -> "OFF-ROUTE — RECALCULATING"
+            else -> formatStepDistance(distanceToTurnM, settings.distanceUnit)
+          },
           style = MaterialTheme.typography.titleMedium,
-          color = if (offRouteAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+          color = if (offRouteAlert || isOfflineOffTrail) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.Black,
         )
         Text(
-          activeStep?.instruction ?: "Follow route to ${route.destinationName}",
+          if (isOfflineOffTrail && offlineRecoveryState != null) {
+            "Offline Compass Recovery: ride ${offlineRecoveryState.cardinalDirection} to rejoin ${route.destinationName}"
+          } else {
+            activeStep?.instruction ?: "Follow route to ${route.destinationName}"
+          },
           style = MaterialTheme.typography.bodyMedium,
           fontWeight = FontWeight.SemiBold,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
-        if (nextStep != null) {
+        if (nextStep != null && !isOfflineOffTrail) {
           Text(
             "Then: ${nextStep.instruction}",
             style = MaterialTheme.typography.labelSmall,
@@ -219,8 +231,10 @@ fun LiveTurnByTurnNavBanner(
         )
       }
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        IconButton(onClick = onReroute, modifier = Modifier.testTag("nav_reroute_button")) {
-          Icon(Icons.Default.Refresh, contentDescription = "Reroute", tint = MaterialTheme.colorScheme.primary)
+        if (!isOfflineTrail) {
+          IconButton(onClick = onReroute, modifier = Modifier.testTag("nav_reroute_button")) {
+            Icon(Icons.Default.Refresh, contentDescription = "Reroute", tint = MaterialTheme.colorScheme.primary)
+          }
         }
         IconButton(onClick = { showAllSteps = !showAllSteps }, modifier = Modifier.testTag("nav_steps_toggle_button")) {
           Icon(
