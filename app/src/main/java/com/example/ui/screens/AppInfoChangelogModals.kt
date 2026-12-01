@@ -89,6 +89,12 @@ fun AppInfoAndChangelogScreen(
   val changelog =
     remember {
       listOf(
+        "v76.0 (Build 76) — Exact Mileage Engine, Photorealistic 3D Labs, Open-World Volt Town & Smart Co-Pilot" to
+          "• Exact 1:1 Trip Mileage & Physics Audit: Eliminated overlapping multi-provider GPS double/triple counting with a single-source monotonic TripOdometerTracker (strict Fused GNSS gating, 0.40 m/s stationary deadzone, multipath spike guard, and 3.0m elevation hysteresis). Unified exact miles/km conversion, quadratic under-load battery sag solving, and zero double-counting on Mechanic odometer.\n" +
+          "• Photorealistic 3D Labs PBR Overhaul: Upgraded Three.js r187 Showroom with atmospheric real-world sky domes (Studio Garage, Golden-Hour Rural Road, Wet Night Downtown), 512px epoxy/asphalt textures, contact AO shadow decals, headlight SpotLight beam, 24-spoke laced wheels, floating riveted rotors, hydraulic master cylinders, and forged kickstands.\n" +
+          "• Landscape Open-World Volt Town 3D Sandbox: Rebuilt Volt Game into a full landscape 3D navigable rural town powered by pev_builder.js PBR models with named Stores, Barn Wrench Repair Shop, Rural E-Rides Dealership, Fast-Charge Plazas, 7 rural houses, live delivery missions, minimap radar, and Day/Sunset/Night lighting.\n" +
+          "• Smart Backroad Co-Pilot & Riding Toggle: Added interactive Riding / Not Riding status toggle and refined base system directives across all 28 personas for natural pacing, varied openers, and context-aware telemetry.\n" +
+          "• Upgraded AI Labs, Parts, Spec Engine, Calculators, Radar & Boards: Added Speed-vs-Range Physics Curve Lab, Headwind & Grade Range Simulator, Multimeter Voltage-to-SoC Table, Active Rig Maintenance Wear Countdown, Spec Delta Comparison, Turnaround Range Card, and Community Quick-Tag Pulse.",
         "v65.0 (Build 65) — Cloud Console Gemini 3.1 Flash-Lite Direct REST Integration" to
           "• Cloud Console API Key Gemini Engine: Replaced Firebase AI Logic & App Check dependencies on Gemini calls with DirectGeminiRestClient calling generativelanguage.googleapis.com/v1beta directly using Google Cloud Console API keys from BuildConfig/Secrets (GEMINI_API_KEY, GEMINI_API_KEY_2, GOOGLE_CLOUD_API_KEY, GOOGLE_API_KEY) with automatic key failover.\n" +
           "• Gemini 3.1 Flash-Lite Default: Switched app-wide AI default and upgrade migration to gemini-3.1-flash-lite with free-tier rotation (gemini-3.1-flash-lite -> gemini-3.5-flash-lite -> gemini-3.8-flash), eliminating Firebase App Check token errors on tablets and phones.\n" +
@@ -268,7 +274,7 @@ fun AppInfoAndChangelogScreen(
           }
           Spacer(Modifier.height(8.dp))
           Text(
-            "Package: ${BuildConfig.APPLICATION_ID}\nGitHub: https://github.com/bradley3398/Rural-ERides-GO-V2\nArchitecture: Kotlin • Jetpack Compose Material 3 • Studio 3D PBR / OpenGL ES / WebGL 2.0 • 9-DOF AHRS • Cloud Console Gemini 3.1 Flash-Lite API • Cloud Firestore • CameraX • OSMDroid",
+            "Package: ${BuildConfig.APPLICATION_ID}\nGitHub: https://github.com/bradley3398/Rural-ERides-GO-V2\nPhysics & Telemetry: Single-Source Monotonic GNSS Odometer • Quadratic Under-Load Battery Sag • 9-DOF AHRS\nEngines: Kotlin • Jetpack Compose M3 • Three.js r187 WebGL2 PBR • Cloud Console Gemini 3.1 Flash-Lite • Cloud Firestore • CameraX • OSMDroid\nLive Capabilities: ${if (telemetry.satellitesVisible > 0) "GNSS (${telemetry.satellitesUsed}/${telemetry.satellitesVisible} sats)" else "GNSS Ready"} • ${if (hwSnap.hasBarometer) "Barometer" else "GPS Alt"} • ${if (hwSnap.hasGyroscope) "9-DOF IMU" else "Accel"} • ${hwSnap.totalSensorCount} Hardware Sensors",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

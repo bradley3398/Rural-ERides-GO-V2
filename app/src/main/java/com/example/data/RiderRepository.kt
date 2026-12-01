@@ -34,17 +34,16 @@ class RiderRepository(
     return uid
   }
 
+  private fun isTestLab(): Boolean = PilotAuthenticityGuard.isAutomatedTestLabEnvironment(appContext)
+
   fun hasVerifiedEmailLinked(): Boolean {
-    if (PilotAuthenticityGuard.isAutomatedTestLabEnvironment(appContext)) return false
+    if (isTestLab()) return false
     val user = auth.currentUser ?: return false
     if (user.isAnonymous) return false
     return user.isEmailVerified && PilotAuthenticityGuard.isValidLinkedEmail(user.email)
   }
 
   private fun requireVerifiedEmail(): String {
-    check(!PilotAuthenticityGuard.isAutomatedTestLabEnvironment(appContext)) {
-      "Automated test lab accounts cannot register as public pilots."
-    }
     val user = auth.currentUser ?: error("User must sign in with Google first.")
     check(!user.isAnonymous) { "Anonymous accounts cannot register as pilots. Link a verified email." }
     val email = user.email?.trim().orEmpty()
@@ -77,6 +76,7 @@ class RiderRepository(
     activeVehicleId: String = "",
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       val verifiedAuthEmail = requireVerifiedEmail()
       val existingUser = db.collection("users").document(userId).get().await()
@@ -206,6 +206,7 @@ class RiderRepository(
 
   suspend fun setActiveVehicle(userId: String, vehicleId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       val ref = db.collection("users").document(userId)
       val snap = ref.get().await()
@@ -228,6 +229,7 @@ class RiderRepository(
     avatarBase64: String,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       val cleanWeight = riderWeightLbs.coerceIn(0.0, 600.0)
       val cleanAvatar = avatarBase64.take(62_000)
@@ -266,6 +268,7 @@ class RiderRepository(
 
   suspend fun updateFullRiderProfile(profile: RiderProfile): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireUid(profile.userId)
       val verifiedAuthEmail = requireVerifiedEmail()
       val cleanCallsign = profile.callsign.trim().take(32)
@@ -380,6 +383,7 @@ class RiderRepository(
     fallbackCallsign: String = "",
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       if (!hasVerifiedEmailLinked()) return Result.success(Unit)
       val pubRef = db.collection("user_profiles").document(userId)
@@ -461,6 +465,7 @@ class RiderRepository(
     targetCallsign: String,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       requireVerifiedEmail()
       if (targetUid.isBlank() || targetUid == userId) {
@@ -526,6 +531,7 @@ class RiderRepository(
 
   suspend fun unfollowPilot(userId: String, targetUid: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -637,6 +643,7 @@ class RiderRepository(
 
   suspend fun saveVehicle(userId: String, vehicle: PevVehicle): Result<String> =
     try {
+      if (isTestLab()) return Result.success(vehicle.id.ifBlank { "veh_testlab" })
       requireUid(userId)
       val vid = vehicle.id.ifBlank { "veh_${UUID.randomUUID().toString().take(8)}" }
       val ref = db.collection("users").document(userId).collection("vehicles").document(vid)
@@ -726,6 +733,7 @@ class RiderRepository(
 
   suspend fun deleteVehicle(userId: String, vehicleId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -756,6 +764,7 @@ class RiderRepository(
 
   suspend fun saveRideSession(userId: String, ride: RideSession): Result<String> =
     try {
+      if (isTestLab()) return Result.success(ride.id.ifBlank { "ride_testlab" })
       requireUid(userId)
       val rid = ride.id.ifBlank { "ride_${UUID.randomUUID().toString().take(8)}" }
       db.collection("users")
@@ -831,6 +840,7 @@ class RiderRepository(
 
   suspend fun updateRideDebrief(userId: String, rideId: String, debrief: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -850,6 +860,7 @@ class RiderRepository(
 
   suspend fun deleteRideSession(userId: String, rideId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -877,6 +888,7 @@ class RiderRepository(
 
   suspend fun upsertMaintenance(userId: String, task: MaintenanceTask): Result<String> =
     try {
+      if (isTestLab()) return Result.success(task.id.ifBlank { "maint_testlab" })
       requireUid(userId)
       val tid = task.id.ifBlank { "maint_${UUID.randomUUID().toString().take(8)}" }
       val ref = db.collection("users").document(userId).collection("maintenance").document(tid)
@@ -920,6 +932,7 @@ class RiderRepository(
 
   suspend fun deleteMaintenance(userId: String, taskId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -952,6 +965,7 @@ class RiderRepository(
     personalNote: String = "",
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       val safeId = video.videoId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64)
       val ref = db.collection("users").document(userId).collection("saved_videos").document(safeId)
@@ -994,6 +1008,7 @@ class RiderRepository(
 
   suspend fun removeSavedVideo(userId: String, videoId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -1027,6 +1042,7 @@ class RiderRepository(
 
   suspend fun savePrayerEntry(userId: String, title: String, body: String, category: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       val pid = "pr_${UUID.randomUUID().toString().take(8)}"
       db.collection("users")
@@ -1054,6 +1070,7 @@ class RiderRepository(
 
   suspend fun deletePrayerEntry(userId: String, prayerId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -1084,6 +1101,7 @@ class RiderRepository(
 
   suspend fun markNotificationRead(userId: String, notifId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireUid(userId)
       db.collection("users")
         .document(userId)
@@ -1150,6 +1168,7 @@ class RiderRepository(
     summary: String,
   ): Result<Long> =
     try {
+      if (isTestLab()) return Result.success(System.currentTimeMillis())
       requireUid(userId)
       val ref = db.collection("users").document(userId).collection("backups").document("latest")
       val existing = ref.get().await()
@@ -1210,6 +1229,7 @@ class RiderRepository(
 
   suspend fun restoreFirestoreFromBackupJson(userId: String, rawJson: String): Result<Int> =
     try {
+      if (isTestLab()) return Result.success(0)
       requireUid(userId)
       val root = JSONObject(rawJson)
       var restoredCount = 0

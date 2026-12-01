@@ -115,13 +115,18 @@ object RuralPevPhysics {
     val theta = atan(gradePct / 100.0)
     val gravityForce = massKg * 9.81 * sin(theta)
     val rollingForce = massKg * 9.81 * cos(theta) * rollingCrr
-    val aeroForce = 0.5 * 1.225 * 0.55 * 0.65 * speedMs * speedMs
+    val aeroForce = 0.5 * 1.225 * 0.58 * speedMs * speedMs
     val wheelWatts = max(0.0, (gravityForce + rollingForce + aeroForce) * speedMs)
     val electricalWatts = wheelWatts / 0.84
     val profile = com.example.core.PevBatteryPhysics.packProfile(packVoltage.coerceAtLeast(24.0), "NMC")
     val rPackOhms = (profile.seriesCells * 0.022 * 1.15) / 5.0
-    val estLoadV = (profile.nominalPackV - (electricalWatts / profile.nominalPackV) * rPackOhms).coerceAtLeast(profile.cutoffEmptyV)
-    val amps = electricalWatts / estLoadV
+    val (amps, _) =
+      com.example.core.PevBatteryPhysics.solveLoadedBatteryCurrentAmps(
+        electricalWatts = electricalWatts,
+        openCircuitVoltageV = profile.nominalPackV,
+        packResistanceOhms = rPackOhms,
+        cutoffVoltageV = profile.cutoffEmptyV,
+      )
     val risk =
       when {
         amps > 65.0 -> "HIGH HEAT — Feather throttle & zig-zag steep grade"

@@ -698,7 +698,26 @@ fun RiderRadarScreen(
           val radarErrorArgb = MaterialTheme.colorScheme.error.toArgb()
           val radarSurfaceArgb = MaterialTheme.colorScheme.surface.toArgb()
           val radarIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-          val estRangeMeters = (((activeVehicle?.batteryWh ?: 1500L).toDouble() * (telemetry.batteryPct / 100.0)) / 24.0).coerceIn(1.0, 120.0) * 1000.0
+          val radarPackWh =
+            com.example.core.PevBatteryPhysics.resolvePackWh(
+              batteryWh = activeVehicle?.batteryWh ?: 0L,
+              batteryAh = activeVehicle?.batteryAh ?: 0.0,
+              ratedVoltage = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0,
+              chemistry = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry,
+              fallbackWh = 960.0,
+            )
+          val radarHud =
+            com.example.core.PevBatteryPhysics.computeLiveHudPackState(
+              ratedVoltage = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0,
+              packWh = radarPackWh,
+              chemistry = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry,
+              startBatteryPct = telemetry.batteryPct,
+              riderWeightLbs = settings.riderWeightLbs.toDouble(),
+              vehicleWeightLbs = activeVehicle?.vehicleWeightLbs ?: 58.0,
+              rideMode = settings.rideMode,
+              motorWatts = activeVehicle?.motorWatts ?: 0,
+            )
+          val estRangeMeters = radarHud.estimatedRemainingRangeKm.coerceIn(1.0, 180.0) * 1000.0
 
           // Cache RainViewer TilesOverlay once instead of leaking MapTileProviderBasic threads on every recomposition
           val cachedRainViewerOverlay = remember(ctx) {

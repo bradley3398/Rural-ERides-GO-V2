@@ -208,12 +208,13 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     val nomV = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0
     val chemistry = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry
     val packWh =
-      when {
-        activeVehicle != null && activeVehicle.batteryWh >= 180L -> activeVehicle.batteryWh.toDouble()
-        activeVehicle != null && activeVehicle.batteryAh > 1.0 ->
-          PevBatteryPhysics.computePackWh(nomV, activeVehicle.batteryAh, chemistry)
-        else -> 960.0
-      }
+      PevBatteryPhysics.resolvePackWh(
+        batteryWh = activeVehicle?.batteryWh ?: 0L,
+        batteryAh = activeVehicle?.batteryAh ?: 0.0,
+        ratedVoltage = nomV,
+        chemistry = chemistry,
+        fallbackWh = 960.0,
+      )
     val hudPack =
       PevBatteryPhysics.computeLiveHudPackState(
         ratedVoltage = nomV,
@@ -309,14 +310,35 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     val cleanStart = startBatteryPct.coerceIn(0, 100)
     val cleanEnd = endBatteryPct.coerceIn(0, 100)
     val chem = activeVehicle?.batteryChemistry?.ifBlank { batteryChemistry } ?: batteryChemistry
-    val packWh = (activeVehicle?.batteryWh ?: 960L).toDouble().coerceAtLeast(180.0)
+    val nomV = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0
+    val packWh =
+      PevBatteryPhysics.resolvePackWh(
+        batteryWh = activeVehicle?.batteryWh ?: 0L,
+        batteryAh = activeVehicle?.batteryAh ?: 0.0,
+        ratedVoltage = nomV,
+        chemistry = chem,
+        fallbackWh = 960.0,
+      )
+    val physicsHud =
+      PevBatteryPhysics.computeLiveHudPackState(
+        ratedVoltage = nomV,
+        packWh = packWh,
+        chemistry = chem,
+        startBatteryPct = cleanStart,
+        tripDistanceKm = snap.tripDistanceKm,
+        elevationGainM = snap.elevationGainM,
+        speedKmh = snap.speedKmh,
+        avgSpeedKmh = snap.avgSpeedKmh,
+        vehicleWeightLbs = activeVehicle?.vehicleWeightLbs ?: 58.0,
+        motorWatts = activeVehicle?.motorWatts ?: 0,
+      )
     val estWh =
       if (cleanStart > cleanEnd) packWh * ((cleanStart - cleanEnd) / 100.0)
-      else (snap.tripDistanceKm * 22.0)
+      else physicsHud.usedWh
     val rid = "ride_${UUID.randomUUID().toString().take(8)}"
     val polyStrings = snap.trailPoints.map { "${"%.5f".format(it.first)},${"%.5f".format(it.second)}" }
     _activeRideStartBatteryPct.value = cleanEnd
-    val endVolts = PevBatteryPhysics.voltageForSoc(activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0, cleanEnd.toDouble(), chem)
+    val endVolts = PevBatteryPhysics.voltageForSoc(nomV, cleanEnd.toDouble(), chem)
     telemetryEngine.updateBatteryEstimate(cleanEnd, endVolts)
 
     viewModelScope.launch {
@@ -364,11 +386,17 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
               polylinePoints = polyStrings,
             )
           riderRepo.saveRideSession(effectiveUid, rideObj)
+        } else if (activeVehicle != null && snap.tripDistanceKm > 0.0) {
+          val nextVehs =
+            _vehicles.value.map { v ->
+              if (v.id == activeVehicle.id) v.copy(odometerKm = v.odometerKm + snap.tripDistanceKm) else v
+            }
+          _vehicles.value = nextVehs
+          localVault.saveVehicles(effectiveUid, nextVehs)
         }
       }
-      val usedPct = (cleanStart - cleanEnd).coerceAtLeast(0)
       _statusBanner.value =
-        "Ride saved (${"%.2f".format(snap.tripDistanceKm * 0.621371)} mi • $cleanStart% → $cleanEnd% / ${"%.1f".format(endVolts)}V, -${estWh.toInt()} Wh)."
+        "Ride saved (${"%.2f".format(PevBatteryPhysics.kmToMiles(snap.tripDistanceKm))} mi • $cleanStart% → $cleanEnd% / ${"%.1f".format(endVolts)}V, -${estWh.toInt()} Wh)."
     }
   }
 
@@ -418,7 +446,14 @@ class CockpitViewModel(application: Application) : AndroidViewModel(application)
     onResult: (BatteryPredictionResult) -> Unit,
   ) {
     val snap = telemetry.value
-    val packWh = (activeVehicle?.batteryWh ?: 1200L).toDouble().coerceAtLeast(200.0)
+    val packWh =
+      PevBatteryPhysics.resolvePackWh(
+        batteryWh = activeVehicle?.batteryWh ?: 0L,
+        batteryAh = activeVehicle?.batteryAh ?: 0.0,
+        ratedVoltage = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0,
+        chemistry = activeVehicle?.batteryChemistry?.ifBlank { "NMC" } ?: "NMC",
+        fallbackWh = 960.0,
+      )
     val allRides = _rides.value
     val matchingRides =
       allRides

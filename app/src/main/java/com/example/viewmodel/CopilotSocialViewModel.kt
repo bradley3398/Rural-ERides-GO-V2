@@ -701,6 +701,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
     thinkingLevel: String = "medium",
     detailLevel: String = "standard",
     voiceProfile: com.example.data.AiVoiceProfile = com.example.data.AiVoiceProfile.WARM_RURAL_PORCH,
+    isRidingNow: Boolean = false,
   ) {
     val cleanPrompt = prompt.trim()
     if (cleanPrompt.isBlank() && bitmap == null) return
@@ -801,6 +802,7 @@ class CopilotSocialViewModel(application: Application) : AndroidViewModel(applic
               temperature = temperature,
               thinkingLevel = thinkingLevel,
               detailLevel = detailLevel,
+              isRidingNow = isRidingNow,
             )
             .catch { e ->
               if (e is kotlinx.coroutines.CancellationException) {

@@ -715,6 +715,59 @@ fun SettingsMatrixScreen(
             }
           }
         } else {
+          // LIVE GPS PRECISION, TRIP ODOMETER & SENSOR READINESS STRIP
+          item(key = "settings_live_precision_strip") {
+            val satUsed = telemetry?.satellitesUsed ?: 0
+            val satVis = telemetry?.satellitesVisible ?: 0
+            val accText = telemetry?.gpsAccuracyM?.takeIf { it > 0f }?.let { "±${it.toInt()}m" } ?: "Locking..."
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
+              border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+              modifier = Modifier.fillMaxWidth().testTag("settings_precision_readiness_card"),
+            ) {
+              Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                  Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    "LIVE TELEMETRY & ODOMETER ENGINE",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                  Text(
+                    if (gpsActive) "GPS LOCK $accText" else "GPS STANDBY",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (gpsActive) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Text(
+                  "Sats: $satUsed/$satVis • Single-Source Monotonic Trip Filter: ON • Units: ${if (settings.distanceUnit == "mi") "MPH / Miles" else "KM/H / Km"} • Pack Chem: ${settings.batteryChemistry}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedButton(
+                    onClick = { activeCategory = AndroidSettingsCategory.AHRS_COCKPIT },
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Text("Dashboard & Pack", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                  }
+                  OutlinedButton(
+                    onClick = { activeCategory = AndroidSettingsCategory.DIAGNOSTICS },
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Text("Live Diagnostics", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                  }
+                }
+              }
+            }
+          }
+
           // HERO ACCOUNT PROFILE CARD
           item(key = "settings_profile_hero_card") {
             val cs = MaterialTheme.colorScheme

@@ -151,12 +151,18 @@ fun MechanicScreen(
 ) {
   var activeTab by rememberSaveable { mutableIntStateOf(0) }
   val settings by sessionVm.settings.collectAsStateWithLifecycle()
+  val profile by sessionVm.profile.collectAsStateWithLifecycle()
   val vehicles by cockpitVm.vehicles.collectAsStateWithLifecycle()
   val telemetry by cockpitVm.telemetry.collectAsStateWithLifecycle()
-  val currentOdomKm = (vehicles.firstOrNull()?.odometerKm ?: 0.0) + telemetry.tripDistanceKm
+  val activeVehicle =
+    remember(vehicles, profile?.activeVehicleId) {
+      vehicles.firstOrNull { it.id == profile?.activeVehicleId } ?: vehicles.firstOrNull()
+    }
+  val currentOdomKm =
+    (activeVehicle?.odometerKm ?: 0.0) + (if (telemetry.recording) telemetry.tripDistanceKm else 0.0)
   val activeRigSummary =
-    remember(vehicles) {
-      vehicles.firstOrNull()?.let { "${it.name} (${it.voltage.toInt()}V ${it.batteryChemistry}, ${it.batteryWh}Wh, ${it.tireSize})" }
+    remember(activeVehicle) {
+      activeVehicle?.let { "${it.name} (${it.voltage.toInt()}V ${it.batteryChemistry}, ${it.batteryWh}Wh, ${it.tireSize})" }
         ?: "72V 40Ah Performance PEV"
     }
   val haptic = LocalHapticFeedback.current

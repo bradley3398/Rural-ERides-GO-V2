@@ -1032,17 +1032,49 @@ class GeminiAiRepository {
     temperature: Float = 0.7f,
     thinkingLevel: String = "medium",
     detailLevel: String = "standard",
+    isRidingNow: Boolean = false,
   ): Flow<String> = flow {
+    val ridingModeDirective =
+      if (isRidingNow) {
+        "RIDER STATUS: ACTIVELY RIDING RIGHT NOW. Prioritize glanceable, hands-free safety clarity; keep non-technical answers extra crisp and eyes-on-road friendly, and immediately flag real road, low-battery, or weather hazards."
+      } else {
+        "RIDER STATUS: NOT RIDING RIGHT NOW (parked / off-rig / relaxing or wrenching). Do NOT act as if they are actively rolling down the road or read out speed/street stats unless they ask."
+      }
+    val pacingDirective =
+      if (verbosity.equals("Deep Dive", ignoreCase = true) || detailLevel.equals("deep", ignoreCase = true)) {
+        "PACING OVERRIDE: User requested Deep Dive / Detailed mode — provide thorough, well-structured depth while still avoiding repeated stock openers."
+      } else {
+        "NATURAL PACING: Match the user's message length. Keep casual back-and-forth replies concise (2–4 sentences) unless the user asks a technical question, requests a prayer/reflection, or taps Deep Dive."
+      }
+    val recentAiOpeners =
+      history
+        .filter { !it.isUser }
+        .takeLast(4)
+        .mapNotNull { msg ->
+          msg.text.trim().split(Regex("[.!?\n]")).firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotBlank() }
+        }
+    val avoidOpenersLine =
+      if (recentAiOpeners.isNotEmpty()) {
+        "DO NOT reuse any of these recent openings (or stock phrases like 'Well now, friend'): ${recentAiOpeners.joinToString(" | ")}"
+      } else {
+        "VARIED OPENERS: Avoid cliché stock openers like 'Well now, friend' or 'Howdy friend'; open naturally and directly."
+      }
+
     val fullPrompt =
       """
       $personaPrompt
+
+      ${com.example.ui.screens.CopilotProCatalog.BASE_COPILOT_BEHAVIOR_DIRECTIVE.trimIndent()}
+      $ridingModeDirective
+      $pacingDirective
+      $avoidOpenersLine
       Reasoning Depth: $thinkingLevel | Detail Level: $detailLevel | Verbosity: $verbosity.
       ${if (customDirective.isNotBlank()) "Rider Custom Spec Directive: $customDirective" else ""}
       AUDIO COMPLIANCE: Write smooth conversational text (avoid excessive markdown asterisks).
-      HUD WIDGET TAGS: Include [WIDGET: TELEMETRY] if discussing live speed/battery/trip stats, [WIDGET: WEATHER] if discussing weather/wind/rain, or [WIDGET: SOS] if generating emergency distress info.
+      HUD WIDGET TAGS: ONLY include [WIDGET: TELEMETRY] if the user asked about speed/battery/range/trip or there is a real safety/low-battery alert, [WIDGET: WEATHER] only if discussing weather/wind/rain or a storm alert, or [WIDGET: SOS] only for emergency distress. Omit all widget tags during personal chats or prayers.
 
-      LIVE TELEMETRY: $telemetryContext
-      LIVE WEATHER: $weatherContext
+      BACKGROUND CONTEXT — LIVE HUD TELEMETRY (silent unless relevant or safety alert): $telemetryContext
+      BACKGROUND CONTEXT — LIVE WEATHER (silent unless relevant or storm alert): $weatherContext
       ${if (webContext.isNotBlank()) "LIVE WEB DATA:\n$webContext" else ""}
       RECENT CONVERSATION:
       ${history.takeLast(6).joinToString("\n") { (if (it.isUser) "Pilot: " else "AI: ") + it.text.take(300) }}
@@ -1099,12 +1131,12 @@ class GeminiAiRepository {
     batteryChemistry: String = "NMC",
   ): Result<String> =
     try {
-      val distMi = ride.distanceKm * 0.621371
-      val maxMph = ride.maxSpeedKmh * 0.621371
-      val avgMph = ride.avgSpeedKmh * 0.621371
+      val distMi = com.example.core.PevBatteryPhysics.kmToMiles(ride.distanceKm)
+      val maxMph = com.example.core.PevBatteryPhysics.kmToMiles(ride.maxSpeedKmh)
+      val avgMph = com.example.core.PevBatteryPhysics.kmToMiles(ride.avgSpeedKmh)
       val whPerKm = com.example.core.PevBatteryPhysics.whPerKm(ride.whUsed, ride.distanceKm)
       val whPerMi = com.example.core.PevBatteryPhysics.whPerMile(ride.whUsed, ride.distanceKm)
-      val nomV = vehicle?.voltage ?: 48.0
+      val nomV = vehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0
       val profile = com.example.core.PevBatteryPhysics.packProfile(nomV, batteryChemistry)
       val startV =
         if (ride.startBatteryPct >= 0) com.example.core.PevBatteryPhysics.voltageForSoc(nomV, ride.startBatteryPct.toDouble(), batteryChemistry)
@@ -1113,7 +1145,14 @@ class GeminiAiRepository {
         if (ride.endBatteryPct >= 0) com.example.core.PevBatteryPhysics.voltageForSoc(nomV, ride.endBatteryPct.toDouble(), batteryChemistry)
         else com.example.core.PevBatteryPhysics.voltageForSoc(nomV, 75.0, batteryChemistry)
       val endCellV = endV / profile.seriesCount
-      val packWh = (vehicle?.batteryWh ?: 1200L).toDouble().coerceAtLeast(200.0)
+      val packWh =
+        com.example.core.PevBatteryPhysics.resolvePackWh(
+          batteryWh = vehicle?.batteryWh ?: 0L,
+          batteryAh = vehicle?.batteryAh ?: 0.0,
+          ratedVoltage = nomV,
+          chemistry = batteryChemistry,
+          fallbackWh = 960.0,
+        )
       val remainingWh = if (ride.endBatteryPct >= 0) packWh * (ride.endBatteryPct / 100.0) else (packWh - ride.whUsed).coerceAtLeast(0.0)
       val estRemainMi = if (whPerMi > 4.0) remainingWh / whPerMi else (remainingWh / 32.0)
 

@@ -117,12 +117,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 fun formatSpeedValue(kmh: Double, unit: String): Double =
-  if (unit == "km") kmh else kmh * 0.621371
+  if (unit == "km") kmh else com.example.core.PevBatteryPhysics.kmToMiles(kmh)
 
 fun speedUnitLabel(unit: String): String = if (unit == "km") "KM/H" else "MPH"
 
 fun formatDistValue(km: Double, unit: String): Double =
-  if (unit == "km") km else km * 0.621371
+  if (unit == "km") km else com.example.core.PevBatteryPhysics.kmToMiles(km)
 
 fun distUnitLabel(unit: String): String = if (unit == "km") "km" else "mi"
 

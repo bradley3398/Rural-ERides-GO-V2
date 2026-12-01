@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.core.PevBatteryPhysics
+
 import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -222,11 +224,35 @@ fun CockpitScreen(
   val liveChargers by radarVm.liveChargers.collectAsStateWithLifecycle()
   val isClassic = isWindowsClassicActive(settings)
 
-  val packWhTotal = (activeVehicle?.batteryWh?.takeIf { it >= 180L } ?: 960L).toDouble()
-  val remWhEst = (packWhTotal * (telemetry.batteryPct / 100.0)).coerceAtLeast(0.0)
-  val totalMassKg = (effectiveRiderWeightLbs + (activeVehicle?.vehicleWeightLbs?.takeIf { it > 10.0 } ?: 58.0)) * 0.45359237
-  val estWhPerKm = (18.5 * (totalMassKg / 105.0).coerceIn(0.65, 1.85)).coerceAtLeast(12.0)
-  val estRemRangeKm = (remWhEst / estWhPerKm).coerceAtLeast(0.0)
+  val activeNomV = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0
+  val activeChem = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry
+  val packWhTotal =
+    PevBatteryPhysics.resolvePackWh(
+      batteryWh = activeVehicle?.batteryWh ?: 0L,
+      batteryAh = activeVehicle?.batteryAh ?: 0.0,
+      ratedVoltage = activeNomV,
+      chemistry = activeChem,
+      fallbackWh = 960.0,
+    )
+  val liveHudPack =
+    PevBatteryPhysics.computeLiveHudPackState(
+      ratedVoltage = activeNomV,
+      packWh = packWhTotal,
+      chemistry = activeChem,
+      startBatteryPct = activeRideStartBatteryPct,
+      tripDistanceKm = telemetry.tripDistanceKm,
+      elevationGainM = telemetry.elevationGainM,
+      speedKmh = telemetry.speedKmh,
+      avgSpeedKmh = telemetry.avgSpeedKmh,
+      pitchDeg = telemetry.pitchDeg.toDouble(),
+      riderWeightLbs = effectiveRiderWeightLbs,
+      vehicleWeightLbs = activeVehicle?.vehicleWeightLbs ?: 58.0,
+      rideMode = settings.rideMode,
+      ambientTempC = telemetry.ambientTempC?.toDouble() ?: 22.0,
+      motorWatts = activeVehicle?.motorWatts ?: 0,
+    )
+  val remWhEst = liveHudPack.remainingWh
+  val estRemRangeKm = liveHudPack.estimatedRemainingRangeKm
   val rtbVector =
     remember(telemetry.lat, telemetry.lng, telemetry.launchLat, telemetry.launchLng, telemetry.bearingDeg, estRemRangeKm) {
       val bLat = telemetry.launchLat
@@ -243,7 +269,7 @@ fun CockpitScreen(
       } else null
     }
 
-  val currentSpeedMph = telemetry.speedKmh * 0.621371
+  val currentSpeedMph = PevBatteryPhysics.kmToMiles(telemetry.speedKmh)
   val classCapMph =
     if (settings.legalComplianceMode && settings.pevLegalClass != PevLegalClass.OFFROAD_UNLIMITED) {
       settings.pevLegalClass.maxMph
@@ -448,9 +474,8 @@ fun CockpitScreen(
         }
       }
 
-      val packWh = (activeVehicle?.batteryWh ?: 1500L).toDouble()
-      val remWh = (packWh * (telemetry.batteryPct / 100.0)).coerceAtLeast(0.0)
-      val estRemKm = (remWh / 24.0).coerceAtLeast(0.0)
+      val remWh = remWhEst
+      val estRemKm = estRemRangeKm
       val dispDist = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
       val distUnit = distUnitLabel(settings.distanceUnit)
       val spdUnit = speedUnitLabel(settings.distanceUnit)
@@ -1374,13 +1399,14 @@ fun CockpitScreen(
 
       // 4. SPEEDOMETER HUD + HUD STYLE STRIP + LIVE PHYSICS MATRIX + RIDE CONTROLS
       item {
-        val packWh = (activeVehicle?.batteryWh ?: 1500L).toDouble()
-        val remWh = (packWh * (telemetry.batteryPct / 100.0)).coerceAtLeast(0.0)
-        val estRemKm = (remWh / 24.0).coerceAtLeast(0.0)
+        val remWh = remWhEst
+        val estRemKm = estRemRangeKm
         val dispDist = formatDistValue(telemetry.tripDistanceKm, settings.distanceUnit)
-        val estUsedWh = telemetry.tripDistanceKm * 22.0
+        val effValue =
+          if (settings.distanceUnit == "km") PevBatteryPhysics.whPerKm(liveHudPack.usedWh, telemetry.tripDistanceKm)
+          else PevBatteryPhysics.whPerMile(liveHudPack.usedWh, telemetry.tripDistanceKm)
         val effStr =
-          if (dispDist > 0.05) "${"%.1f".format(estUsedWh / dispDist)} Wh/${distUnitLabel(settings.distanceUnit)}"
+          if (effValue > 0.1) "${"%.1f".format(effValue)} Wh/${distUnitLabel(settings.distanceUnit)}"
           else "-- Wh/${distUnitLabel(settings.distanceUnit)}"
 
         TacticalCard(highlight = telemetry.recording, title = "Live Ride Cockpit") {
@@ -1391,6 +1417,35 @@ fun CockpitScreen(
             }
             onDispose {
               cockpitView.keepScreenOn = false
+            }
+          }
+          val wholeMilestone = dispDist.toInt()
+          if (telemetry.recording && wholeMilestone >= 1) {
+            val topDisp = formatSpeedValue(telemetry.maxSpeedKmh, settings.distanceUnit)
+            Surface(
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+              shape = RoundedCornerShape(10.dp),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+              modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("cockpit_milepost_banner"),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  "MILEPOST #$wholeMilestone ${distUnitLabel(settings.distanceUnit).uppercase()} CLEARED",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Black,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                  "Peak ${"%.1f".format(topDisp)} ${speedUnitLabel(settings.distanceUnit)} • $effStr",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
             }
           }
           val orderedHuds = remember {

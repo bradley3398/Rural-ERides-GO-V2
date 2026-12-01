@@ -117,13 +117,13 @@ object RiderMatchEngine {
         rawVehicleText.contains("road", true) || rawVehicleText.contains("street", true) || rawVehicleText.contains("skate", true) -> RiderTerrainPref.PAVED
         else -> RiderTerrainPref.MIXED
       }
-    val inferredRange = inferRangeFromText(rawVehicleText)
-    val liveRange = ((inferredRange * (batteryPct.coerceIn(5L, 100L) / 100.0)).roundToInt()).coerceAtLeast(3)
+    val baseRange = inferRangeFromText(rawVehicleText)
+    val inferredRange = ((baseRange * (batteryPct.coerceIn(5L, 100L) / 100.0)).roundToInt()).coerceAtLeast(2)
     return DecodedRigMatchSpec(
       displayRigName = rawVehicleText.ifBlank { "PEV Rig" },
       paceTier = inferredPace,
       terrainPref = inferredTerrain,
-      usableRangeMi = liveRange,
+      usableRangeMi = inferredRange,
       scheduleVibe = RiderScheduleVibe.GROUP_CONVOY,
       zipOrTown = "",
     )
@@ -160,16 +160,17 @@ object RiderMatchEngine {
     peerRider: RadarRider,
     peerProfile: PublicPilotProfile? = null,
   ): RiderMatchScore {
+    // Decode full-pack spec at 100% SoC, then apply live batteryPct exactly once below.
     val rigSpec =
       if (peerRider.vehicleName.contains(" |")) {
-        decodeRigMatchSpec(peerRider.vehicleName, peerRider.speedKmh, peerRider.batteryPct)
+        decodeRigMatchSpec(peerRider.vehicleName, peerRider.speedKmh, 100L)
       } else if (peerProfile != null && peerProfile.vehicleSummary.contains(" |")) {
-        decodeRigMatchSpec(peerProfile.vehicleSummary, peerRider.speedKmh, peerRider.batteryPct)
+        decodeRigMatchSpec(peerProfile.vehicleSummary, peerRider.speedKmh, 100L)
       } else {
         decodeRigMatchSpec(
           peerProfile?.vehicleSummary?.ifBlank { peerRider.vehicleName } ?: peerRider.vehicleName,
           peerRider.speedKmh,
-          peerRider.batteryPct,
+          100L,
         )
       }
     val liveRangeMi =

@@ -131,6 +131,21 @@ fun SpecEngineTab(
   var savedOnly by rememberSaveable { mutableStateOf(false) }
   var chargerAmps by rememberSaveable { mutableIntStateOf(5) }
   val activeUid = sessionVm?.activeUser?.collectAsStateWithLifecycle()?.value?.uid.orEmpty()
+  val garageVehicles = cockpitVm?.vehicles?.collectAsStateWithLifecycle()?.value.orEmpty()
+  val garageProfile = sessionVm?.profile?.collectAsStateWithLifecycle()?.value
+  val myActiveGarageRig = remember(garageVehicles, garageProfile?.activeVehicleId) {
+    garageVehicles.firstOrNull { it.id == garageProfile?.activeVehicleId } ?: garageVehicles.firstOrNull()
+  }
+  val myGarageWh = remember(myActiveGarageRig) {
+    myActiveGarageRig?.let {
+      PevBatteryPhysics.resolvePackWh(
+        batteryWh = it.batteryWh,
+        batteryAh = it.batteryAh,
+        ratedVoltage = it.voltage,
+        chemistry = it.batteryChemistry,
+      )
+    } ?: 0.0
+  }
 
   val csvExporter =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -562,6 +577,27 @@ fun SpecEngineTab(
                 }
               }
               Spacer(Modifier.height(6.dp))
+              if (myActiveGarageRig != null && myGarageWh > 0.0 && whVal > 0.0) {
+                val dv = spec.nominalVoltage - myActiveGarageRig.voltage.toInt()
+                val dWh = (whVal - myGarageWh).roundToInt()
+                val vStr = if (dv >= 0) "+${dv}V" else "${dv}V"
+                val whStr = if (dWh >= 0) "+${dWh}Wh" else "${dWh}Wh"
+                Surface(
+                  color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                ) {
+                  Text(
+                    text = "vs Your ${myActiveGarageRig.name.take(18)}: $vStr • $whStr (${"%.0f".format(simRangeMi)} mi est)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              }
               Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -987,6 +1023,53 @@ fun PartsFinderTab(
     contentPadding = PaddingValues(14.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
+    // ACTIVE RIG MAINTENANCE WEAR & SERVICE COUNTDOWN CARD
+    if (activeVehicle != null) {
+      item(key = "parts_active_rig_wear_card") {
+        val odoMi = PevBatteryPhysics.kmToMiles(activeVehicle.odometerKm.coerceAtLeast(0.0))
+        val itemsDue = remember(odoMi) {
+          listOf(
+            Triple("Brake Pads", 600.0, "hydraulic brake pads"),
+            Triple("Tires", 1500.0, activeVehicle.tireSize.ifBlank { "pev tire" }),
+            Triple("Chain / Belt", 1000.0, "drive belt chain"),
+            Triple("Bolt Torque", 300.0, "threadlocker bolt kit"),
+          ).map { (label, intervalMi, searchHint) ->
+            val remMi = (intervalMi - (odoMi % intervalMi)).coerceAtLeast(0.0)
+            Triple(label, remMi, searchHint)
+          }
+        }
+        TacticalCard(
+          highlight = false,
+          title = "WEAR COUNTDOWN • ${activeVehicle.name} (${"%.0f".format(odoMi)} mi)",
+          modifier = Modifier.testTag("parts_wear_countdown_card"),
+        ) {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(itemsDue) { (label, remMi, hint) ->
+              val urgent = remMi < 120.0
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (urgent) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                modifier = Modifier.clickable {
+                  query = hint
+                  val pieces = activeVehicle.name.split(" ", limit = 2)
+                  make = pieces.firstOrNull().orEmpty()
+                  model = pieces.getOrNull(1).orEmpty()
+                  mechanicVm.searchParts(hint, make, model, activeVehicle.tireSize, "ALL", region, vehicleType, aiModelId, deepSearch = true)
+                },
+              ) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                  Text("Due in ${remMi.toInt()} mi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                  Text("Tap to find part", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
     item {
       TacticalCard(highlight = true) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

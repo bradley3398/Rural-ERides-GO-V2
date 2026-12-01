@@ -200,7 +200,7 @@ fun RideTelemetryStudioScreen(
   val elevUnit = elevationUnitLabel(settings.distanceUnit)
 
   val liveCardSummaries = remember(filteredRides, totalKm, topSpeedKmh, totalElevM, totalWh, totalMins, avgEff, fleetDebrief, settings.distanceUnit, settings.carMpg, settings.gasPriceUsd, settings.kwhRateUsd) {
-    val milesTotal = totalKm * 0.621371
+    val milesTotal = PevBatteryPhysics.kmToMiles(totalKm)
     val gasSavedUsd = ((milesTotal / settings.carMpg.coerceAtLeast(8.0)) * settings.gasPriceUsd - (totalWh / 1000.0) * settings.kwhRateUsd).coerceAtLeast(0.0)
     val avgDurationMin = if (filteredRides.isNotEmpty()) totalMins / filteredRides.size else 0L
     val avgWatts = if (filteredRides.isNotEmpty()) {
@@ -456,6 +456,107 @@ fun RideTelemetryStudioScreen(
                     }
                   }
                 }
+              }
+            }
+          }
+
+          // ACTIVE RIG SPEED-VS-RANGE PHYSICS CURVE & AI TELEMETRY LAB
+          item(key = "studio_speed_range_physics_lab") {
+            val labV = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 52.0
+            val labChem = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry
+            val labWh = PevBatteryPhysics.resolvePackWh(
+              batteryWh = activeVehicle?.batteryWh ?: 0L,
+              batteryAh = activeVehicle?.batteryAh ?: 0.0,
+              ratedVoltage = labV,
+              chemistry = labChem,
+              fallbackWh = 1200.0,
+            )
+            val usableWh = labWh * 0.88
+            val massKg = (settings.riderWeightLbs + (activeVehicle?.vehicleWeightLbs ?: 62.0)) * 0.45359237
+            val speedCurve = remember(usableWh, massKg, settings.distanceUnit) {
+              listOf(15, 20, 25, 30, 35, 40).map { mph ->
+                val vMs = mph * 0.44704
+                val mechW = 0.5 * 1.225 * 0.58 * vMs * vMs * vMs + 0.015 * massKg * 9.80665 * vMs
+                val elecW = (mechW / 0.84) + 32.0
+                val whPerMi = (elecW / mph.toDouble()).coerceAtLeast(10.0)
+                val rangeMi = (usableWh / whPerMi).coerceIn(1.0, 220.0)
+                val dispSpd = if (settings.distanceUnit == "km") (mph / PevBatteryPhysics.MI_PER_KM).toInt() else mph
+                val dispRange = if (settings.distanceUnit == "km") PevBatteryPhysics.milesToKm(rangeMi) else rangeMi
+                val dispEff = if (settings.distanceUnit == "km") whPerMi * PevBatteryPhysics.MI_PER_KM else whPerMi
+                Triple(dispSpd, dispRange, dispEff)
+              }
+            }
+            val maxCurveRange = (speedCurve.maxOfOrNull { it.second } ?: 40.0).coerceAtLeast(10.0)
+            TacticalCard(
+              highlight = true,
+              title = "AI & PHYSICS RANGE CURVE LAB (${activeVehicle?.name ?: "Active Rig"} • ${labWh.toInt()}Wh)",
+              modifier = Modifier.testTag("studio_physics_range_curve_card"),
+            ) {
+              Text(
+                "Aerodynamic drag grows with speed cubed (v³). Compare real usable range & Wh/$distUnit across cruise speeds:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Spacer(Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
+              ) {
+                speedCurve.forEach { (spd, rng, eff) ->
+                  val barFrac = (rng / maxCurveRange).toFloat().coerceIn(0.18f, 1f)
+                  val barCol = when {
+                    barFrac > 0.72f -> Color(0xFF22C55E)
+                    barFrac > 0.45f -> Color(0xFF38BDF8)
+                    else -> Color(0xFFF59E0B)
+                  }
+                  Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                  ) {
+                    Text("${"%.0f".format(rng)}", fontSize = 10.sp, fontWeight = FontWeight.Black, color = barCol, maxLines = 1)
+                    Box(
+                      modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height((64f * barFrac).dp)
+                        .background(barCol.copy(alpha = 0.85f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
+                    )
+                    Text("$spd", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${eff.toInt()}Wh", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                  }
+                }
+              }
+              Spacer(Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Button(
+                  onClick = {
+                    playCue(VoiceAudioManager.TouchCue.ACTION_CONFIRM)
+                    cockpitVm.requestFleetLogbookDebrief(
+                      activeVehicle = activeVehicle,
+                      batteryChemistry = labChem,
+                      modelId = settings.aiModelId,
+                    )
+                  },
+                  enabled = !fleetDebriefBusy,
+                  modifier = Modifier.weight(1f).testTag("studio_ai_audit_quick_btn"),
+                ) {
+                  Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text(if (fleetDebriefBusy) "Analyzing Fleet..." else "Run Live Gemini Fleet Audit", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+              }
+              if (fleetDebrief.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                  fleetDebrief,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
               }
             }
           }

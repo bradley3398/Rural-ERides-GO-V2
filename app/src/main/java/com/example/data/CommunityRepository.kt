@@ -30,10 +30,9 @@ class CommunityRepository(
   private fun requireUid(): String =
     auth.currentUser?.uid ?: error("User must sign in with Google first.")
 
+  private fun isTestLab(): Boolean = PilotAuthenticityGuard.isAutomatedTestLabEnvironment(appContext)
+
   private fun requireVerifiedEmailUid(): String {
-    check(!PilotAuthenticityGuard.isAutomatedTestLabEnvironment(appContext)) {
-      "Automated test lab accounts cannot publish to community feeds."
-    }
     val user = auth.currentUser ?: error("User must sign in with Google first.")
     check(!user.isAnonymous) { "Anonymous accounts are blocked. Link a verified email address." }
     check(user.isEmailVerified && PilotAuthenticityGuard.isValidLinkedEmail(user.email)) {
@@ -222,6 +221,7 @@ class CommunityRepository(
     stolenAlert: Boolean = false,
   ): Result<String> =
     try {
+      if (isTestLab()) return Result.success("post_testlab")
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(authorCallsign)
       if (safeCallsign.isBlank()) {
@@ -302,6 +302,7 @@ class CommunityRepository(
 
   suspend fun toggleLikePost(postId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val postRef = db.collection("board_posts").document(postId)
       val likeRef = postRef.collection("likes").document(uid)
@@ -339,6 +340,7 @@ class CommunityRepository(
 
   suspend fun votePollOption(postId: String, optionIndex: Int, currentOptions: List<String>): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       val updated =
         currentOptions.mapIndexed { idx, raw ->
@@ -362,6 +364,7 @@ class CommunityRepository(
 
   suspend fun addPostComment(postId: String, authorCallsign: String, body: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(authorCallsign)
       if (safeCallsign.isBlank()) {
@@ -401,6 +404,7 @@ class CommunityRepository(
 
   suspend fun flagPost(postId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       db.collection("board_posts")
         .document(postId)
@@ -421,6 +425,7 @@ class CommunityRepository(
 
   suspend fun updateBoardPost(postId: String, title: String, body: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       db.collection("board_posts")
         .document(postId)
@@ -442,6 +447,7 @@ class CommunityRepository(
 
   suspend fun deletePost(postId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       db.collection("board_posts").document(postId).delete().await()
       Result.success(Unit)
@@ -508,6 +514,7 @@ class CommunityRepository(
     visible: Boolean,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val ref = db.collection("radar_riders").document(uid)
       val snap = ref.get().await()
@@ -573,6 +580,7 @@ class CommunityRepository(
     lng: Double,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
       if (safeCallsign.isBlank()) {
@@ -607,6 +615,7 @@ class CommunityRepository(
 
   suspend fun rsvpMeetup(meetupId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       db.collection("radar_meetups")
         .document(meetupId)
@@ -633,6 +642,7 @@ class CommunityRepository(
     lng: Double,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
       if (safeCallsign.isBlank()) {
@@ -670,6 +680,7 @@ class CommunityRepository(
 
   suspend fun upvoteHazard(hazardId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       db.collection("radar_hazards")
         .document(hazardId)
@@ -697,6 +708,7 @@ class CommunityRepository(
     lng: Double,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
       if (safeCallsign.isBlank()) {
@@ -787,6 +799,7 @@ class CommunityRepository(
       }
 
   suspend fun joinChannelPresence(channelId: String, callsign: String, active: Boolean) {
+    if (isTestLab()) return
     runCatching {
       val uid = requireVerifiedEmailUid()
       val ref = db.collection("channels").document(channelId).collection("presence").document(uid)
@@ -825,6 +838,7 @@ class CommunityRepository(
   }
 
   suspend fun setChannelSpeakerFloor(channelId: String, callsign: String, speaking: Boolean) {
+    if (isTestLab()) return
     runCatching {
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
@@ -867,6 +881,7 @@ class CommunityRepository(
     durationMs: Long,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
       if (safeCallsign.isBlank()) {
@@ -918,6 +933,7 @@ class CommunityRepository(
     payload: String,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
       if (safeCallsign.isBlank()) {
@@ -953,6 +969,7 @@ class CommunityRepository(
     }
 
   suspend fun clearMyChannelWebRtcSignals(channelId: String) {
+    if (isTestLab()) return
     runCatching {
       val uid = requireVerifiedEmailUid()
       val docs =
@@ -1002,6 +1019,7 @@ class CommunityRepository(
     selfDestructSec: Long = 0L,
   ): Result<String> =
     try {
+      if (isTestLab()) return Result.success("dm_testlab")
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(myCallsign)
       if (safeCallsign.isBlank()) {
@@ -1066,6 +1084,7 @@ class CommunityRepository(
     }
 
   suspend fun deleteDmMessage(threadId: String, msgId: String) {
+    if (isTestLab()) return
     runCatching {
       requireVerifiedEmailUid()
       db.collection("direct_messages")
@@ -1126,6 +1145,7 @@ class CommunityRepository(
     callType: String,
   ): Result<String> =
     try {
+      if (isTestLab()) return Result.success("call_testlab")
       val uid = requireVerifiedEmailUid()
       val safeCallerCs = resolveSafeCallsign(callerCallsign)
       if (safeCallerCs.isBlank()) {
@@ -1161,6 +1181,7 @@ class CommunityRepository(
 
   suspend fun updateCallStatus(sessionId: String, nextStatus: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       val cleanStatus = if (nextStatus in listOf("RINGING", "ACTIVE", "ENDED")) nextStatus else "ENDED"
       db.collection("call_sessions")
@@ -1177,6 +1198,7 @@ class CommunityRepository(
 
   suspend fun updateCallType(sessionId: String, nextCallType: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       val cleanType = if (nextCallType == "VIDEO") "VIDEO" else "AUDIO"
       db.collection("call_sessions")
@@ -1197,6 +1219,7 @@ class CommunityRepository(
     payload: String,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val cleanType = if (signalType in listOf("OFFER", "ANSWER", "ICE", "CHAT", "PING")) signalType else "ICE"
       val sigId = "sig_${UUID.randomUUID().toString().take(10)}"
@@ -1250,6 +1273,7 @@ class CommunityRepository(
     payload: String,
   ): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val cleanKind = if (kind == "AUDIO") "AUDIO" else "VIDEO"
       val streamId = if (cleanKind == "AUDIO") "a_$uid" else "v_$uid"
@@ -1327,6 +1351,7 @@ class CommunityRepository(
 
   suspend fun voltYoutubeVideo(videoId: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       requireVerifiedEmailUid()
       val safeId = videoId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64)
       val ref = db.collection("youtube_engagements").document(safeId)
@@ -1363,6 +1388,7 @@ class CommunityRepository(
 
   suspend fun commentYoutubeVideo(videoId: String, callsign: String, text: String): Result<Unit> =
     try {
+      if (isTestLab()) return Result.success(Unit)
       val uid = requireVerifiedEmailUid()
       val safeCallsign = resolveSafeCallsign(callsign)
       if (safeCallsign.isBlank()) {

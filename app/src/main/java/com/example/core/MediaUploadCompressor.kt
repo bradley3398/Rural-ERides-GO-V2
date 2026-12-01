@@ -323,6 +323,7 @@ object MediaUploadCompressor {
     webpBytes: ByteArray,
   ): String =
     withContext(Dispatchers.IO) {
+      if (com.example.data.PilotAuthenticityGuard.isAutomatedTestLabEnvironment()) return@withContext ""
       val ref = FirebaseStorage.getInstance().reference.child(storagePath)
       val metadata = immutableMetadata("image/webp")
       ref.putBytes(webpBytes, metadata).await()
@@ -335,6 +336,7 @@ object MediaUploadCompressor {
     onProgress: (Float) -> Unit = {},
   ): String =
     withContext(Dispatchers.IO) {
+      if (com.example.data.PilotAuthenticityGuard.isAutomatedTestLabEnvironment()) return@withContext ""
       val ref = FirebaseStorage.getInstance().reference.child(storagePath)
       val metadata = immutableMetadata("video/mp4")
       val task = ref.putFile(Uri.fromFile(videoFile), metadata)

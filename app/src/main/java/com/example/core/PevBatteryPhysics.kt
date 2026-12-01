@@ -105,6 +105,54 @@ data class PwmHeadroomResult(
 
 object PevBatteryPhysics {
   const val KM_PER_MILE: Double = 1.609344
+  const val MI_PER_KM: Double = 1.0 / KM_PER_MILE
+
+  fun kmToMiles(km: Double): Double = km * MI_PER_KM
+
+  fun milesToKm(miles: Double): Double = miles * KM_PER_MILE
+
+  fun resolvePackWh(
+    batteryWh: Long,
+    batteryAh: Double = 0.0,
+    ratedVoltage: Double = 48.0,
+    chemistry: String = "NMC",
+    fallbackWh: Double = 960.0,
+  ): Double =
+    when {
+      batteryWh >= 180L -> batteryWh.toDouble()
+      batteryAh > 1.0 -> computePackWh(ratedVoltage.coerceIn(12.0, 420.0), batteryAh, chemistry).coerceAtLeast(180.0)
+      else -> fallbackWh.coerceAtLeast(180.0)
+    }
+
+  /**
+   * Solves the exact quadratic for battery discharge current under resistive voltage sag:
+   *   I * (V_ocv - I * R_pack) = P_elec  =>  R_pack * I^2 - V_ocv * I + P_elec = 0
+   * Returns (batteryAmps, underLoadVoltageV) clamped safely at [cutoffVoltageV].
+   */
+  fun solveLoadedBatteryCurrentAmps(
+    electricalWatts: Double,
+    openCircuitVoltageV: Double,
+    packResistanceOhms: Double,
+    cutoffVoltageV: Double,
+  ): Pair<Double, Double> {
+    val p = electricalWatts.coerceAtLeast(0.0)
+    val vOcv = openCircuitVoltageV.coerceAtLeast(12.0)
+    val r = packResistanceOhms.coerceAtLeast(0.0)
+    val vMin = cutoffVoltageV.coerceIn(6.0, vOcv)
+    if (p <= 0.0) return 0.0 to round2(vOcv)
+    if (r <= 1e-6) return round2(p / vOcv) to round2(vOcv)
+
+    val disc = vOcv * vOcv - 4.0 * r * p
+    if (disc >= 0.0) {
+      val amps = (vOcv - kotlin.math.sqrt(disc)) / (2.0 * r)
+      val vLoad = vOcv - amps * r
+      if (vLoad >= vMin) {
+        return round2(amps) to round2(vLoad)
+      }
+    }
+    val ampsAtCutoff = p / vMin
+    return round2(ampsAtCutoff) to round2(vMin)
+  }
 
   // High-power Li-Ion NMC/NCA (Molicel P45B/P42A, Sony VTC6, Samsung 30Q — 3.7V nominal)
   private val nmcCellCurve: List<Pair<Double, Double>> =
@@ -1090,6 +1138,8 @@ object PevBatteryPhysics {
     val estLoadAmps: Double,
     val usedWh: Double,
     val remainingWh: Double,
+    val effectiveWhPerKm: Double = 22.0,
+    val estimatedRemainingRangeKm: Double = 0.0,
   )
 
   fun computeLiveHudPackState(
@@ -1141,6 +1191,14 @@ object PevBatteryPhysics {
     val socExact = ((remainingWh / cleanWh) * 100.0).coerceIn(0.0, startPct.toDouble())
     val socInt = socExact.roundToInt().coerceIn(0, startPct)
 
+    val effectiveWhPerKm =
+      if (tripDistanceKm >= 0.30 && usedWh > 0.0) {
+        (usedWh / tripDistanceKm).coerceIn(6.0, 150.0)
+      } else {
+        baseWhPerKm.coerceIn(6.0, 150.0)
+      }
+    val estRemRangeKm = (remainingWh / effectiveWhPerKm).coerceAtLeast(0.0)
+
     val restingV = voltageForSeriesSoc(profile.seriesCells, socExact, chemistry)
 
     // Real-time under-load power draw & IR voltage sag when rolling (>= 1.5 km/h)
@@ -1156,18 +1214,19 @@ object PevBatteryPhysics {
       val gradeW = (totalKg * 9.81 * kotlin.math.sin(pitchRad) * vMs).coerceAtLeast(0.0)
       val peakCapW = if (motorWatts > 250) (motorWatts * 1.8).coerceIn(600.0, 14000.0) else 6500.0
       estWatts = (((aeroW + rollW + gradeW) / 0.84) * modeMultiplier).coerceIn(25.0, peakCapW)
-      estAmps = (estWatts / restingV.coerceAtLeast(12.0)).coerceAtLeast(0.0)
       val parallelCells = (packAh / 4.5).roundToInt().coerceIn(2, 16)
-      sagV = estimateVoltageSagVolts(
-        loadAmps = estAmps,
-        ratedVoltage = cleanNomV,
-        parallelCells = parallelCells,
-        chemistry = chemistry,
-        cellInternalResistanceMohm = specFor(chemistry).typicalCellIrMohm,
-        socPct = socExact,
-        ambientTempC = ambientTempC,
-      )
-      loadedV = round2((restingV - sagV).coerceAtLeast(profile.cutoffEmptyV * 0.90))
+      val irMult = cellIrMultiplier(socExact, ambientTempC, chemistry)
+      val packOhms = (profile.seriesCells * (specFor(chemistry).typicalCellIrMohm / 1000.0) * irMult) / parallelCells.toDouble()
+      val (solvedAmps, solvedLoadV) =
+        solveLoadedBatteryCurrentAmps(
+          electricalWatts = estWatts,
+          openCircuitVoltageV = restingV,
+          packResistanceOhms = packOhms,
+          cutoffVoltageV = profile.cutoffEmptyV * 0.90,
+        )
+      estAmps = solvedAmps
+      loadedV = solvedLoadV
+      sagV = round2((restingV - loadedV).coerceAtLeast(0.0))
     } else {
       estWatts = 0.0
       estAmps = 0.0
@@ -1186,6 +1245,8 @@ object PevBatteryPhysics {
       estLoadAmps = round2(estAmps),
       usedWh = round2(usedWh),
       remainingWh = round2(remainingWh),
+      effectiveWhPerKm = round2(effectiveWhPerKm),
+      estimatedRemainingRangeKm = round2(estRemRangeKm),
     )
   }
 

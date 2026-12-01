@@ -67,6 +67,8 @@ fun PevProCalculatorsHub(
         CalcEntry(14, "Fire Audit", "Safety & Audit"),
         CalcEntry(15, "IP Decoder", "Safety & Audit"),
         CalcEntry(19, "PEV Passport", "Safety & Audit"),
+        CalcEntry(20, "Headwind & Grade", "Range & Trip"),
+        CalcEntry(21, "Volt-to-SoC Table", "Battery & Power"),
       )
     }
   val categories = remember { listOf("All", "Battery & Power", "Drivetrain & Speed", "Brakes & Chassis", "Range & Trip", "Safety & Audit") }
@@ -78,7 +80,7 @@ fun PevProCalculatorsHub(
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(
-      "20 LIVE PEV ENGINEERING CALCULATORS BY CATEGORY",
+      "22 LIVE PEV ENGINEERING CALCULATORS BY CATEGORY",
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.primary,
     )
@@ -128,7 +130,9 @@ fun PevProCalculatorsHub(
       16 -> SpeedWobbleAdvisorTool()
       17 -> CellIrHealthTool()
       18 -> DualMotorSplitTool()
-      else -> StolenPevPassportTool(onShareResult)
+      19 -> StolenPevPassportTool(onShareResult)
+      20 -> HeadwindGradeRangeSimCalc()
+      else -> MultimeterVoltageSocTableTool()
     }
   }
 }
@@ -360,12 +364,17 @@ private fun HillClimbWattsCalc() {
   val rollW = massKg * 9.81 * cos(theta) * 0.015 * speedMs
   val aeroW = 0.5 * 1.225 * 0.58 * speedMs.pow(3)
   val totalW = (gravityW + rollW + aeroW) / 0.84
-  // Solve quadratic for battery amps under sag: I * (V_nom - I * R_pack) = totalW
+  // Exact quadratic for battery amps under sag: I * (V_nom - I * R_pack) = totalW
   val profile = com.example.core.PevBatteryPhysics.packProfile(volts, "NMC")
   val rPackOhms = (profile.seriesCells * 0.022 * 1.12) / 5.0
-  val estVLoad = (profile.nominalPackV - (totalW / profile.nominalPackV) * rPackOhms).coerceAtLeast(profile.cutoffEmptyV)
+  val (ampsSagged, estVLoad) =
+    com.example.core.PevBatteryPhysics.solveLoadedBatteryCurrentAmps(
+      electricalWatts = totalW,
+      openCircuitVoltageV = profile.nominalPackV,
+      packResistanceOhms = rPackOhms,
+      cutoffVoltageV = profile.cutoffEmptyV,
+    )
   val ampsNominal = totalW / profile.nominalPackV
-  val ampsSagged = totalW / estVLoad
   val thermal = when {
     totalW > 4500 -> "CRITICAL HEAT — Limit climb to <2 min or use dual-motor / mid-drive"
     totalW > 2200 -> "MODERATE LOAD — Monitor motor stator & controller temps"
@@ -890,3 +899,131 @@ private fun StolenPevPassportTool(onShareResult: (SocialSharePayload) -> Unit) {
     }
   }
 }
+
+@Composable
+private fun HeadwindGradeRangeSimCalc() {
+  var packWhStr by remember { mutableStateOf("1800") }
+  var packVStr by remember { mutableStateOf("72") }
+  var speedMphStr by remember { mutableStateOf("24") }
+  var headwindMphStr by remember { mutableStateOf("10") }
+  var gradePctStr by remember { mutableStateOf("3") }
+  var tempFStr by remember { mutableStateOf("65") }
+  var totalLbsStr by remember { mutableStateOf("240") }
+
+  val packWh = (packWhStr.toDoubleOrNull() ?: 1800.0).coerceIn(150.0, 10000.0)
+  val packV = (packVStr.toDoubleOrNull() ?: 72.0).coerceIn(24.0, 168.0)
+  val speedMph = (speedMphStr.toDoubleOrNull() ?: 24.0).coerceIn(5.0, 70.0)
+  val headwindMph = (headwindMphStr.toDoubleOrNull() ?: 10.0).coerceIn(-30.0, 45.0)
+  val gradePct = (gradePctStr.toDoubleOrNull() ?: 3.0).coerceIn(-10.0, 25.0)
+  val tempF = (tempFStr.toDoubleOrNull() ?: 65.0).coerceIn(-10.0, 115.0)
+  val totalKg = (totalLbsStr.toDoubleOrNull() ?: 240.0).coerceIn(90.0, 550.0) * 0.45359237
+
+  val vMs = speedMph * 0.44704
+  val airVMs = ((speedMph + headwindMph) * 0.44704).coerceAtLeast(0.0)
+  val aeroW = 0.5 * 1.225 * 0.58 * airVMs * airVMs * vMs
+  val rollW = 0.015 * totalKg * 9.80665 * vMs
+  val slopeRad = atan(gradePct / 100.0)
+  val climbW = totalKg * 9.80665 * sin(slopeRad) * vMs
+  val mechW = (aeroW + rollW + climbW).coerceAtLeast(40.0)
+  val elecW = (mechW / 0.84) + 35.0
+  val whPerMi = (elecW / speedMph).coerceAtLeast(10.0)
+
+  val tempDerate = when {
+    tempF < 20.0 -> 0.72
+    tempF < 35.0 -> 0.82
+    tempF < 50.0 -> 0.91
+    else -> 1.0
+  }
+  val usableWh = packWh * 0.88 * tempDerate
+  val oneWayMi = (usableWh / whPerMi).coerceIn(1.0, 260.0)
+  val safeRoundTripMi = oneWayMi * 0.425
+
+  val prof = com.example.core.PevBatteryPhysics.packProfile(packV, "NMC")
+  val estPackIrOhm = (prof.seriesCount * 0.022 / 4.0) + 0.03
+  val (sagAmps, loadV) = com.example.core.PevBatteryPhysics.solveLoadedBatteryCurrentAmps(
+    electricalWatts = elecW,
+    openCircuitVoltageV = prof.nominalPackV,
+    packResistanceOhms = estPackIrOhm,
+    cutoffVoltageV = prof.cutoffEmptyV,
+  )
+
+  TacticalCard(highlight = true) {
+    Text("21. HEADWIND & GRADE REAL-WORLD RANGE SIMULATOR", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text("Uses exact quadratic battery sag + aerodynamic v³ headwind + hill grade physics.", style = MaterialTheme.typography.labelSmall)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      OutlinedTextField(value = packWhStr, onValueChange = { packWhStr = it }, label = { Text("Pack Wh") }, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = packVStr, onValueChange = { packVStr = it }, label = { Text("Pack V") }, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = totalLbsStr, onValueChange = { totalLbsStr = it }, label = { Text("Total lb") }, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      OutlinedTextField(value = speedMphStr, onValueChange = { speedMphStr = it }, label = { Text("Speed MPH") }, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = headwindMphStr, onValueChange = { headwindMphStr = it }, label = { Text("Headwind") }, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = gradePctStr, onValueChange = { gradePctStr = it }, label = { Text("Grade %") }, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = tempFStr, onValueChange = { tempFStr = it }, label = { Text("Temp °F") }, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+      "Draw: ${elecW.roundToInt()} W (${"%.1f".format(sagAmps)} A) • Load Voltage: ${"%.1f".format(loadV)}V (Sag -${"%.1f".format((prof.nominalPackV - loadV).coerceAtLeast(0.0))}V)\n" +
+        "Efficiency: ${"%.1f".format(whPerMi)} Wh/mi • Cold/Usable Pack: ${usableWh.roundToInt()} Wh\n" +
+        "1-Way Range: ${"%.1f".format(oneWayMi)} mi • Safe Turnaround Radius: ${"%.1f".format(safeRoundTripMi)} mi",
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = FontWeight.Bold,
+      color = MaterialTheme.colorScheme.primary,
+    )
+  }
+}
+
+@Composable
+private fun MultimeterVoltageSocTableTool() {
+  var seriesStr by remember { mutableStateOf("20") }
+  var chemistry by remember { mutableStateOf("NMC") }
+  var meterReadStr by remember { mutableStateOf("75.6") }
+  val s = (seriesStr.toIntOrNull() ?: 20).coerceIn(6, 42)
+  val nomV = s * (if (chemistry == "LFP") 3.2 else 3.7)
+  val meterV = meterReadStr.toDoubleOrNull() ?: nomV
+  val liveSoc = com.example.core.PevBatteryPhysics.socForSeriesVoltage(s, meterV, chemistry)
+
+  TacticalCard(highlight = true) {
+    Text("22. MULTIMETER VOLTAGE-TO-SOC CHEAT SHEET (${s}S $chemistry)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text("Type any resting multimeter reading to get exact SoC %, or scan the full 100%–0% voltage chart below.", style = MaterialTheme.typography.labelSmall)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      OutlinedTextField(value = seriesStr, onValueChange = { seriesStr = it }, label = { Text("Series (S)") }, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = meterReadStr, onValueChange = { meterReadStr = it }, label = { Text("Meter Volts") }, singleLine = true, modifier = Modifier.weight(1f))
+      FilterChip(
+        selected = chemistry == "NMC",
+        onClick = { chemistry = if (chemistry == "NMC") "LFP" else "NMC" },
+        label = { Text(chemistry, fontWeight = FontWeight.Bold) },
+      )
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+      "Reading ${"%.2f".format(meterV)}V -> ${liveSoc.roundToInt()}% SoC (${"%.3f".format(meterV / s)}V/cell)",
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.Black,
+      color = MaterialTheme.colorScheme.primary,
+    )
+    Spacer(Modifier.height(6.dp))
+    val rows = remember(s, chemistry) {
+      listOf(100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0).map { pct ->
+        val v = com.example.core.PevBatteryPhysics.voltageForSeriesSoc(s, pct.toDouble(), chemistry)
+        pct to v
+      }
+    }
+    rows.chunked(2).forEach { pair ->
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        pair.forEach { (pct, v) ->
+          Text(
+            "${pct}% -> ${"%.1f".format(v)}V (${"%.2f".format(v / s)}V/c)",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (pct == 100 || pct == 50 || pct == 20) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+    }
+  }
+}
+

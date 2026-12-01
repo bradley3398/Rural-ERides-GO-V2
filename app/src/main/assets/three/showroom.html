@@ -47,85 +47,261 @@
       canvas,
       context: context || undefined,
       antialias: true,
-      alpha: true,
+      alpha: false,
       powerPreference: 'high-performance',
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.14;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x18202c, 0.045);
+
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.035);
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 1.15;
     roomEnv.dispose();
 
     const camera = new THREE.PerspectiveCamera(
-      38,
+      36,
       Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
-      0.08,
-      60
+      0.06,
+      85
     );
-    camera.position.set(2.4, 1.1, 2.8);
+    camera.position.set(2.4, 1.05, 2.8);
 
-    // Three-point studio & showroom lighting rig
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.90);
+    // Physical Real-World Lighting Rig (Sun/Overhead Key + Sky Hemisphere + Rim + Bounce Fill + Headlight Spot)
+    const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x2b3038, 1.05);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.45);
-    keyLight.position.set(3.4, 5.4, 3.8);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 2.75);
+    keyLight.position.set(4.2, 6.2, 4.0);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 16;
-    const d = 2.6;
+    keyLight.shadow.camera.far = 20;
+    const d = 2.8;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
     keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.bias = -0.0003;
+    keyLight.shadow.normalBias = 0.018;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.45);
-    rimLight.position.set(-3.4, 2.4, -3.2);
+    const rimLight = new THREE.DirectionalLight(0xbce3ff, 1.25);
+    rimLight.position.set(-4.0, 2.8, -3.6);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.85);
-    fillLight.position.set(-2.2, 1.3, 2.9);
+    const fillLight = new THREE.DirectionalLight(0xfde6c4, 0.95);
+    fillLight.position.set(-2.6, 1.4, 3.2);
     scene.add(fillLight);
 
-    // Reflective showroom turntable plinth + ground shadow catcher
-    const stageGroup = new THREE.Group();
-    const shadowFloorGeo = new THREE.CircleGeometry(2.35, 64);
-    const shadowFloorMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      metalness: 0.48,
-      roughness: 0.34,
-      transparent: true,
-      opacity: 0.55,
+    const headlightSpot = new THREE.SpotLight(0xfff7e6, 3.2, 9.0, Math.PI * 0.28, 0.65, 1.5);
+    headlightSpot.position.set(0.85, 0.85, 0);
+    headlightSpot.target.position.set(3.4, 0.0, 0);
+    scene.add(headlightSpot);
+    scene.add(headlightSpot.target);
+
+    // Procedural Real-World Ground Textures (Polished Shop Concrete + Weathered Country Asphalt + Contact AO Shadow)
+    function makeGroundTex(mode) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const g = c.getContext('2d');
+      if (mode === 'asphalt') {
+        g.fillStyle = '#2d3138';
+        g.fillRect(0, 0, 512, 512);
+        // Aggregate gravel mineral speckle
+        for (let i = 0; i < 16000; i++) {
+          const x = (i * 73) % 512;
+          const y = (i * 197 + ((i >> 4) * 31)) % 512;
+          const v = 30 + (i * 29) % 42;
+          g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+          g.fillRect(x, y, 2, 2);
+        }
+        // Subtle weathered white shoulder stripe & tar crack
+        g.fillStyle = 'rgba(226,232,240,0.55)';
+        g.fillRect(0, 448, 512, 14);
+        g.strokeStyle = 'rgba(15,18,22,0.55)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(40, 120);
+        g.bezierCurveTo(180, 138, 310, 95, 490, 142);
+        g.stroke();
+      } else {
+        // Real-world troweled epoxy concrete workshop floor
+        g.fillStyle = '#282f3a';
+        g.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 11000; i++) {
+          const x = (i * 89) % 512;
+          const y = (i * 163 + ((i >> 5) * 41)) % 512;
+          const v = 36 + (i * 19) % 28;
+          g.fillStyle = `rgba(${v},${v + 4},${v + 10},0.45)`;
+          g.fillRect(x, y, 3, 3);
+        }
+        // Subtle concrete expansion joint grid
+        g.strokeStyle = 'rgba(15,20,28,0.42)';
+        g.lineWidth = 2;
+        g.strokeRect(1, 1, 510, 510);
+        g.beginPath();
+        g.moveTo(256, 0);
+        g.lineTo(256, 512);
+        g.moveTo(0, 256);
+        g.lineTo(512, 256);
+        g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(9, 9);
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeContactShadowTex() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 256, 256);
+      // Elongated soft elliptical underbody + dual-tire contact occlusion
+      const mainGrd = g.createRadialGradient(128, 128, 14, 128, 128, 118);
+      mainGrd.addColorStop(0, 'rgba(0,0,0,0.68)');
+      mainGrd.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+      mainGrd.addColorStop(1, 'rgba(0,0,0,0.0)');
+      g.save();
+      g.translate(128, 128);
+      g.scale(1.0, 0.42);
+      g.fillStyle = mainGrd;
+      g.beginPath();
+      g.arc(0, 0, 118, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const concreteTex = makeGroundTex('concrete');
+    const asphaltTex = makeGroundTex('asphalt');
+    const contactShadowTex = makeContactShadowTex();
+
+    // Realistic Atmospheric Sky Dome Shader (Studio Cyclorama / Golden-Hour Rural Sky / Night Street)
+    const skyUniforms = {
+      uTopColor: { value: new THREE.Color(0x1f2937) },
+      uMidColor: { value: new THREE.Color(0x334155) },
+      uHorizonColor: { value: new THREE.Color(0x475569) },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.25, -0.78).normalize() },
+      uSunIntensity: { value: 0.35 },
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uMidColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uSunDir;
+        uniform float uSunIntensity;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
+          col = mix(col, uTopColor, smoothstep(0.24, 0.85, h));
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          col += vec3(1.0, 0.88, 0.68) * pow(sunDot, 28.0) * 0.45 * uSunIntensity;
+          col += vec3(1.0, 0.96, 0.88) * pow(sunDot, 260.0) * 1.15 * uSunIntensity;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
     });
-    const shadowFloor = new THREE.Mesh(shadowFloorGeo, shadowFloorMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(42, 32, 20), skyMat);
+    scene.add(skyDome);
+
+    // Real-World Ground Plane + Soft Tire Contact Shadow + Subtle Garage Turntable Seam
+    const stageGroup = new THREE.Group();
+    const groundGeo = new THREE.CircleGeometry(28, 64);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0xd8dee6,
+      map: concreteTex,
+      metalness: 0.08,
+      roughness: 0.62,
+    });
+    const shadowFloor = new THREE.Mesh(groundGeo, groundMat);
     shadowFloor.rotation.x = -Math.PI / 2;
     shadowFloor.position.y = 0.0;
     shadowFloor.receiveShadow = true;
     stageGroup.add(shadowFloor);
 
-    const ringGeo = new THREE.RingGeometry(1.88, 1.94, 72);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+    const contactShadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.65, 1.35),
+      new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      })
+    );
+    contactShadowPlane.rotation.x = -Math.PI / 2;
+    contactShadowPlane.position.y = 0.004;
+    stageGroup.add(contactShadowPlane);
+
+    // Subtle real brushed-steel workshop bay floor trim ring (not neon sci-fi)
+    const ringGeo = new THREE.RingGeometry(1.92, 1.97, 80);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      metalness: 0.82,
+      roughness: 0.32,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.48,
       side: THREE.DoubleSide,
     });
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
     ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.y = 0.004;
+    ringMesh.position.y = 0.006;
     stageGroup.add(ringMesh);
+
+    // Subtle overhead studio softbox light panels in background for realistic garage depth
+    const softboxMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.24 });
+    for (const bx of [-3.2, 0, 3.2]) {
+      const box = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.55), softboxMat);
+      box.position.set(bx, 6.4, -2.5);
+      box.rotation.x = Math.PI / 2.6;
+      stageGroup.add(box);
+    }
+
+    // Subtle ground headlight beam cone splash (visible when lightsOn)
+    const beamSplashGeo = new THREE.CircleGeometry(1.85, 32);
+    const beamSplashMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    const beamSplash = new THREE.Mesh(beamSplashGeo, beamSplashMat);
+    beamSplash.rotation.x = -Math.PI / 2;
+    beamSplash.scale.set(1.5, 0.55, 1.0);
+    beamSplash.position.set(2.1, 0.008, 0);
+    stageGroup.add(beamSplash);
+
     scene.add(stageGroup);
 
     const textures = createPevTextures(THREE);
@@ -219,14 +395,14 @@
       const size = new THREE.Vector3();
       box.getSize(size);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const normScale = 2.08 / maxDim;
+      const normScale = 2.12 / maxDim;
       root.scale.setScalar(normScale);
       root.updateMatrixWorld(true);
 
       const scaledBox = new THREE.Box3().setFromObject(root);
       const scaledCenter = new THREE.Vector3();
       scaledBox.getCenter(scaledCenter);
-      root.position.set(-scaledCenter.x, -scaledBox.min.y + 0.014, -scaledCenter.z);
+      root.position.set(-scaledCenter.x, -scaledBox.min.y + 0.008, -scaledCenter.z);
       root.updateMatrixWorld(true);
     }
 
@@ -247,12 +423,12 @@
         obj.userData.matRole = (obj.userData.matRole || obj.material?.name || 'frame').toLowerCase();
         obj.userData.partKey = obj.userData.partKey || 'frame';
 
-        // Clone material per mesh so shader modes, signals & highlights never bleed
         if (obj.material) {
           obj.material = obj.material.clone();
           obj.userData.baseColor = obj.material.color.clone();
           obj.userData.baseMap = obj.material.map || null;
           obj.userData.baseBump = obj.material.bumpMap || null;
+          obj.userData.baseBumpScale = obj.material.bumpScale ?? 0.015;
           obj.userData.baseMetalness = obj.material.metalness;
           obj.userData.baseRoughness = obj.material.roughness;
           obj.userData.baseClearcoat = obj.material.clearcoat || 0;
@@ -282,37 +458,97 @@
         ((Number(latestConfig.ambientTempC) || 22) - 10) / 70
       ));
 
-      // Lighting preset tuning
+      // Real-world lighting & ground staging presets
       const lp = latestConfig.lightingPreset || 'STUDIO';
+      headlightSpot.intensity = lightsOn ? (lp === 'NEON' ? 5.2 : 2.2) : 0.0;
+      beamSplash.visible = lightsOn && mode !== 'WIREFRAME' && mode !== 'BLUEPRINT';
+      beamSplashMat.opacity = lp === 'NEON' ? 0.28 : (lp === 'SUNSET' ? 0.14 : 0.08);
+      contactShadowPlane.visible = mode !== 'WIREFRAME' && mode !== 'BLUEPRINT';
+
       if (mode === 'BLUEPRINT') {
+        skyDome.visible = false;
         scene.background = new THREE.Color(0x061a3a);
+        scene.fog.color.setHex(0x061a3a);
+        groundMat.map = concreteTex;
+        groundMat.color.setHex(0x0b254f);
         keyLight.color.setHex(0xbfdbfe);
-        keyLight.intensity = 1.8;
+        keyLight.intensity = 1.9;
         rimLight.color.setHex(0x38bdf8);
         rimLight.intensity = 1.9;
         ringMat.color.setHex(0x38bdf8);
       } else if (lp === 'SUNSET') {
+        // Real Outdoor Golden-Hour Rural Asphalt Road
+        skyDome.visible = true;
         scene.background = null;
-        keyLight.color.setHex(0xfdba74);
-        keyLight.intensity = 2.55;
-        rimLight.color.setHex(0x60a5fa);
-        rimLight.intensity = 1.45;
-        ringMat.color.setHex(0xf59e0b);
+        skyUniforms.uTopColor.value.setHex(0x1e3a5f);
+        skyUniforms.uMidColor.value.setHex(0x6b7aa1);
+        skyUniforms.uHorizonColor.value.setHex(0xf3b37a);
+        skyUniforms.uSunIntensity.value = 1.15;
+        scene.fog.color.setHex(0x9a8272);
+        scene.fog.density = 0.028;
+        groundMat.map = asphaltTex;
+        groundMat.color.setHex(0xded9d2);
+        groundMat.roughness = 0.78;
+        groundMat.metalness = 0.04;
+        keyLight.color.setHex(0xffd29d);
+        keyLight.intensity = 3.0;
+        keyLight.position.set(5.4, 3.8, -3.2);
+        hemiLight.color.setHex(0xffe6c7);
+        hemiLight.groundColor.setHex(0x38322e);
+        hemiLight.intensity = 1.1;
+        rimLight.color.setHex(0x8ec5ff);
+        rimLight.intensity = 1.35;
+        ringMat.opacity = 0.0;
       } else if (lp === 'NEON') {
+        // Real Wet Night Downtown Asphalt + Shop Bay Reflections
+        skyDome.visible = true;
         scene.background = null;
-        keyLight.color.setHex(0xe0f2fe);
-        keyLight.intensity = 1.90;
-        rimLight.color.setHex(0xd946ef);
-        rimLight.intensity = 2.25;
-        ringMat.color.setHex(0x22d3ee);
-      } else {
-        scene.background = null;
-        keyLight.color.setHex(0xffffff);
-        keyLight.intensity = 2.45;
+        skyUniforms.uTopColor.value.setHex(0x090f1d);
+        skyUniforms.uMidColor.value.setHex(0x131d33);
+        skyUniforms.uHorizonColor.value.setHex(0x24344d);
+        skyUniforms.uSunIntensity.value = 0.0;
+        scene.fog.color.setHex(0x131c2e);
+        scene.fog.density = 0.042;
+        groundMat.map = asphaltTex;
+        groundMat.color.setHex(0x94a3b8);
+        groundMat.roughness = 0.24;
+        groundMat.metalness = 0.22;
+        keyLight.color.setHex(0xffedd5);
+        keyLight.intensity = 2.25;
+        keyLight.position.set(3.2, 5.8, 3.5);
+        hemiLight.color.setHex(0x93c5fd);
+        hemiLight.groundColor.setHex(0x141824);
+        hemiLight.intensity = 0.72;
         rimLight.color.setHex(0x38bdf8);
-        rimLight.intensity = 1.45;
+        rimLight.intensity = 1.95;
         ringMat.color.setHex(0x38bdf8);
+        ringMat.opacity = 0.35;
+      } else {
+        // Real Automotive Photography Garage Bay (Bright Neutral Cyclorama + Epoxy Concrete)
+        skyDome.visible = true;
+        scene.background = null;
+        skyUniforms.uTopColor.value.setHex(0x273142);
+        skyUniforms.uMidColor.value.setHex(0x3f4c60);
+        skyUniforms.uHorizonColor.value.setHex(0x64748b);
+        skyUniforms.uSunIntensity.value = 0.25;
+        scene.fog.color.setHex(0x3f4c60);
+        scene.fog.density = 0.032;
+        groundMat.map = concreteTex;
+        groundMat.color.setHex(0xe2e8f0);
+        groundMat.roughness = 0.46;
+        groundMat.metalness = 0.12;
+        keyLight.color.setHex(0xfffaf2);
+        keyLight.intensity = 2.85;
+        keyLight.position.set(4.2, 6.2, 4.0);
+        hemiLight.color.setHex(0xf1f5f9);
+        hemiLight.groundColor.setHex(0x2d3440);
+        hemiLight.intensity = 1.15;
+        rimLight.color.setHex(0xcbe8ff);
+        rimLight.intensity = 1.3;
+        ringMat.color.setHex(0x94a3b8);
+        ringMat.opacity = 0.42;
       }
+      groundMat.needsUpdate = true;
 
       // Explode spin pivots cleanly
       spinPivots.forEach((pivot) => {
@@ -322,7 +558,7 @@
         }
       });
 
-      // Apply PBR materials & shader mode overrides
+      // Apply Physically-Based Real-World Materials & Shader Mode Overrides
       partNodes.forEach((mesh) => {
         const mat = mesh.material;
         if (!mat) return;
@@ -341,75 +577,91 @@
         mat.depthWrite = !mat.transparent;
         mat.map = mesh.userData.baseMap || null;
         mat.bumpMap = mesh.userData.baseBump || null;
+        mat.bumpScale = mesh.userData.baseBumpScale ?? 0.015;
         mat.emissive.setHex(0x000000);
         mat.emissiveIntensity = 0.0;
         mat.clearcoat = mesh.userData.baseClearcoat ?? 0.25;
-        mat.clearcoatRoughness = 0.16;
+        mat.clearcoatRoughness = 0.14;
 
         if (role === 'body_paint') {
           mat.color.copy(bodyCol);
-          mat.metalness = Number(latestConfig.paintMetallic) || 0.56;
-          mat.roughness = 0.22;
+          mat.metalness = Math.max(0.35, Number(latestConfig.paintMetallic) || 0.58);
+          mat.roughness = 0.18;
+          mat.bumpMap = textures.metallicFlakeBump;
+          mat.bumpScale = 0.0025;
           mat.clearcoat = 1.0;
-          mat.clearcoatRoughness = 0.07;
+          mat.clearcoatRoughness = 0.05;
         } else if (role === 'frame') {
           mat.color.copy(frameCol);
-          mat.metalness = 0.65;
-          mat.roughness = 0.34;
+          mat.metalness = 0.74;
+          mat.roughness = 0.30;
+          mat.bumpMap = textures.brushedMetalBump;
+          mat.bumpScale = 0.004;
         } else if (role === 'fork_anodized') {
           mat.color.copy(accentCol);
-          mat.metalness = 0.85;
-          mat.roughness = 0.22;
-          mat.clearcoat = 0.65;
+          mat.metalness = 0.88;
+          mat.roughness = 0.20;
+          mat.bumpMap = textures.brushedMetalBump;
+          mat.bumpScale = 0.003;
+          mat.clearcoat = 0.72;
         } else if (role === 'caliper') {
           mat.color.copy(caliperCol);
-          mat.metalness = 0.78;
-          mat.roughness = 0.20;
-          mat.clearcoat = 0.90;
+          mat.metalness = 0.80;
+          mat.roughness = 0.18;
+          mat.clearcoat = 0.92;
         } else if (role === 'chrome') {
-          mat.color.setHex(0xe5e7eb);
-          mat.metalness = 0.96;
-          mat.roughness = 0.08;
+          mat.color.setHex(0xedf2f7);
+          mat.metalness = 0.97;
+          mat.roughness = 0.07;
         } else if (role === 'tire_rubber') {
-          mat.color.setHex(0x181a1f);
-          mat.metalness = 0.04;
-          mat.roughness = 0.88;
-          mat.clearcoat = 0.0;
+          mat.color.setHex(0x1b1d21);
+          mat.metalness = 0.03;
+          mat.roughness = 0.86;
+          mat.clearcoat = 0.04;
+          mat.clearcoatRoughness = 0.85;
         } else if (role === 'rim_disc') {
           mat.color.copy(rimCol);
-          mat.metalness = 0.82;
-          mat.roughness = 0.26;
+          mat.metalness = 0.84;
+          mat.roughness = 0.22;
+          mat.bumpMap = textures.brushedMetalBump;
+          mat.bumpScale = 0.003;
         } else if (role === 'rotor') {
-          mat.color.setHex(0xdbe4f0);
+          mat.color.setHex(0xe2e8f0);
           mat.map = textures.rotorMap;
-          mat.metalness = 0.92;
-          mat.roughness = 0.24;
+          mat.metalness = 0.94;
+          mat.roughness = 0.20;
         } else if (role === 'seat_leather') {
           mat.color.copy(seatCol);
-          mat.metalness = 0.06;
-          mat.roughness = 0.72;
+          mat.metalness = 0.04;
+          mat.roughness = 0.68;
+          mat.bumpMap = textures.seatBump;
+          mat.bumpScale = 0.014;
         } else if (role === 'wood_tank') {
           mat.color.setHex(0xffffff);
           mat.map = textures.woodMap;
-          mat.metalness = 0.08;
-          mat.roughness = 0.28;
-          mat.clearcoat = 0.92;
+          mat.metalness = 0.06;
+          mat.roughness = 0.24;
+          mat.clearcoat = 0.95;
         } else if (role === 'battery') {
-          mat.color.setHex(0x1e2530);
-          mat.metalness = 0.52;
-          mat.roughness = 0.36;
+          mat.color.setHex(0x1f2733);
+          mat.metalness = 0.56;
+          mat.roughness = 0.32;
+          mat.bumpMap = textures.brushedMetalBump;
+          mat.bumpScale = 0.004;
         } else if (role === 'motor' || role === 'controller') {
           mat.color.copy(secondaryCol);
-          mat.metalness = 0.80;
-          mat.roughness = 0.28;
+          mat.metalness = 0.84;
+          mat.roughness = 0.25;
+          mat.bumpMap = textures.brushedMetalBump;
+          mat.bumpScale = 0.005;
         } else if (role === 'headlight') {
-          mat.color.setHex(lightsOn ? 0xf8fafc : 0x475569);
-          mat.emissive.setHex(lightsOn ? 0xe0f2fe : 0x000000);
-          mat.emissiveIntensity = lightsOn ? 2.6 : 0.0;
+          mat.color.setHex(lightsOn ? 0xfffbeb : 0x475569);
+          mat.emissive.setHex(lightsOn ? 0xfff3d6 : 0x000000);
+          mat.emissiveIntensity = lightsOn ? 3.2 : 0.0;
         } else if (role === 'taillight') {
           mat.color.setHex(lightsOn ? 0xef4444 : 0x450a0a);
           mat.emissive.setHex(lightsOn ? 0xdc2626 : 0x000000);
-          mat.emissiveIntensity = lightsOn ? 2.2 : 0.0;
+          mat.emissiveIntensity = lightsOn ? 2.5 : 0.0;
         } else if (role === 'rgb_strip') {
           mat.color.copy(accentCol);
           mat.emissive.copy(accentCol);
@@ -419,11 +671,13 @@
           mat.map = textures.tftMap;
           mat.emissive.setHex(lightsOn ? 0x38bdf8 : 0x0369a1);
           mat.emissiveMap = textures.tftMap;
-          mat.emissiveIntensity = lightsOn ? 1.2 : 0.35;
+          mat.emissiveIntensity = lightsOn ? 1.25 : 0.35;
         } else if (role === 'windscreen') {
-          mat.color.setHex(0x93c5fd);
+          mat.color.setHex(0xcbd5e1);
           mat.transparent = true;
-          mat.opacity = 0.34;
+          mat.opacity = 0.30;
+          mat.roughness = 0.05;
+          mat.clearcoat = 1.0;
           mat.depthWrite = false;
         }
 
@@ -431,9 +685,9 @@
         if (mode === 'CARBON_SHOWROOM') {
           if (role === 'body_paint' || role === 'frame') {
             mat.map = textures.carbonMap;
-            mat.color.copy(bodyCol).lerp(new THREE.Color(0x9ca3af), 0.35);
-            mat.metalness = 0.42;
-            mat.roughness = 0.22;
+            mat.color.copy(bodyCol).lerp(new THREE.Color(0xb0b8c4), 0.38);
+            mat.metalness = 0.44;
+            mat.roughness = 0.18;
             mat.clearcoat = 1.0;
             mat.clearcoatRoughness = 0.04;
           }
@@ -451,14 +705,14 @@
           const isInternal = pKey === 'battery' || pKey === 'motor' || pKey === 'controller';
           if (!isInternal) {
             mat.transparent = true;
-            mat.opacity = 0.20;
+            mat.opacity = 0.18;
             mat.depthWrite = false;
             mat.color.setHex(0x7dd3fc);
           } else {
             const glow = pKey === 'battery' ? 0x22c55e : pKey === 'motor' ? 0xf97316 : 0xec4899;
             mat.color.setHex(glow);
             mat.emissive.setHex(glow);
-            mat.emissiveIntensity = 1.15;
+            mat.emissiveIntensity = 1.25;
           }
         } else if (mode === 'THERMAL_IR') {
           const cool = new THREE.Color(0x1d4ed8);
@@ -482,8 +736,8 @@
 
         // Subtle selection highlight on actively inspected subsystem
         if (selectedKey && pKey === selectedKey && role !== 'headlight' && role !== 'taillight' && !role.includes('signal')) {
-          mat.emissive.lerp(new THREE.Color(0x38bdf8), 0.35);
-          mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 0.36);
+          mat.emissive.lerp(new THREE.Color(0x38bdf8), 0.28);
+          mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 0.28);
         }
 
         mat.needsUpdate = true;
@@ -570,6 +824,9 @@
       paused = true;
       if (rafId) cancelAnimationFrame(rafId);
       if (currentVehicleRoot) disposeObjectTree(currentVehicleRoot);
+      concreteTex.dispose();
+      asphaltTex.dispose();
+      contactShadowTex.dispose();
       pmremGenerator.dispose();
       envTarget.dispose();
       textures.dispose();
@@ -580,11 +837,11 @@
       const yawRad = THREE.MathUtils.degToRad(Number(latestConfig.yawDeg) || 0);
       const pitchRad = THREE.MathUtils.degToRad(Math.max(-55, Math.min(75, Number(latestConfig.pitchDeg) || 16)));
       const zoom = Math.max(0.55, Math.min(2.4, Number(latestConfig.zoom) || 1.05));
-      const radius = 3.25 / zoom;
-      const target = new THREE.Vector3(0, 0.44, 0);
+      const radius = 3.22 / zoom;
+      const target = new THREE.Vector3(0, 0.48, 0);
 
       const cx = target.x + radius * Math.cos(pitchRad) * Math.sin(yawRad);
-      const cy = Math.max(0.18, target.y + radius * Math.sin(pitchRad));
+      const cy = Math.max(0.16, target.y + radius * Math.sin(pitchRad));
       const cz = target.z + radius * Math.cos(pitchRad) * Math.cos(yawRad);
       camera.position.set(cx, cy, cz);
       camera.lookAt(target);
@@ -613,7 +870,7 @@
         });
       }
 
-      // Live turn signal / hazard flasher pulse using Three.Timer elapsed time
+      // Live turn signal / hazard flasher pulse
       const sigMode = latestConfig.turnSignalMode || 'OFF';
       const blinkOn = Math.floor(elapsed * 2.2) % 2 === 0;
       partNodes.forEach((mesh) => {
@@ -622,12 +879,12 @@
           const on = (sigMode === 'LEFT' || sigMode === 'HAZARD') && blinkOn;
           mesh.material.color.setHex(on ? 0xf59e0b : 0x334155);
           mesh.material.emissive.setHex(on ? 0xffb020 : 0x000000);
-          mesh.material.emissiveIntensity = on ? 2.6 : 0.0;
+          mesh.material.emissiveIntensity = on ? 2.8 : 0.0;
         } else if (role.includes('signal_right')) {
           const on = (sigMode === 'RIGHT' || sigMode === 'HAZARD') && blinkOn;
           mesh.material.color.setHex(on ? 0xf59e0b : 0x334155);
           mesh.material.emissive.setHex(on ? 0xffb020 : 0x000000);
-          mesh.material.emissiveIntensity = on ? 2.6 : 0.0;
+          mesh.material.emissiveIntensity = on ? 2.8 : 0.0;
         }
       });
 

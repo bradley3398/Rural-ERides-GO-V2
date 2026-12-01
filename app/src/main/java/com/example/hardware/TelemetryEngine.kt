@@ -97,6 +97,257 @@ internal class CrashImpactDetector(
   }
 }
 
+internal data class GpsFixSample(
+  val lat: Double,
+  val lng: Double,
+  val accuracyM: Float,
+  val hasAccuracy: Boolean,
+  val speedMs: Float,
+  val hasSpeed: Boolean,
+  val altitudeM: Double,
+  val hasAltitude: Boolean,
+  val elapsedRealtimeNanos: Long,
+  val wallTimeMs: Long,
+  val provider: String = "",
+)
+
+internal data class TripOdometerStep(
+  val deltaMeters: Double,
+  val elevationGainMeters: Double,
+  val displaySpeedKmh: Double,
+  val acceptedForTrip: Boolean,
+  val acceptableAccuracy: Boolean,
+)
+
+/**
+ * Pure, monotonic GPS trip odometer & elevation-gain tracker.
+ *
+ * Eliminates the classic 2x-3x mileage overcounting caused by:
+ * - Concurrent Fused + GPS + Network provider ping-ponging and out-of-order timestamps
+ * - Poor-accuracy multipath spikes overwriting the distance anchor
+ * - Stationary GPS drift (2-5m/s jitter while parked)
+ * - Unfiltered +/-1m GPS altitude wobble summing into phantom elevation gain
+ */
+internal class TripOdometerTracker {
+  private var lastAcceptedFix: GpsFixSample? = null
+  private var lastAcceptedMonoNanos: Long = 0L
+  private var elevationAnchorM: Double? = null
+  private var consecutiveTeleportRejects: Int = 0
+
+  fun reset() {
+    lastAcceptedFix = null
+    lastAcceptedMonoNanos = 0L
+    elevationAnchorM = null
+    consecutiveTeleportRejects = 0
+  }
+
+  private fun monoNanosFor(sample: GpsFixSample): Long =
+    if (sample.elapsedRealtimeNanos > 0L) sample.elapsedRealtimeNanos
+    else sample.wallTimeMs.coerceAtLeast(0L) * 1_000_000L
+
+  fun evaluate(
+    sample: GpsFixSample,
+    recording: Boolean,
+    accuracyLimitM: Int,
+    isSeedFix: Boolean = false,
+  ): TripOdometerStep {
+    val cleanLimit = accuracyLimitM.coerceIn(5, 100).toFloat()
+    val isNetwork = sample.provider.equals(LocationManager.NETWORK_PROVIDER, ignoreCase = true)
+    val acceptableAccuracy =
+      !isNetwork &&
+        ((sample.hasAccuracy && sample.accuracyM > 0f && sample.accuracyM <= cleanLimit) ||
+          (!sample.hasAccuracy && sample.accuracyM == 0f))
+
+    // Stationary Doppler deadzone (< 0.40 m/s ~= 0.9 mph) prevents parked "0.4 MPH" creep
+    val rawSpeedMs = if (sample.hasSpeed && sample.speedMs.isFinite()) sample.speedMs.coerceAtLeast(0f).toDouble() else -1.0
+    val displaySpeedKmh =
+      when {
+        !acceptableAccuracy && rawSpeedMs < 0.0 -> 0.0
+        rawSpeedMs < 0.0 -> 0.0
+        rawSpeedMs < 0.40 -> 0.0
+        else -> (rawSpeedMs * 3.6).coerceIn(0.0, 220.0)
+      }
+
+    if (!recording || isSeedFix) {
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = acceptableAccuracy,
+      )
+    }
+
+    if (!acceptableAccuracy) {
+      // Never poison lastAcceptedFix with a coarse or network fix
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = false,
+      )
+    }
+
+    val sampleMono = monoNanosFor(sample)
+    val prev = lastAcceptedFix
+    if (prev == null) {
+      lastAcceptedFix = sample
+      lastAcceptedMonoNanos = sampleMono
+      if (sample.hasAltitude && sample.altitudeM.isFinite()) {
+        elevationAnchorM = sample.altitudeM
+      }
+      consecutiveTeleportRejects = 0
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = true,
+        acceptableAccuracy = true,
+      )
+    }
+
+    // Strict monotonic timestamp gate: never accept older or duplicate timestamps (fixes out-of-order ping-pong!)
+    if (sampleMono > 0L && lastAcceptedMonoNanos > 0L && sampleMono <= lastAcceptedMonoNanos) {
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = true,
+      )
+    }
+
+    val dtSec =
+      if (sampleMono > 0L && lastAcceptedMonoNanos > 0L) {
+        (sampleMono - lastAcceptedMonoNanos) / 1_000_000_000.0
+      } else {
+        1.0
+      }
+
+    // Ignore sub-350ms duplicate bursts from provider overlap
+    if (dtSec < 0.35) {
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = true,
+      )
+    }
+
+    val deltaM = haversineMeters(prev.lat, prev.lng, sample.lat, sample.lng)
+
+    // Long GPS dropout (> 2 min): re-anchor cleanly without injecting an artificial straight-line jump
+    if (dtSec > 120.0) {
+      lastAcceptedFix = sample
+      lastAcceptedMonoNanos = sampleMono
+      if (sample.hasAltitude && sample.altitudeM.isFinite()) {
+        elevationAnchorM = sample.altitudeM
+      }
+      consecutiveTeleportRejects = 0
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = true,
+      )
+    }
+
+    val impliedSpeedMs = deltaM / dtSec
+
+    // Implied-speed teleport & multipath spike guard (max 55 m/s ~= 123 mph; also cross-check Doppler speed)
+    val dopplerCapMs =
+      if (rawSpeedMs >= 0.0) maxOf(rawSpeedMs * 2.2 + 5.0, 14.0) else 55.0
+    val isTeleport = impliedSpeedMs > 55.0 || impliedSpeedMs > dopplerCapMs || deltaM > 600.0
+    if (isTeleport) {
+      consecutiveTeleportRejects += 1
+      if (consecutiveTeleportRejects >= 5) {
+        // Rider genuinely moved while signal was frozen — re-anchor without counting the jump
+        lastAcceptedFix = sample
+        lastAcceptedMonoNanos = sampleMono
+        consecutiveTeleportRejects = 0
+      }
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = true,
+      )
+    }
+    consecutiveTeleportRejects = 0
+
+    // Adaptive movement threshold: rejects stationary GPS wobble while preserving full chord distance at slow speeds
+    val accM = if (sample.hasAccuracy && sample.accuracyM > 0f) sample.accuracyM.toDouble() else 5.0
+    val acceptStep =
+      when {
+        rawSpeedMs >= 1.0 -> deltaM >= 1.5
+        rawSpeedMs in 0.0..<0.40 -> deltaM >= maxOf(10.0, accM * 1.5) && impliedSpeedMs >= 1.0
+        else -> deltaM >= maxOf(3.0, minOf(accM * 0.65, 10.0)) && impliedSpeedMs >= 0.5
+      }
+
+    if (!acceptStep) {
+      return TripOdometerStep(
+        deltaMeters = 0.0,
+        elevationGainMeters = 0.0,
+        displaySpeedKmh = displaySpeedKmh,
+        acceptedForTrip = false,
+        acceptableAccuracy = true,
+      )
+    }
+
+    lastAcceptedFix = sample
+    lastAcceptedMonoNanos = sampleMono
+
+    // Elevation gain with 3.0m hysteresis deadband so +/-1-2m GPS vertical noise never accumulates
+    var elevGain = 0.0
+    if (sample.hasAltitude && sample.altitudeM.isFinite()) {
+      val anchor = elevationAnchorM
+      if (anchor == null) {
+        elevationAnchorM = sample.altitudeM
+      } else {
+        val diff = sample.altitudeM - anchor
+        if (diff >= 3.0 && diff < 35.0) {
+          elevGain = diff
+          elevationAnchorM = sample.altitudeM
+        } else if (diff <= -3.0 && diff > -60.0) {
+          elevationAnchorM = sample.altitudeM
+        }
+      }
+    }
+
+    val effectiveSpeedKmh =
+      if (displaySpeedKmh > 0.0) displaySpeedKmh
+      else if (impliedSpeedMs >= 0.5) (impliedSpeedMs * 3.6).coerceIn(0.0, 220.0)
+      else 0.0
+
+    return TripOdometerStep(
+      deltaMeters = deltaM,
+      elevationGainMeters = elevGain,
+      displaySpeedKmh = effectiveSpeedKmh,
+      acceptedForTrip = true,
+      acceptableAccuracy = true,
+    )
+  }
+
+  companion object {
+    internal fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+      val r = 6_371_000.0
+      val dLat = Math.toRadians(lat2 - lat1)
+      val dLng = Math.toRadians(lng2 - lng1)
+      val a =
+        kotlin.math.sin(dLat / 2.0) * kotlin.math.sin(dLat / 2.0) +
+          kotlin.math.cos(Math.toRadians(lat1)) *
+          kotlin.math.cos(Math.toRadians(lat2)) *
+          kotlin.math.sin(dLng / 2.0) * kotlin.math.sin(dLng / 2.0)
+      val c = 2.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt((1.0 - a).coerceAtLeast(0.0)))
+      return r * c
+    }
+  }
+}
+
 class TelemetryEngine(context: Context) {
 
   private val appContext = context.applicationContext
@@ -117,7 +368,7 @@ class TelemetryEngine(context: Context) {
   private var requestedUiThrottleMs = 80L
   private var lastLocation: Location? = null
   private var lastLocationUpdatedMs: Long = 0L
-  private var lastAltitudeM: Double? = null
+  private val tripTracker = TripOdometerTracker()
   @Volatile private var rideStartTimeMs: Long = 0L
   @Volatile private var crashThresholdG: Float = 8.0f
   @Volatile private var gpsAccuracyLimitM: Int = 25
@@ -321,32 +572,36 @@ class TelemetryEngine(context: Context) {
     activeIntervalMs = intervalMs
     val workerLooper = ensureLocationLooper()
     seedBestLastKnownLocation()
+    var fusedActive = false
     try {
       val request =
         LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
-          .setMinUpdateIntervalMillis(maxOf(400L, intervalMs / 2))
+          .setMinUpdateIntervalMillis(maxOf(500L, intervalMs))
           .setWaitForAccurateLocation(false)
           .build()
       fusedClient.requestLocationUpdates(request, locationCallback, workerLooper)
       locationStarted = true
+      fusedActive = true
     } catch (e: Exception) {
       Log.e(TAG, "Failed starting fused location", e)
     }
 
-    try {
-      val lm = locationManager
-      if (lm != null && !nativeListenerRegistered) {
-        val minTime = maxOf(500L, intervalMs)
-        if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-          lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, minTime, 0f, nativeLocationListener, workerLooper)
+    // Use native GPS_PROVIDER ONLY as a single fallback when Fused Location is unavailable.
+    // Never run Fused + GPS + Network concurrently, which caused out-of-order ping-ponging & 3x mileage.
+    if (!fusedActive) {
+      try {
+        val lm = locationManager
+        if (lm != null && !nativeListenerRegistered) {
+          val minTime = maxOf(500L, intervalMs)
+          if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, minTime, 0f, nativeLocationListener, workerLooper)
+            nativeListenerRegistered = true
+            locationStarted = true
+          }
         }
-        if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-          lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, minTime, 0f, nativeLocationListener, workerLooper)
-        }
-        nativeListenerRegistered = true
+      } catch (e: Exception) {
+        Log.w(TAG, "Native LocationManager GPS fallback skipped: ${e.message}")
       }
-    } catch (e: Exception) {
-      Log.w(TAG, "Native LocationManager listener fallback skipped: ${e.message}")
     }
 
     try {
@@ -383,14 +638,14 @@ class TelemetryEngine(context: Context) {
     if (!hasLocationPermission()) return
     runCatching {
       fusedClient.lastLocation.addOnSuccessListener { loc ->
-        if (loc != null) engineScope.launch { processLocation(loc) }
+        if (loc != null) engineScope.launch { processLocation(loc, isSeedFix = true) }
       }
       val curReq = CurrentLocationRequest.Builder()
         .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
         .setMaxUpdateAgeMillis(15_000L)
         .build()
       fusedClient.getCurrentLocation(curReq, null).addOnSuccessListener { loc ->
-        if (loc != null) engineScope.launch { processLocation(loc) }
+        if (loc != null) engineScope.launch { processLocation(loc, isSeedFix = true) }
       }
     }
     runCatching {
@@ -402,7 +657,7 @@ class TelemetryEngine(context: Context) {
           LocationManager.PASSIVE_PROVIDER,
         ).mapNotNull { prov -> runCatching { lm.getLastKnownLocation(prov) }.getOrNull() }
       val best = candidates.maxByOrNull { it.time }
-      if (best != null) engineScope.launch { processLocation(best) }
+      if (best != null) engineScope.launch { processLocation(best, isSeedFix = true) }
     }
   }
 
@@ -511,6 +766,9 @@ class TelemetryEngine(context: Context) {
   fun startRideRecording() {
     val nowMs = System.currentTimeMillis()
     rideStartTimeMs = nowMs
+    synchronized(locationLock) {
+      tripTracker.reset()
+    }
     activeProcessor().setRideRecordingState(true, nowMs)
     _telemetry.update {
       val hasFix = it.lat != 0.0 || it.lng != 0.0
@@ -563,25 +821,49 @@ class TelemetryEngine(context: Context) {
     _telemetry.update { it.copy(batteryPct = pct.coerceIn(0, 100), estimatedVoltage = volts) }
   }
 
-  private fun processLocation(loc: Location) {
+  private fun processLocation(loc: Location, isSeedFix: Boolean = false) {
     if (loc.latitude == 0.0 && loc.longitude == 0.0) return
-    val prev: Location?
-    val speedKmh: Double
+    val isRecordingNow = _telemetry.value.recording && rideStartTimeMs > 0L
+    val step: TripOdometerStep
     val accuracy: Float
-    val acceptable: Boolean
     synchronized(locationLock) {
-      prev = lastLocation
       val nowMs = System.currentTimeMillis()
+      val prev = lastLocation
+      if (isSeedFix && prev != null && (nowMs - lastLocationUpdatedMs) < 30_000L) {
+        // Already have a recent live fix — ignore stale cached last-known seed fix
+        return
+      }
       if (prev != null) {
-        if (loc.time > 0L && prev.time > 0L && loc.time + 5_000L < prev.time) return
+        if (loc.time > 0L && prev.time > 0L && loc.time < prev.time) return
         val recentFineFix = (nowMs - lastLocationUpdatedMs) < 5_000L && prev.hasAccuracy() && prev.accuracy <= 25f
         if (recentFineFix && loc.hasAccuracy() && loc.accuracy > 100f) return
       }
-      speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6).coerceAtLeast(0.0) else 0.0
+      val sample =
+        GpsFixSample(
+          lat = loc.latitude,
+          lng = loc.longitude,
+          accuracyM = loc.accuracy,
+          hasAccuracy = loc.hasAccuracy(),
+          speedMs = loc.speed,
+          hasSpeed = loc.hasSpeed(),
+          altitudeM = loc.altitude,
+          hasAltitude = loc.hasAltitude(),
+          elapsedRealtimeNanos = loc.elapsedRealtimeNanos,
+          wallTimeMs = if (loc.time > 0L) loc.time else nowMs,
+          provider = loc.provider.orEmpty(),
+        )
+      step =
+        tripTracker.evaluate(
+          sample = sample,
+          recording = isRecordingNow,
+          accuracyLimitM = gpsAccuracyLimitM,
+          isSeedFix = isSeedFix,
+        )
       accuracy = loc.accuracy
-      acceptable = accuracy <= gpsAccuracyLimitM || accuracy == 0f
-      lastLocation = loc
-      lastLocationUpdatedMs = nowMs
+      if (step.acceptableAccuracy || prev == null) {
+        lastLocation = loc
+        lastLocationUpdatedMs = nowMs
+      }
     }
 
     _telemetry.update { cur ->
@@ -592,19 +874,12 @@ class TelemetryEngine(context: Context) {
 
       if (cur.recording && rideStartTimeMs > 0L) {
         nextElapsed = ((System.currentTimeMillis() - rideStartTimeMs) / 1000L).coerceAtLeast(1L)
-        if (acceptable && prev != null) {
-          val deltaM = prev.distanceTo(loc).toDouble()
-          if (deltaM in 1.5..400.0) {
-            nextDistKm += (deltaM / 1000.0)
-            nextTrail = (nextTrail + (loc.latitude to loc.longitude)).takeLast(400)
-          }
+        if (step.deltaMeters > 0.0) {
+          nextDistKm += (step.deltaMeters / 1000.0)
+          nextTrail = (nextTrail + (loc.latitude to loc.longitude)).takeLast(600)
         }
-        if (loc.hasAltitude()) {
-          val prevAlt = lastAltitudeM
-          if (prevAlt != null && loc.altitude > prevAlt + 0.8 && loc.altitude - prevAlt < 50.0) {
-            nextGainM += (loc.altitude - prevAlt)
-          }
-          lastAltitudeM = loc.altitude
+        if (step.elevationGainMeters > 0.0) {
+          nextGainM += step.elevationGainMeters
         }
       }
 
@@ -616,10 +891,20 @@ class TelemetryEngine(context: Context) {
         if (nextTrail.isEmpty()) nextTrail = listOf(loc.latitude to loc.longitude)
       }
 
-      val nextMax = if (speedKmh > cur.maxSpeedKmh) speedKmh else cur.maxSpeedKmh
+      val nextSpeedKmh = step.displaySpeedKmh
+      val nextMax =
+        if (step.acceptableAccuracy && nextSpeedKmh <= 200.0 && nextSpeedKmh > cur.maxSpeedKmh) {
+          nextSpeedKmh
+        } else {
+          cur.maxSpeedKmh
+        }
       val nextAvg =
-        if (cur.recording && nextElapsed > 0) (nextDistKm / (nextElapsed / 3600.0)).coerceIn(0.0, 200.0)
-        else cur.avgSpeedKmh
+        if (cur.recording && nextElapsed > 0L) {
+          if (nextDistKm < 0.005) 0.0
+          else (nextDistKm / (nextElapsed / 3600.0)).coerceIn(0.0, 200.0)
+        } else {
+          cur.avgSpeedKmh
+        }
 
       cur.copy(
         lat = loc.latitude,
@@ -627,14 +912,14 @@ class TelemetryEngine(context: Context) {
         launchLat = nextLaunchLat,
         launchLng = nextLaunchLng,
         altitudeM = if (loc.hasAltitude()) loc.altitude else cur.altitudeM,
-        speedKmh = speedKmh,
+        speedKmh = nextSpeedKmh,
         maxSpeedKmh = nextMax,
         avgSpeedKmh = nextAvg,
         tripDistanceKm = nextDistKm,
         elapsedSec = nextElapsed,
         elevationGainM = nextGainM,
         gpsAccuracyM = accuracy,
-        bearingDeg = if (loc.hasBearing()) loc.bearing else cur.bearingDeg,
+        bearingDeg = if (loc.hasBearing() && nextSpeedKmh >= 2.0) loc.bearing else cur.bearingDeg,
         trailPoints = nextTrail,
       )
     }

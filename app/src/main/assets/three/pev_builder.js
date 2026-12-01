@@ -165,6 +165,30 @@ export function createPevTextures(THREE) {
     }
   }, 10, 4, false);
 
+  // 9. Fine Brushed CNC Billet Aluminum Grain Bump
+  const brushedMetalBump = makeCanvasTex(256, (g, s) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 2) {
+      const v = 104 + ((y * 37) % 48);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(0, y, s, 1);
+    }
+  }, 4, 4, false);
+
+  // 10. Automotive Metallic Clearcoat Micro-Flake Bump
+  const metallicFlakeBump = makeCanvasTex(256, (g, s) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 4200; i++) {
+      const x = (i * 67) % s;
+      const y = (i * 139 + ((i >> 3) * 17)) % s;
+      const v = 90 + (i * 53) % 76;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(x, y, 2, 2);
+    }
+  }, 6, 6, false);
+
   return {
     carbonMap,
     tireKnobbyBump,
@@ -174,6 +198,8 @@ export function createPevTextures(THREE) {
     woodMap,
     tftMap,
     deckGripBump,
+    brushedMetalBump,
+    metallicFlakeBump,
     dispose() {
       carbonMap.dispose();
       tireKnobbyBump.dispose();
@@ -183,6 +209,8 @@ export function createPevTextures(THREE) {
       woodMap.dispose();
       tftMap.dispose();
       deckGripBump.dispose();
+      brushedMetalBump.dispose();
+      metallicFlakeBump.dispose();
     },
   };
 }
@@ -397,50 +425,79 @@ function buildWheelAssembly(THREE, root, opts, mats) {
       }
     }
   } else {
-    // Authentic wire-spoked moto / e-bike wheel
-    const hubGeo = new THREE.CylinderGeometry(rimR * 0.20, rimR * 0.20, tireW * 0.56, 18);
+    // Authentic 24-spoke cross-laced wire wheel + brass nipples + valve stem
+    const hubGeo = new THREE.CylinderGeometry(rimR * 0.21, rimR * 0.21, tireW * 0.58, 22);
     hubGeo.rotateX(Math.PI / 2);
     spinGroup.add(makeMesh(THREE, hubGeo, mats.accent, `${namePrefix}_hub`, partKey, 'fork_anodized'));
-    const spokeCount = 16;
+    const spokeCount = 24;
     for (let i = 0; i < spokeCount; i++) {
       const a0 = (i / spokeCount) * Math.PI * 2;
-      const zSide = (i % 2 === 0 ? 1 : -1) * tireW * 0.22;
-      const a1 = a0 + (i % 2 === 0 ? 0.22 : -0.22);
+      const zSide = (i % 2 === 0 ? 1 : -1) * tireW * 0.23;
+      const a1 = a0 + (i % 2 === 0 ? 0.34 : -0.34);
       spinGroup.add(makeTube(
         THREE,
-        [Math.cos(a0) * rimR * 0.17, Math.sin(a0) * rimR * 0.17, zSide],
+        [Math.cos(a0) * rimR * 0.18, Math.sin(a0) * rimR * 0.18, zSide],
         [Math.cos(a1) * rimR * 0.91, Math.sin(a1) * rimR * 0.91, 0],
-        0.0045, 0.0045, mats.chrome, `${namePrefix}_spoke_${i}`, partKey, 'chrome', 5
+        0.0042, 0.0042, mats.chrome, `${namePrefix}_spoke_${i}`, partKey, 'chrome', 6
       ));
     }
   }
 
-  // Axle bolt
-  const axleGeo = new THREE.CylinderGeometry(0.018, 0.018, tireW * 0.95, 12);
+  // Rim valve stem for real-world mechanical fidelity
+  spinGroup.add(makeTube(
+    THREE,
+    [0, rimR * 0.88, 0],
+    [0, rimR * 0.72, 0],
+    0.006, 0.005, mats.chrome, `${namePrefix}_valve_stem`, partKey, 'chrome', 8
+  ));
+
+  // Axle bolt + anodized axle block nut
+  const axleGeo = new THREE.CylinderGeometry(0.019, 0.019, tireW * 0.98, 14);
   axleGeo.rotateX(Math.PI / 2);
   spinGroup.add(makeMesh(THREE, axleGeo, mats.chrome, `${namePrefix}_axle`, partKey, 'chrome'));
 
-  // Cross-drilled floating brake rotor
+  // Cross-drilled floating brake rotor with anodized inner spider & 6 floating buttons
   if (hasRotor) {
-    const rotorR = Math.min(rimR * 0.72, outerR * 0.52);
-    const rotorGeo = new THREE.CylinderGeometry(rotorR, rotorR, 0.011, 28);
+    const rotorR = Math.min(rimR * 0.74, outerR * 0.54);
+    const rotorGeo = new THREE.CylinderGeometry(rotorR, rotorR, 0.011, 32);
     rotorGeo.rotateX(Math.PI / 2);
     const rotor = makeMesh(THREE, rotorGeo, mats.rotor, `${namePrefix}_rotor`, 'brakes', 'rotor');
     rotor.position.z = caliperSide * (tireW * 0.38 + 0.015);
     spinGroup.add(rotor);
 
-    // Stationary radial 4-piston CNC caliper mounted to root (does NOT spin with wheel!)
-    const calGeo = new THREE.BoxGeometry(rotorR * 0.42, rotorR * 0.28, 0.044);
+    const carrierGeo = new THREE.CylinderGeometry(rotorR * 0.58, rotorR * 0.58, 0.014, 18);
+    carrierGeo.rotateX(Math.PI / 2);
+    const carrier = makeMesh(THREE, carrierGeo, mats.frame, `${namePrefix}_rotor_carrier`, 'brakes', 'frame');
+    carrier.position.z = caliperSide * (tireW * 0.38 + 0.016);
+    spinGroup.add(carrier);
+
+    const buttonGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.018, 10);
+    buttonGeo.rotateX(Math.PI / 2);
+    for (let b = 0; b < 6; b++) {
+      const ba = (b / 6) * Math.PI * 2;
+      const btn = makeMesh(THREE, buttonGeo, mats.accent, `${namePrefix}_rotor_btn_${b}`, 'brakes', 'fork_anodized');
+      btn.position.set(Math.cos(ba) * rotorR * 0.58, Math.sin(ba) * rotorR * 0.58, caliperSide * (tireW * 0.38 + 0.016));
+      spinGroup.add(btn);
+    }
+
+    // Stationary radial 4-piston CNC caliper + brake pad backing + banjo bolt mounted to root
+    const calGeo = new THREE.BoxGeometry(rotorR * 0.44, rotorR * 0.30, 0.048);
     const cal = makeMesh(THREE, calGeo, mats.caliper, `${namePrefix}_caliper`, 'brakes', 'caliper');
-    cal.position.set(cx + rotorR * 0.55, cy + rotorR * 0.55, cz + caliperSide * (tireW * 0.38 + 0.02));
+    cal.position.set(cx + rotorR * 0.56, cy + rotorR * 0.56, cz + caliperSide * (tireW * 0.38 + 0.022));
     cal.rotation.z = -0.65;
     root.add(cal);
+
+    const pistonGeo = new THREE.CylinderGeometry(rotorR * 0.08, rotorR * 0.08, 0.054, 12);
+    pistonGeo.rotateX(Math.PI / 2);
+    const piston = makeMesh(THREE, pistonGeo, mats.chrome, `${namePrefix}_caliper_piston`, 'brakes', 'chrome');
+    piston.position.set(cx + rotorR * 0.58, cy + rotorR * 0.58, cz + caliperSide * (tireW * 0.38 + 0.024));
+    root.add(piston);
   }
 
   // Rear drive sprocket for chain/belt mid-drive e-motos & e-MTBs
   if (hasSprocket) {
     const sprR = rimR * 0.56;
-    const sprGeo = new THREE.CylinderGeometry(sprR, sprR, 0.012, 24);
+    const sprGeo = new THREE.CylinderGeometry(sprR, sprR, 0.012, 28);
     sprGeo.rotateX(Math.PI / 2);
     const spr = makeMesh(THREE, sprGeo, mats.accent, `${namePrefix}_sprocket`, 'motor', 'fork_anodized');
     spr.position.z = -caliperSide * (tireW * 0.38 + 0.016);
@@ -464,24 +521,45 @@ function buildCockpit(THREE, root, x, y, width, sweep, mats, hasTft = true) {
     [x - sweep, y + 0.04, half],
   ], 0.017, mats.frame, 'cockpit_bars', 'cockpit', 'frame', 20, 10));
 
-  // Rubber grips + levers + bar-end amber turn signals
+  // Rubber grips + hydraulic brake master cylinders + levers + bar-end mirrors & signals
   for (const s of [-1, 1]) {
     root.add(makeTube(THREE,
       [x - sweep * 0.72, y + 0.042, s * (half * 0.68)],
       [x - sweep, y + 0.04, s * half],
-      0.024, 0.024, mats.tireStreet, `cockpit_grip_${s}`, 'cockpit', 'tire_rubber', 10
+      0.024, 0.024, mats.tireStreet, `cockpit_grip_${s}`, 'cockpit', 'tire_rubber', 12
     ));
+    // Hydraulic brake reservoir housing + anodized clamp
+    const res = makeMesh(THREE, new THREE.BoxGeometry(0.036, 0.026, 0.046), mats.frame, `cockpit_master_cyl_${s}`, 'brakes', 'frame');
+    res.position.set(x - sweep * 0.60 + 0.02, y + 0.056, s * (half * 0.61));
+    root.add(res);
     root.add(makeTube(THREE,
       [x - sweep * 0.65 + 0.04, y + 0.032, s * (half * 0.64)],
       [x - sweep * 0.90 + 0.055, y + 0.024, s * (half * 0.92)],
-      0.008, 0.006, mats.chrome, `cockpit_lever_${s}`, 'cockpit', 'chrome', 6
+      0.008, 0.006, mats.chrome, `cockpit_lever_${s}`, 'cockpit', 'chrome', 8
     ));
-    const sigGeo = new THREE.SphereGeometry(0.022, 10, 10);
+    // Compact bar-end stalk mirror on left side
+    if (s < 0) {
+      root.add(makeTube(THREE,
+        [x - sweep * 0.65, y + 0.055, s * (half * 0.62)],
+        [x - sweep * 0.72, y + 0.165, s * (half * 0.80)],
+        0.006, 0.006, mats.frame, 'cockpit_mirror_stalk', 'cockpit', 'frame', 8
+      ));
+      const mirHousing = makeMesh(THREE, new THREE.BoxGeometry(0.022, 0.056, 0.095), mats.frame, 'cockpit_mirror_housing', 'cockpit', 'frame');
+      mirHousing.position.set(x - sweep * 0.72, y + 0.175, s * (half * 0.86));
+      mirHousing.rotation.y = 0.25;
+      root.add(mirHousing);
+    }
+    const sigGeo = new THREE.SphereGeometry(0.022, 12, 12);
     const sigName = s < 0 ? 'signal_left_front' : 'signal_right_front';
     const sig = makeMesh(THREE, sigGeo, mats.signalOff, sigName, 'cockpit', sigName);
     sig.position.set(x - sweep + 0.01, y + 0.04, s * (half + 0.018));
     root.add(sig);
   }
+
+  // Billet CNC handlebar clamp riser
+  const clamp = makeMesh(THREE, new THREE.BoxGeometry(0.056, 0.045, 0.092), mats.accent, 'cockpit_cnc_clamp', 'cockpit', 'fork_anodized');
+  clamp.position.set(x, y - 0.004, 0);
+  root.add(clamp);
 
   // Color TFT Dash Cluster
   if (hasTft) {
@@ -2025,6 +2103,24 @@ export function buildRealWorldPev(THREE, cfg, textures) {
     default:
       buildEmotoMxDirt(THREE, root, cfg, mats);
       break;
+  }
+
+  // Real-world forged aluminum side kickstand for two-wheeled grounded PEVs
+  const bp = cfg.blueprintType || 'EMOTO_MX_DIRT';
+  if (!bp.startsWith('EUC_') && bp !== 'HYDROFOIL_EFOIL') {
+    const b = new THREE.Box3().setFromObject(root);
+    const groundY = b.min.y;
+    const kickPivotX = -0.14;
+    const kickPivotY = groundY + 0.34;
+    root.add(makeTube(
+      THREE,
+      [kickPivotX, kickPivotY, 0.10],
+      [kickPivotX - 0.14, groundY + 0.02, 0.28],
+      0.013, 0.010, mats.frame, 'frame_kickstand_leg', 'frame', 'frame', 8
+    ));
+    const footPad = makeMesh(THREE, new THREE.BoxGeometry(0.06, 0.016, 0.06), mats.frame, 'frame_kickstand_pad', 'frame', 'frame');
+    footPad.position.set(kickPivotX - 0.15, groundY + 0.012, 0.29);
+    root.add(footPad);
   }
 
   return root;

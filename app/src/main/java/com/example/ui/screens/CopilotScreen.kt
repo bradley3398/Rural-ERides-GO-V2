@@ -219,6 +219,8 @@ fun CopilotScreen(
   var injectVehicle by rememberSaveable { mutableStateOf(true) }
   var injectWeather by rememberSaveable { mutableStateOf(true) }
   var injectRoadLimit by rememberSaveable { mutableStateOf(true) }
+  var isRidingOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
+  val isRidingNow = isRidingOverride ?: (telemetry.recording || telemetry.speedKmh >= 4.0)
 
   var showSkillsModal by remember { mutableStateOf(false) }
   var skillCategoryFilter by rememberSaveable { mutableStateOf("All") }
@@ -300,12 +302,21 @@ fun CopilotScreen(
       }
     }
 
-  val remainingWh = ((activeVehicle?.batteryWh ?: 1000).toDouble() * (telemetry.batteryPct / 100.0))
+  val resolvedPackWh =
+    PevBatteryPhysics.resolvePackWh(
+      batteryWh = activeVehicle?.batteryWh ?: 0L,
+      batteryAh = activeVehicle?.batteryAh ?: 0.0,
+      ratedVoltage = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0,
+      chemistry = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry,
+      fallbackWh = 960.0,
+    )
+  val remainingWh = (resolvedPackWh * (telemetry.batteryPct / 100.0)).coerceAtLeast(0.0)
   val baseTelemetryCtx =
-    "Speed=${"%.1f".format(formatSpeedValue(telemetry.speedKmh, settings.distanceUnit))} ${speedUnitLabel(settings.distanceUnit)}, " +
+    "RiderMode=${if (isRidingNow) "RIDING" else "NOT_RIDING"}, " +
+      "Speed=${"%.1f".format(formatSpeedValue(telemetry.speedKmh, settings.distanceUnit))} ${speedUnitLabel(settings.distanceUnit)}, " +
       "Bat=${telemetry.batteryPct}% (${"%.0f".format(remainingWh)}Wh left), " +
       "Pack=${activePack.seriesCells}S ${activePack.chemistry} Volts=${"%.1f".format(telemetry.estimatedVoltage)}V (Full=${"%.1f".format(activePack.fullChargeV)}V, Low20%=${"%.1f".format(activePack.lowWarningV)}V, Cutoff=${"%.1f".format(activePack.cutoffEmptyV)}V), " +
-      "Trip=${"%.2f".format(telemetry.tripDistanceKm)}km, Pitch=${"%.1f".format(telemetry.pitchDeg)}°, " +
+      "Trip=${"%.2f".format(PevBatteryPhysics.kmToMiles(telemetry.tripDistanceKm))}mi (${"%.2f".format(telemetry.tripDistanceKm)}km), Pitch=${"%.1f".format(telemetry.pitchDeg)}°, " +
       "Roll=${"%.1f".format(telemetry.rollDeg)}°, Yaw=${telemetry.yawDeg.toInt()}°, Road=${telemetry.roadName}"
   val fullInjectedTelemetry =
     buildList {
@@ -356,6 +367,7 @@ fun CopilotScreen(
       thinkingLevel = settings.aiThinkingLevel,
       detailLevel = settings.aiDetailLevel,
       voiceProfile = settings.aiVoiceProfile,
+      isRidingNow = isRidingNow,
     )
   }
 
@@ -433,6 +445,25 @@ fun CopilotScreen(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          item {
+            TacticalFilterChip(
+              selected = isRidingNow,
+              onClick = {
+                val next = !isRidingNow
+                isRidingOverride = next
+                tapCue(if (next) VoiceAudioManager.TouchCue.TOGGLE_ON else VoiceAudioManager.TouchCue.TOGGLE_OFF)
+                Toast.makeText(
+                  ctx,
+                  if (next) "Co-Pilot Mode: RIDING (concise hands-free & safety alerts)"
+                  else "Co-Pilot Mode: NOT RIDING (relaxed off-rig conversation)",
+                  Toast.LENGTH_SHORT,
+                ).show()
+              },
+              label = if (isRidingNow) "Riding" else "Not Riding",
+              leadingIcon = if (isRidingNow) RuralPevIcons.SpeedGauge else Icons.Default.StopCircle,
+              modifier = Modifier.testTag("copilot_riding_status_toggle"),
+            )
+          }
           item {
             AssistChip(
               onClick = {

@@ -160,9 +160,27 @@ fun RadarProControlDeck(
   var expandedTools by remember { mutableStateOf(true) }
   var actionToast by remember { mutableStateOf("") }
 
-  // Compute live Convoy & Range telemetry
-  val packWh = (activeVehicle?.batteryWh ?: 1500L).toDouble().coerceAtLeast(300.0)
-  val estRangeKm = ((packWh * (telemetry.batteryPct / 100.0)) / 24.0).coerceIn(1.0, 180.0)
+  // Compute live Convoy & Range telemetry using exact PEV battery physics
+  val packWh =
+    com.example.core.PevBatteryPhysics.resolvePackWh(
+      batteryWh = activeVehicle?.batteryWh ?: 0L,
+      batteryAh = activeVehicle?.batteryAh ?: 0.0,
+      ratedVoltage = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0,
+      chemistry = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry,
+      fallbackWh = 960.0,
+    )
+  val radarPackState =
+    com.example.core.PevBatteryPhysics.computeLiveHudPackState(
+      ratedVoltage = activeVehicle?.voltage?.takeIf { it >= 12.0 } ?: 48.0,
+      packWh = packWh,
+      chemistry = activeVehicle?.batteryChemistry?.ifBlank { settings.batteryChemistry } ?: settings.batteryChemistry,
+      startBatteryPct = telemetry.batteryPct,
+      riderWeightLbs = settings.riderWeightLbs.toDouble(),
+      vehicleWeightLbs = activeVehicle?.vehicleWeightLbs ?: 58.0,
+      rideMode = settings.rideMode,
+      motorWatts = activeVehicle?.motorWatts ?: 0,
+    )
+  val estRangeKm = radarPackState.estimatedRemainingRangeKm.coerceIn(0.0, 220.0)
   val avgPackSpeedKmh = remember(nearbyRiders) { if (nearbyRiders.isNotEmpty()) nearbyRiders.map { it.speedKmh }.average() else 0.0 }
   val lowestBatRider = remember(nearbyRiders) { nearbyRiders.minByOrNull { it.batteryPct } }
   val sosCount = remember(nearbyRiders) { nearbyRiders.count { it.statusTag == "SOS" } }
@@ -356,6 +374,67 @@ fun RadarProControlDeck(
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(Icons.Default.Air, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
         Text(windRelativeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+      }
+    }
+
+    Spacer(Modifier.height(6.dp))
+
+    // 1B. REAL-WORLD TURNAROUND (POINT-OF-NO-RETURN) RANGE & WIND IMPACT CARD
+    val windFactor = remember(weather, telemetry.bearingDeg) {
+      if (weather == null) 1.0
+      else {
+        val diffRad = Math.toRadians(((weather.windDirDeg - telemetry.bearingDeg + 540.0) % 360.0) - 180.0)
+        val headKmh = weather.windSpeedKmh * cos(diffRad)
+        (1.0 - (headKmh * 0.0085)).coerceIn(0.68, 1.18)
+      }
+    }
+    val oneWayKm = (estRangeKm * windFactor).coerceAtLeast(0.0)
+    val safeTurnaroundKm = (oneWayKm * 0.425).coerceAtLeast(0.0) // 50% round-trip minus 15% safety reserve
+    val uDist = distUnitLabel(settings.distanceUnit)
+    Surface(
+      color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+      shape = RoundedCornerShape(12.dp),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+      modifier = Modifier.fillMaxWidth().testTag("radar_turnaround_range_card"),
+    ) {
+      Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+          Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            "SAFE TURNAROUND: ${"%.1f".format(formatDistValue(safeTurnaroundKm, settings.distanceUnit))} $uDist",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Text(
+            "1-Way: ${"%.1f".format(formatDistValue(oneWayKm, settings.distanceUnit))} $uDist (${"%.0f".format(windFactor * 100)}% wind)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+          AssistChip(
+            onClick = {
+              onQuickDropWaypoint("CHARGER", "Charge Spot by $callsign")
+              actionToast = "Dropped live Charge Spot pin at your GPS!"
+            },
+            leadingIcon = { Icon(Icons.Default.BatteryChargingFull, null, Modifier.size(15.dp)) },
+            label = { Text("Drop Charge Pin", style = MaterialTheme.typography.labelSmall) },
+            modifier = Modifier.weight(1f).testTag("radar_quick_drop_charge_btn"),
+          )
+          AssistChip(
+            onClick = {
+              onQuickDropWaypoint("RALLY", "Rally Point by $callsign")
+              actionToast = "Dropped live Rally Point pin at your GPS!"
+            },
+            leadingIcon = { Icon(Icons.Default.Place, null, Modifier.size(15.dp)) },
+            label = { Text("Drop Rally Pin", style = MaterialTheme.typography.labelSmall) },
+            modifier = Modifier.weight(1f).testTag("radar_quick_drop_rally_btn"),
+          )
+        }
       }
     }
 

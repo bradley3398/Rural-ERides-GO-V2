@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Rural ERides — Open-World Volt Town 3D Sandbox</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1624;
+      touch-action: none;
+      user-select: none;
+    }
+    #glCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://appassets.androidplatform.net/assets/three/lib/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/environments/RoomEnvironment.js';
+    import { buildRealWorldPev, createPevTextures } from 'https://appassets.androidplatform.net/assets/three/pev_builder.js';
+
+    const canvas = document.getElementById('glCanvas');
+    const context = canvas.getContext('webgl2', {
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      context: context || undefined,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x9ec6e8, 0.0042);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.85;
+    roomEnv.dispose();
+
+    const camera = new THREE.PerspectiveCamera(
+      54,
+      Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+      0.15,
+      460
+    );
+
+    // =========================================================================
+    // ATMOSPHERIC REAL-WORLD SKY DOME & LIGHTING
+    // =========================================================================
+    const skyUniforms = {
+      uTop: { value: new THREE.Color(0x2d6cb4) },
+      uMid: { value: new THREE.Color(0x7eb8e8) },
+      uHor: { value: new THREE.Color(0xdceeff) },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.45, -0.45).normalize() },
+      uSunCol: { value: new THREE.Color(0xfff4d6) },
+    };
+    const skyGeo = new THREE.SphereGeometry(320, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uHor;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunCol;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 d = normalize(vWorldPos);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.25, h));
+          col = mix(col, uTop, smoothstep(0.22, 0.85, h));
+          float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+          col += uSunCol * pow(sunDot, 22.0) * 0.48;
+          col += uSunCol * pow(sunDot, 220.0) * 1.1;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(skyDome);
+
+    const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x3b4e34, 1.15);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff7e2, 2.35);
+    sunLight.position.set(60, 72, -45);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 220;
+    const sd = 58;
+    sunLight.shadow.camera.left = -sd;
+    sunLight.shadow.camera.right = sd;
+    sunLight.shadow.camera.top = sd;
+    sunLight.shadow.camera.bottom = -sd;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.04;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    // =========================================================================
+    // PROCEDURAL REAL-WORLD TOWN TEXTURES
+    // =========================================================================
+    function makeTex(size, drawFn, rx = 1, ry = 1) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+      drawFn(g, size);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    }
+
+    const grassTex = makeTex(256, (g, s) => {
+      g.fillStyle = '#3f6a34';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * s;
+        const y = Math.random() * s;
+        const shades = ['#345a2b', '#4b7a3d', '#558742', '#2e4e25', '#618f47'];
+        g.fillStyle = shades[i % shades.length];
+        g.fillRect(x, y, 2, 3);
+      }
+    }, 46, 46);
+
+    const roadTex = makeTex(256, (g, s) => {
+      g.fillStyle = '#2d3138';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 3600; i++) {
+        const x = Math.random() * s;
+        const y = Math.random() * s;
+        const v = 35 + Math.floor(Math.random() * 28);
+        g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+        g.fillRect(x, y, 2, 2);
+      }
+      // Subtle tire wear tracks
+      g.fillStyle = 'rgba(18,20,24,0.22)';
+      g.fillRect(s * 0.18, 0, s * 0.22, s);
+      g.fillRect(s * 0.60, 0, s * 0.22, s);
+      // White edge lines
+      g.fillStyle = 'rgba(235,240,245,0.85)';
+      g.fillRect(6, 0, 5, s);
+      g.fillRect(s - 11, 0, 5, s);
+      // Double yellow center line
+      g.fillStyle = '#eab308';
+      g.fillRect(s * 0.5 - 5, 0, 3.5, s);
+      g.fillRect(s * 0.5 + 1.5, 0, 3.5, s);
+    }, 1, 24);
+
+    const sidewalkTex = makeTex(128, (g, s) => {
+      g.fillStyle = '#a3a8ae';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 800; i++) {
+        const v = 148 + Math.floor(Math.random() * 24);
+        g.fillStyle = `rgb(${v},${v},${v - 2})`;
+        g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+      }
+      g.strokeStyle = 'rgba(70,74,80,0.45)';
+      g.lineWidth = 2;
+      g.strokeRect(1, 1, s - 2, s - 2);
+    }, 1, 44);
+
+    const brickTex = makeTex(128, (g, s) => {
+      g.fillStyle = '#8d4c3b';
+      g.fillRect(0, 0, s, s);
+      g.strokeStyle = '#c9c2b8';
+      g.lineWidth = 2;
+      for (let y = 0; y < s; y += 16) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(s, y);
+        g.stroke();
+        const off = ((y / 16) % 2) * 16;
+        for (let x = off; x < s; x += 32) {
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x, y + 16);
+          g.stroke();
+        }
+      }
+    }, 2, 2);
+
+    const sidingTex = makeTex(128, (g, s) => {
+      g.fillStyle = '#e5e0d5';
+      g.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 14) {
+        g.fillStyle = 'rgba(0,0,0,0.09)';
+        g.fillRect(0, y, s, 2);
+      }
+    }, 2, 2);
+
+    function makeSignTexture(title, subtitle, bgHex, accentHex) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = bgHex;
+      g.fillRect(0, 0, 512, 128);
+      g.strokeStyle = accentHex;
+      g.lineWidth = 8;
+      g.strokeRect(6, 6, 500, 116);
+      g.fillStyle = '#ffffff';
+      g.font = 'bold 38px sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(title, 256, 48);
+      g.fillStyle = accentHex;
+      g.font = 'bold 22px sans-serif';
+      g.fillText(subtitle, 256, 92);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    // =========================================================================
+    // WORLD TERRAIN, ROADS, INTERSECTIONS & SURROUNDING RURAL HILLS
+    // =========================================================================
+    const WORLD_HALF = 132;
+    const groundMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0.0 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 2.8, WORLD_HALF * 2.8), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Surrounding rolling green hills ring
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x3b6333, roughness: 0.96, metalness: 0.0 });
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const dist = 165 + (i % 3) * 28;
+      const rad = 36 + (i % 4) * 14;
+      const hMesh = new THREE.Mesh(new THREE.SphereGeometry(rad, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hillMat);
+      hMesh.scale.set(1.5, 0.42 + (i % 3) * 0.14, 1.2);
+      hMesh.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist);
+      scene.add(hMesh);
+    }
+
+    // Road Network: E-W at z = -60, 0, 60; N-S at x = -60, 0, 60
+    const ROAD_LINES = [-60, 0, 60];
+    const ROAD_W = 12;
+    const ROAD_LEN = 250;
+    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.78, metalness: 0.06 });
+    const interMat = new THREE.MeshStandardMaterial({ color: 0x2c3037, roughness: 0.80, metalness: 0.05 });
+    const walkMat = new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.88, metalness: 0.02 });
+    const crossMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.75 });
+
+    for (const zLine of ROAD_LINES) {
+      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, ROAD_LEN), roadMat);
+      roadEW.rotation.x = -Math.PI / 2;
+      roadEW.rotation.z = Math.PI / 2;
+      roadEW.position.set(0, 0.02, zLine);
+      roadEW.receiveShadow = true;
+      scene.add(roadEW);
+
+      // Sidewalks along E-W avenues
+      for (const side of [-1, 1]) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(ROAD_LEN, 0.14, 2.4), walkMat);
+        sw.position.set(0, 0.05, zLine + side * (ROAD_W * 0.5 + 1.2));
+        sw.receiveShadow = true;
+        scene.add(sw);
+      }
+    }
+
+    for (const xLine of ROAD_LINES) {
+      const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, ROAD_LEN), roadMat);
+      roadNS.rotation.x = -Math.PI / 2;
+      roadNS.position.set(xLine, 0.025, 0);
+      roadNS.receiveShadow = true;
+      scene.add(roadNS);
+
+      for (const side of [-1, 1]) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, ROAD_LEN), walkMat);
+        sw.position.set(xLine + side * (ROAD_W * 0.5 + 1.2), 0.05, 0);
+        sw.receiveShadow = true;
+        scene.add(sw);
+      }
+    }
+
+    // Intersection asphalt pads + crosswalk stripes
+    for (const ix of ROAD_LINES) {
+      for (const iz of ROAD_LINES) {
+        const pad = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 4.8, ROAD_W + 4.8), interMat);
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(ix, 0.032, iz);
+        pad.receiveShadow = true;
+        scene.add(pad);
+
+        for (let s = -4.2; s <= 4.2; s += 2.1) {
+          const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.6), crossMat);
+          cw1.rotation.x = -Math.PI / 2;
+          cw1.position.set(ix + s, 0.038, iz + ROAD_W * 0.5 + 0.8);
+          scene.add(cw1);
+          const cw2 = cw1.clone();
+          cw2.position.set(ix + s, 0.038, iz - ROAD_W * 0.5 - 0.8);
+          scene.add(cw2);
+        }
+      }
+    }
+
+    // =========================================================================
+    // INTERACTIVE REAL-WORLD BUILDINGS & POIS (STORES, REPAIR, BIKE SHOP, CHARGE, HOUSES)
+    // =========================================================================
+    const POIS = [
+      // Stores
+      { id: 'store_general', type: 'STORE', name: 'Mill Creek General Store', sub: 'PICKUP & SUPPLIES', x: -30, z: -22, w: 14, d: 10, h: 6.2, faceZ: 1, col: 0x9b4d3a, roof: 0x3f2d26, accent: '#f59e0b', brick: true },
+      { id: 'store_coffee', type: 'STORE', name: 'Oak Ridge Coffee & Bakery', sub: 'HOT DELIVERIES', x: 30, z: -22, w: 13, d: 10, h: 5.6, faceZ: 1, col: 0xd9c5a3, roof: 0x4b3832, accent: '#fb923c', brick: false },
+      { id: 'store_hardware', type: 'STORE', name: 'Country Hardware & Feed', sub: 'PARTS & PACKAGES', x: -30, z: 38, w: 15, d: 10, h: 6.4, faceZ: 1, col: 0x7c3b2e, roof: 0x33373d, accent: '#facc15', brick: true },
+      // Repair Shop
+      { id: 'repair_barn', type: 'REPAIR', name: 'Barn Wrench PEV Repair', sub: 'TUNE & FIX RIG', x: 30, z: 22, w: 15, d: 11, h: 6.5, faceZ: -1, col: 0x3b4859, roof: 0x262b33, accent: '#38bdf8', brick: false },
+      // Bike Shop
+      { id: 'bike_shop', type: 'BIKE_SHOP', name: 'Rural E-Rides Dealership', sub: 'BUY & SWAP PEVS', x: -30, z: 22, w: 16, d: 11, h: 6.8, faceZ: -1, col: 0x1f2d3a, roof: 0x141b24, accent: '#22c55e', brick: false },
+      // Charge Stations
+      { id: 'charge_main', type: 'CHARGE', name: 'Main St Fast Charge Plaza', sub: 'FREE 100% VOLT CHARGE', x: 24, z: -42, w: 12, d: 8, h: 4.5, faceZ: -1, col: 0x1d4d38, roof: 0x0f2a1f, accent: '#39ff14', isCanopy: true },
+      { id: 'charge_park', type: 'CHARGE', name: 'Pine Park Solar Charge Hub', sub: 'SOLAR FAST CHARGE', x: -36, z: -42, w: 12, d: 8, h: 4.5, faceZ: -1, col: 0x1d4d38, roof: 0x0f2a1f, accent: '#39ff14', isCanopy: true },
+      // Rural Houses (Delivery Drop-Offs)
+      { id: 'house_maple', type: 'HOUSE', name: 'Maple St Farmhouse', sub: 'RESIDENCE', x: -88, z: -24, w: 11, d: 9, h: 5.0, faceZ: 1, col: 0xe6e1d3, roof: 0x6b3a2e, accent: '#e2e8f0' },
+      { id: 'house_cedar', type: 'HOUSE', name: 'Cedar Lane Porch', sub: 'RESIDENCE', x: -88, z: 26, w: 11, d: 9, h: 4.8, faceZ: -1, col: 0xb9cad4, roof: 0x3d4852, accent: '#e2e8f0' },
+      { id: 'house_oakview', type: 'HOUSE', name: 'Oakview Cottage', sub: 'RESIDENCE', x: 88, z: -24, w: 10.5, d: 9, h: 4.9, faceZ: 1, col: 0xdccbb4, roof: 0x5c3d2e, accent: '#e2e8f0' },
+      { id: 'house_hillcrest', type: 'HOUSE', name: 'Hillcrest Ranch', sub: 'RESIDENCE', x: 88, z: 26, w: 12, d: 9.5, h: 4.8, faceZ: -1, col: 0xc9b79c, roof: 0x47515c, accent: '#e2e8f0' },
+      { id: 'house_millpond', type: 'HOUSE', name: 'Millpond Homestead', sub: 'RESIDENCE', x: -28, z: -86, w: 11, d: 9, h: 5.0, faceZ: 1, col: 0xd3dec9, roof: 0x4b3c32, accent: '#e2e8f0' },
+      { id: 'house_sunset', type: 'HOUSE', name: 'Sunset Bungalow', sub: 'RESIDENCE', x: 32, z: -86, w: 11, d: 9, h: 4.8, faceZ: 1, col: 0xe8d5b7, roof: 0x6e3a2d, accent: '#e2e8f0' },
+      { id: 'house_meadow', type: 'HOUSE', name: 'Meadowbrook Cabin', sub: 'RESIDENCE', x: 32, z: 84, w: 11, d: 9, h: 5.0, faceZ: -1, col: 0x9d7453, roof: 0x38322e, accent: '#e2e8f0' },
+    ];
+
+    const colliders = [];
+    const windowMeshes = [];
+    const lampLights = [];
+    const lampBulbs = [];
+
+    const winMat = new THREE.MeshStandardMaterial({
+      color: 0x8cb8d6,
+      emissive: 0xffe4a0,
+      emissiveIntensity: 0.15,
+      roughness: 0.18,
+      metalness: 0.45,
+    });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x473326, roughness: 0.72 });
+    const bayDoorMat = new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 0.55, metalness: 0.4 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.5, metalness: 0.5 });
+
+    for (const p of POIS) {
+      const grp = new THREE.Group();
+      grp.position.set(p.x, 0, p.z);
+
+      // Compute interaction trigger zone directly in front of building facing nearest street
+      const interactX = p.x;
+      const interactZ = p.z + p.faceZ * (p.d * 0.5 + 4.8);
+      p.interactX = interactX;
+      p.interactZ = interactZ;
+
+      if (p.isCanopy) {
+        // Solar Fast-Charge Station Canopy + 3 Charging Pedestals
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(p.w, 0.45, p.d),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.6 })
+        );
+        roof.position.y = p.h;
+        roof.castShadow = true;
+        roof.receiveShadow = true;
+        grp.add(roof);
+
+        // Solar panels on top
+        const solar = new THREE.Mesh(
+          new THREE.BoxGeometry(p.w - 0.8, 0.1, p.d - 0.8),
+          new THREE.MeshStandardMaterial({ color: 0x0b3b68, roughness: 0.2, metalness: 0.8 })
+        );
+        solar.position.y = p.h + 0.25;
+        grp.add(solar);
+
+        // 4 canopy support columns
+        for (const cx of [-p.w * 0.42, p.w * 0.42]) {
+          for (const cz of [-p.d * 0.38, p.d * 0.38]) {
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, p.h, 10), pillarMat);
+            col.position.set(cx, p.h * 0.5, cz);
+            col.castShadow = true;
+            grp.add(col);
+          }
+        }
+
+        // 3 EV/PEV Charge Pedestals
+        for (const cx of [-3.2, 0, 3.2]) {
+          const ped = new THREE.Mesh(
+            new THREE.BoxGeometry(0.8, 2.1, 0.65),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.4 })
+          );
+          ped.position.set(cx, 1.05, -p.faceZ * 1.4);
+          ped.castShadow = true;
+          grp.add(ped);
+
+          const scr = new THREE.Mesh(
+            new THREE.BoxGeometry(0.56, 0.65, 0.1),
+            new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.4 })
+          );
+          scr.position.set(cx, 1.45, -p.faceZ * 1.4 + p.faceZ * 0.32);
+          grp.add(scr);
+        }
+
+        // Canopy signboard
+        const signTex = makeSignTexture(p.name.toUpperCase(), p.sub, '#0b291c', p.accent);
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(p.w * 0.88, 1.35, 0.22),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        sign.position.set(0, p.h - 0.1, p.faceZ * (p.d * 0.5 + 0.12));
+        grp.add(sign);
+
+        // Concrete charging pad
+        const cPad = new THREE.Mesh(
+          new THREE.BoxGeometry(p.w + 1.5, 0.12, p.d + 2.5),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82 })
+        );
+        cPad.position.y = 0.04;
+        cPad.receiveShadow = true;
+        grp.add(cPad);
+
+        // Small collider only on back row of pedestals so player can ride right under the canopy!
+        colliders.push({ minX: p.x - 4.2, maxX: p.x + 4.2, minZ: p.z - p.faceZ * 1.4 - 0.8, maxZ: p.z - p.faceZ * 1.4 + 0.8 });
+        p.interactX = p.x;
+        p.interactZ = p.z + p.faceZ * 1.6;
+      } else {
+        // Solid Building
+        const wallMat = new THREE.MeshStandardMaterial({
+          color: p.col,
+          map: p.brick ? brickTex : sidingTex,
+          roughness: 0.82,
+          metalness: 0.04,
+        });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), wallMat);
+        body.position.y = p.h * 0.5;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        grp.add(body);
+
+        // Pitched Roof (Gable/Pyramid) for houses & rural stores
+        const roofMat = new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.85, metalness: 0.08 });
+        if (p.type === 'HOUSE' || p.type === 'STORE') {
+          const roofCone = new THREE.Mesh(new THREE.ConeGeometry(Math.max(p.w, p.d) * 0.76, 3.0, 4), roofMat);
+          roofCone.rotation.y = Math.PI * 0.25;
+          roofCone.position.y = p.h + 1.48;
+          roofCone.castShadow = true;
+          grp.add(roofCone);
+        } else {
+          // Flat commercial parapet roof
+          const parapet = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.5, 0.55, p.d + 0.5), roofMat);
+          parapet.position.y = p.h + 0.25;
+          parapet.castShadow = true;
+          grp.add(parapet);
+        }
+
+        // Front Entry Door or Garage Bay Door
+        if (p.type === 'REPAIR') {
+          const bay = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.6, 0.2), bayDoorMat);
+          bay.position.set(2.2, 1.8, p.faceZ * (p.d * 0.5 + 0.06));
+          grp.add(bay);
+        }
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.7, 0.2), doorMat);
+        door.position.set(p.type === 'REPAIR' ? -3.4 : 0, 1.35, p.faceZ * (p.d * 0.5 + 0.06));
+        grp.add(door);
+
+        // Front Awning / Porch Roof
+        const awning = new THREE.Mesh(
+          new THREE.BoxGeometry(p.w * 0.86, 0.24, 2.4),
+          new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.7 })
+        );
+        awning.position.set(0, 3.25, p.faceZ * (p.d * 0.5 + 1.15));
+        awning.castShadow = true;
+        grp.add(awning);
+
+        // Glowing Windows
+        const winOffsets = p.type === 'BIKE_SHOP' ? [-4.6, -1.8, 1.8, 4.6] : [-3.5, 3.5];
+        for (const wx of winOffsets) {
+          const winW = p.type === 'BIKE_SHOP' ? 2.2 : 1.9;
+          const winH = p.type === 'BIKE_SHOP' ? 2.4 : 1.5;
+          const wm = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.16), winMat);
+          wm.position.set(wx, p.type === 'BIKE_SHOP' ? 1.8 : 2.3, p.faceZ * (p.d * 0.5 + 0.05));
+          grp.add(wm);
+          windowMeshes.push(wm);
+        }
+
+        // Storefront Signboard (Commercial Buildings) or House Address Plaque
+        if (p.type !== 'HOUSE') {
+          const signTex = makeSignTexture(p.name.toUpperCase(), p.sub, '#111827', p.accent);
+          const sign = new THREE.Mesh(
+            new THREE.BoxGeometry(Math.min(p.w * 0.92, 12.5), 1.65, 0.22),
+            new THREE.MeshBasicMaterial({ map: signTex })
+          );
+          sign.position.set(0, p.h - 1.1, p.faceZ * (p.d * 0.5 + 0.16));
+          grp.add(sign);
+        } else {
+          // Warm rural porch deck + mailbox
+          const porch = new THREE.Mesh(
+            new THREE.BoxGeometry(p.w * 0.86, 0.26, 2.4),
+            new THREE.MeshStandardMaterial({ color: 0x7c5a40, roughness: 0.85 })
+          );
+          porch.position.set(0, 0.13, p.faceZ * (p.d * 0.5 + 1.15));
+          porch.receiveShadow = true;
+          grp.add(porch);
+        }
+
+        // Driveway / apron leading out to road
+        const apron = new THREE.Mesh(
+          new THREE.PlaneGeometry(p.w * 0.72, 8.5),
+          new THREE.MeshStandardMaterial({ color: 0x5c6168, roughness: 0.86 })
+        );
+        apron.rotation.x = -Math.PI / 2;
+        apron.position.set(0, 0.035, p.faceZ * (p.d * 0.5 + 4.25));
+        apron.receiveShadow = true;
+        grp.add(apron);
+
+        colliders.push({
+          minX: p.x - p.w * 0.5 - 0.6,
+          maxX: p.x + p.w * 0.5 + 0.6,
+          minZ: p.z - p.d * 0.5 - 0.6,
+          maxZ: p.z + p.d * 0.5 + 0.6,
+        });
+      }
+
+      // Ground Interactive Marker Ring at interaction point
+      const ringColor = p.type === 'CHARGE' ? 0x39ff14 : p.type === 'REPAIR' ? 0x38bdf8 : p.type === 'BIKE_SHOP' ? 0x22c55e : p.type === 'STORE' ? 0xf59e0b : 0xf43f5e;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(2.0, 2.55, 28),
+        new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide, transparent: true, opacity: p.type === 'HOUSE' ? 0.35 : 0.75 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.interactX, 0.07, p.interactZ);
+      scene.add(ring);
+      p.ringMesh = ring;
+
+      scene.add(grp);
+    }
+
+    // =========================================================================
+    // TOWN PARK SQUARE, TREES, STREETLAMPS & PARKED CARS (REAL-WORLD DETAIL)
+    // =========================================================================
+    // Town Park Gazebo at (-30, 84)
+    const parkGrp = new THREE.Group();
+    parkGrp.position.set(-30, 0, 84);
+    const gazeboBase = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.5, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x8b6c4c, roughness: 0.85 }));
+    gazeboBase.position.y = 0.18;
+    parkGrp.add(gazeboBase);
+    const gazeboRoof = new THREE.Mesh(new THREE.ConeGeometry(6.0, 2.6, 8), new THREE.MeshStandardMaterial({ color: 0x2f5233, roughness: 0.8 }));
+    gazeboRoof.position.y = 4.6;
+    gazeboRoof.castShadow = true;
+    parkGrp.add(gazeboRoof);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.4, 8), new THREE.MeshStandardMaterial({ color: 0xe5e0d5, roughness: 0.7 }));
+      post.position.set(Math.cos(a) * 4.5, 1.9, Math.sin(a) * 4.5);
+      parkGrp.add(post);
+    }
+    scene.add(parkGrp);
+    colliders.push({ minX: -35, maxX: -25, minZ: 79, maxZ: 89 });
+
+    // Streetlamps along Main St & Voltage Way
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.5, metalness: 0.7 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffefc2 });
+    const lampCoords = [
+      [-45, -8.5], [-15, -8.5], [15, -8.5], [45, -8.5],
+      [-45, 8.5], [-15, 8.5], [15, 8.5], [45, 8.5],
+      [-8.5, -42], [8.5, -42], [-8.5, 42], [8.5, 42],
+      [-45, 51.5], [45, 51.5], [-45, -51.5], [45, -51.5],
+    ];
+    for (const [lx, lz] of lampCoords) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 6.2, 8), poleMat);
+      pole.position.set(lx, 3.1, lz);
+      pole.castShadow = true;
+      scene.add(pole);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), bulbMat);
+      bulb.position.set(lx, 6.25, lz);
+      scene.add(bulb);
+      lampBulbs.push(bulb);
+    }
+
+    // Lush Trees around Town & Park
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.92 });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x244f28, roughness: 0.88 });
+    const oakMat = new THREE.MeshStandardMaterial({ color: 0x356b30, roughness: 0.86 });
+    function addTree(tx, tz, scale = 1.0, isPine = true) {
+      const tg = new THREE.Group();
+      tg.position.set(tx, 0, tz);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.34 * scale, 2.6 * scale, 7), trunkMat);
+      trunk.position.y = 1.3 * scale;
+      trunk.castShadow = true;
+      tg.add(trunk);
+      if (isPine) {
+        const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.1 * scale, 4.4 * scale, 8), pineMat);
+        c1.position.y = 4.0 * scale;
+        c1.castShadow = true;
+        tg.add(c1);
+        const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.5 * scale, 3.4 * scale, 8), pineMat);
+        c2.position.y = 6.1 * scale;
+        c2.castShadow = true;
+        tg.add(c2);
+      } else {
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4 * scale, 1), oakMat);
+        crown.position.y = 4.4 * scale;
+        crown.castShadow = true;
+        tg.add(crown);
+      }
+      scene.add(tg);
+    }
+
+    const treeCoords = [
+      [-105, -12], [-105, 14], [-72, -45], [-72, 45], [-106, -48], [-106, 48],
+      [105, -12], [105, 14], [74, -45], [74, 45], [106, -48], [106, 48],
+      [-45, 75], [-16, 76], [-44, 96], [-16, 96], [-48, -76], [48, -76],
+      [-14, -102], [16, -102], [-80, -82], [80, -82], [-80, 82], [80, 82],
+      [12, 22], [-12, -22], [46, -22], [-46, 38],
+    ];
+    treeCoords.forEach(([tx, tz], idx) => addTree(tx, tz, 0.9 + (idx % 3) * 0.22, idx % 2 === 0));
+
+    // Parked Rural Pickup Trucks & Cars for lived-in town realism
+    function addParkedCar(cx, cz, rotY, hexCol) {
+      const cg = new THREE.Group();
+      cg.position.set(cx, 0, cz);
+      cg.rotation.y = rotY;
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(2.0, 0.85, 4.4),
+        new THREE.MeshPhysicalMaterial({ color: hexCol, roughness: 0.28, metalness: 0.5, clearcoat: 0.8 })
+      );
+      body.position.y = 0.72;
+      body.castShadow = true;
+      cg.add(body);
+      const cab = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.72, 2.0),
+        new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.6, clearcoat: 1.0 })
+      );
+      cab.position.set(0, 1.42, -0.2);
+      cg.add(cab);
+      const wMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.9 });
+      for (const wx of [-0.95, 0.95]) {
+        for (const wz of [-1.35, 1.35]) {
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 12), wMat);
+          wh.rotation.z = Math.PI / 2;
+          wh.position.set(wx, 0.36, wz);
+          cg.add(wh);
+        }
+      }
+      scene.add(cg);
+      colliders.push({ minX: cx - 1.6, maxX: cx + 1.6, minZ: cz - 2.3, maxZ: cz + 2.3 });
+    }
+    addParkedCar(-42, -14, Math.PI * 0.5, 0x991b1b);
+    addParkedCar(44, -14, Math.PI * 0.5, 0x1d4ed8);
+    addParkedCar(44, 14, -Math.PI * 0.5, 0x374151);
+    addParkedCar(-76, -18, 0, 0x14532d);
+    addParkedCar(76, 18, Math.PI, 0xb45309);
+
+    // =========================================================================
+    // ACTIVE MISSION TARGET BEACON & NAV CHEVRON
+    // =========================================================================
+    const beaconMat = new THREE.MeshBasicMaterial({
+      color: 0x39ff14,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const missionBeacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.4, 42, 16, 1, true), beaconMat);
+    missionBeacon.visible = false;
+    scene.add(missionBeacon);
+
+    const navArrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.42, 1.15, 4),
+      new THREE.MeshBasicMaterial({ color: 0x39ff14 })
+    );
+    navArrow.rotation.x = Math.PI * 0.5;
+    navArrow.visible = false;
+    scene.add(navArrow);
+
+    // =========================================================================
+    // PLAYER REAL-WORLD 3D PEV RIG (USING pev_builder.js)
+    // =========================================================================
+    const pevTextures = createPevTextures(THREE);
+    const playerGroup = new THREE.Group();
+    const playerLeanGroup = new THREE.Group();
+    playerGroup.add(playerLeanGroup);
+    scene.add(playerGroup);
+
+    // Player Headlight SpotLight (illuminates road at Dusk/Night)
+    const headSpot = new THREE.SpotLight(0xfff6dc, 0.0, 48, Math.PI * 0.26, 0.55, 1.15);
+    headSpot.position.set(0, 1.15, -0.6);
+    const headTarget = new THREE.Object3D();
+    headTarget.position.set(0, 0.1, -14);
+    playerGroup.add(headSpot);
+    playerGroup.add(headTarget);
+    headSpot.target = headTarget;
+
+    let currentRigMesh = null;
+    let wheelNodes = [];
+    let kickstandNodes = [];
+
+    function loadPlayerRig(cfg) {
+      if (currentRigMesh) {
+        playerLeanGroup.remove(currentRigMesh);
+      }
+      const rig = buildRealWorldPev(THREE, cfg, pevTextures);
+      // Center ground contact cleanly and face -Z (forward travel direction in Three.js)
+      const box = new THREE.Box3().setFromObject(rig);
+      rig.position.y = -box.min.y;
+      rig.rotation.y = Math.PI * 0.5; // pev_builder faces +X; rotating +PI/2 aligns +X to -Z
+      rig.scale.setScalar(1.08);
+      wheelNodes = [];
+      kickstandNodes = [];
+      rig.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+        const n = (obj.name || '').toLowerCase();
+        if (n.includes('kickstand')) kickstandNodes.push(obj);
+      });
+      currentRigMesh = rig;
+      playerLeanGroup.add(rig);
+    }
+
+    // Default Rig
+    loadPlayerRig({
+      blueprintType: 'EMOTO_MX_DIRT',
+      bodyRgb: [30, 41, 59],
+      accentRgb: [57, 255, 20],
+      caliperRgb: [239, 68, 68],
+      secondaryRgb: [51, 65, 85],
+      frameRgb: [28, 32, 40],
+      seatRgb: [22, 24, 30],
+      rimRgb: [30, 34, 42],
+      paintMetallic: 0.62,
+    });
+
+    // =========================================================================
+    // SIMULATION STATE & CONTROLS
+    // =========================================================================
+    const state = {
+      x: 0,
+      z: 10,
+      heading: 0, // 0 = facing -Z (North)
+      speed: 0,   // m/s (forward positive)
+      maxSpeedMps: 18.5, // ~41 MPH default
+      accelMps2: 11.5,
+      batteryPct: 100.0,
+      durabilityPct: 100.0,
+      odometerMeters: 0.0,
+      lean: 0,
+      throttle: 0,
+      brake: 0,
+      steer: 0, // -1 left, +1 right
+      boost: false,
+      paused: false,
+      camMode: 0, // 0=Chase, 1=Close, 2=Overhead
+      timeMode: 'DAY',
+      targetX: null,
+      targetZ: null,
+      targetColor: 0x39ff14,
+      nearPoi: null,
+    };
+
+    function applyTimeOfDay(mode) {
+      state.timeMode = mode;
+      if (mode === 'NIGHT') {
+        skyUniforms.uTop.value.setHex(0x040916);
+        skyUniforms.uMid.value.setHex(0x0d1b36);
+        skyUniforms.uHor.value.setHex(0x1b2b4a);
+        skyUniforms.uSunCol.value.setHex(0x93c5fd);
+        skyUniforms.uSunDir.value.set(-0.4, 0.35, -0.7).normalize();
+        scene.fog.color.setHex(0x0d172a);
+        scene.fog.density = 0.0075;
+        hemiLight.color.setHex(0x3b5998);
+        hemiLight.groundColor.setHex(0x111827);
+        hemiLight.intensity = 0.62;
+        sunLight.color.setHex(0x93c5fd);
+        sunLight.intensity = 0.55;
+        winMat.emissiveIntensity = 1.65;
+        headSpot.intensity = 9.5;
+        renderer.toneMappingExposure = 1.05;
+      } else if (mode === 'SUNSET') {
+        skyUniforms.uTop.value.setHex(0x283663);
+        skyUniforms.uMid.value.setHex(0xb85d43);
+        skyUniforms.uHor.value.setHex(0xf9a857);
+        skyUniforms.uSunCol.value.setHex(0xffc978);
+        skyUniforms.uSunDir.value.set(0.75, 0.14, -0.55).normalize();
+        scene.fog.color.setHex(0xd48e66);
+        scene.fog.density = 0.0048;
+        hemiLight.color.setHex(0xffd7a8);
+        hemiLight.groundColor.setHex(0x3a2e28);
+        hemiLight.intensity = 0.95;
+        sunLight.color.setHex(0xffb463);
+        sunLight.intensity = 2.1;
+        winMat.emissiveIntensity = 0.85;
+        headSpot.intensity = 3.2;
+        renderer.toneMappingExposure = 1.15;
+      } else {
+        skyUniforms.uTop.value.setHex(0x2768b5);
+        skyUniforms.uMid.value.setHex(0x7cb8e8);
+        skyUniforms.uHor.value.setHex(0xdff1ff);
+        skyUniforms.uSunCol.value.setHex(0xfff5d6);
+        skyUniforms.uSunDir.value.set(0.55, 0.52, -0.45).normalize();
+        scene.fog.color.setHex(0xaed2ee);
+        scene.fog.density = 0.0032;
+        hemiLight.color.setHex(0xe5f4ff);
+        hemiLight.groundColor.setHex(0x3c5234);
+        hemiLight.intensity = 1.18;
+        sunLight.color.setHex(0xfff8e6);
+        sunLight.intensity = 2.45;
+        winMat.emissiveIntensity = 0.12;
+        headSpot.intensity = 0.0;
+        renderer.toneMappingExposure = 1.12;
+      }
+    }
+    applyTimeOfDay('DAY');
+
+    // Expose API for Kotlin Compose Controls
+    window.VoltTown = {
+      setControls(throttle, brake, steer, boost) {
+        state.throttle = Number(throttle) || 0;
+        state.brake = Number(brake) || 0;
+        state.steer = Number(steer) || 0;
+        state.boost = !!boost;
+      },
+      setVehicle(cfgJson, maxMph) {
+        try {
+          const cfg = typeof cfgJson === 'string' ? JSON.parse(cfgJson) : cfgJson;
+          loadPlayerRig(cfg);
+          if (maxMph && Number(maxMph) > 10) {
+            state.maxSpeedMps = Number(maxMph) / 2.236936;
+          }
+        } catch (e) {}
+      },
+      setTimeOfDay(mode) {
+        applyTimeOfDay(mode);
+      },
+      cycleCamera() {
+        state.camMode = (state.camMode + 1) % 3;
+      },
+      setPaused(p) {
+        state.paused = !!p;
+      },
+      refillBattery() {
+        state.batteryPct = 100.0;
+      },
+      repairRig() {
+        state.durabilityPct = 100.0;
+      },
+      setMissionTarget(poiId, hexColor) {
+        const poi = POIS.find((p) => p.id === poiId);
+        if (poi) {
+          state.targetX = poi.interactX;
+          state.targetZ = poi.interactZ;
+          state.targetColor = hexColor || 0x39ff14;
+          missionBeacon.position.set(poi.interactX, 21, poi.interactZ);
+          beaconMat.color.setHex(state.targetColor);
+          navArrow.material.color.setHex(state.targetColor);
+          missionBeacon.visible = true;
+          navArrow.visible = true;
+        } else {
+          state.targetX = null;
+          state.targetZ = null;
+          missionBeacon.visible = false;
+          navArrow.visible = false;
+        }
+      },
+      teleportTo(poiId) {
+        const poi = POIS.find((p) => p.id === poiId);
+        if (poi) {
+          state.x = poi.interactX;
+          state.z = poi.interactZ;
+          state.speed = 0;
+        }
+      },
+      getWorldPois() {
+        return JSON.stringify(POIS.map((p) => ({
+          id: p.id, type: p.type, name: p.name, x: p.interactX, z: p.interactZ,
+        })));
+      },
+    };
+
+    // Keyboard fallback for emulator/Chromebook/desktop testing
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      syncKeys();
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      syncKeys();
+    });
+    function syncKeys() {
+      state.throttle = (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0;
+      state.brake = (keys['KeyS'] || keys['ArrowDown']) ? 1 : 0;
+      state.steer = (keys['KeyA'] || keys['ArrowLeft']) ? -1 : ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
+      state.boost = !!keys['ShiftLeft'] || !!keys['Space'];
+    }
+
+    function isOnRoad(x, z) {
+      for (const r of ROAD_LINES) {
+        if (Math.abs(x - r) <= ROAD_W * 0.5 + 1.2 || Math.abs(z - r) <= ROAD_W * 0.5 + 1.2) return true;
+      }
+      return false;
+    }
+
+    function streetNameFor(x, z) {
+      if (Math.abs(z) <= 8) return 'Main St';
+      if (Math.abs(z + 60) <= 8) return 'Pinecrest Blvd';
+      if (Math.abs(z - 60) <= 8) return 'Cedar Creek Rd';
+      if (Math.abs(x) <= 8) return 'Voltage Way';
+      if (Math.abs(x + 60) <= 8) return 'Oak Ridge Pkwy';
+      if (Math.abs(x - 60) <= 8) return 'Old Mill Ln';
+      return 'Town Green / Backroad';
+    }
+
+    // =========================================================================
+    // MAIN 60FPS PHYSICS & RENDER LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+    let lastBridgePush = 0;
+    const camPosSmooth = new THREE.Vector3(0, 4.2, 17);
+    const camLookSmooth = new THREE.Vector3(0, 1.2, 10);
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (!state.paused) {
+        const onAsphalt = isOnRoad(state.x, state.z);
+        const batFactor = state.batteryPct <= 1.0 ? 0.25 : 1.0;
+        const durFactor = 0.65 + 0.35 * (state.durabilityPct / 100.0);
+        const boostMult = state.boost && state.batteryPct > 5.0 ? 1.38 : 1.0;
+        const surfaceMult = onAsphalt ? 1.0 : 0.78;
+        const topSpd = state.maxSpeedMps * batFactor * durFactor * boostMult * surfaceMult;
+
+        if (state.throttle > 0.05) {
+          state.speed += state.accelMps2 * state.throttle * boostMult * batFactor * dt;
+        }
+        if (state.brake > 0.05) {
+          if (state.speed > 0.6) {
+            state.speed -= 18.0 * state.brake * dt;
+          } else {
+            // Smooth reverse
+            state.speed -= 5.2 * state.brake * dt;
+          }
+        }
+        // Natural rolling & aero drag
+        const drag = onAsphalt ? 2.4 : 4.8;
+        if (state.throttle < 0.05 && state.brake < 0.05) {
+          if (Math.abs(state.speed) < 0.2) state.speed = 0;
+          else state.speed -= Math.sign(state.speed) * drag * dt;
+        }
+        state.speed = Math.max(-4.5, Math.min(topSpd, state.speed));
+
+        // Steering scales smoothly with movement
+        const steerSign = state.speed >= -0.05 ? 1 : -1;
+        const steerRate = 2.05 * Math.min(1.0, Math.abs(state.speed) / 3.0 + 0.22);
+        if (Math.abs(state.speed) > 0.08) {
+          state.heading -= state.steer * steerRate * steerSign * dt;
+        }
+
+        // Forward vector (-sin(h), -cos(h))
+        const fx = -Math.sin(state.heading);
+        const fz = -Math.cos(state.heading);
+        const nextX = Math.max(-WORLD_HALF + 8, Math.min(WORLD_HALF - 8, state.x + fx * state.speed * dt));
+        const nextZ = Math.max(-WORLD_HALF + 8, Math.min(WORLD_HALF - 8, state.z + fz * state.speed * dt));
+
+        // Soft AABB building collision check
+        let hit = false;
+        let resolvedX = nextX;
+        let resolvedZ = nextZ;
+        for (const c of colliders) {
+          if (resolvedX > c.minX && resolvedX < c.maxX && resolvedZ > c.minZ && resolvedZ < c.maxZ) {
+            hit = true;
+            const dl = Math.abs(resolvedX - c.minX);
+            const dr = Math.abs(c.maxX - resolvedX);
+            const dtz = Math.abs(resolvedZ - c.minZ);
+            const dbz = Math.abs(c.maxZ - resolvedZ);
+            const m = Math.min(dl, dr, dtz, dbz);
+            if (m === dl) resolvedX = c.minX - 0.08;
+            else if (m === dr) resolvedX = c.maxX + 0.08;
+            else if (m === dtz) resolvedZ = c.minZ - 0.08;
+            else resolvedZ = c.maxZ + 0.08;
+          }
+        }
+        if (hit) {
+          if (Math.abs(state.speed) > 4.5) {
+            state.durabilityPct = Math.max(15.0, state.durabilityPct - Math.abs(state.speed) * 0.45);
+          }
+          state.speed *= -0.18;
+        }
+
+        const stepDist = Math.hypot(resolvedX - state.x, resolvedZ - state.z);
+        state.odometerMeters += stepDist;
+        state.x = resolvedX;
+        state.z = resolvedZ;
+
+        // Battery drain & subtle offroad wear
+        const drainRate = (Math.abs(state.speed) * 0.055 + (state.boost && state.throttle > 0.1 ? 0.65 : 0.0)) * dt;
+        state.batteryPct = Math.max(0.0, state.batteryPct - drainRate);
+        if (!onAsphalt && Math.abs(state.speed) > 5.0) {
+          state.durabilityPct = Math.max(15.0, state.durabilityPct - 0.25 * dt);
+        }
+
+        // Smooth motorcycle lean into turns
+        const targetLean = -state.steer * Math.min(0.32, Math.abs(state.speed) * 0.022);
+        state.lean += (targetLean - state.lean) * Math.min(1, dt * 8.5);
+        playerGroup.position.set(state.x, 0, state.z);
+        playerGroup.rotation.y = state.heading;
+        playerLeanGroup.rotation.z = state.lean;
+
+        // Auto-hide kickstand while riding
+        const showStand = Math.abs(state.speed) < 0.35;
+        for (const ks of kickstandNodes) ks.visible = showStand;
+
+        // Keep shadow frustum centered around rider for ultra-crisp local shadows
+        sunLight.position.set(state.x + 48, 66, state.z - 38);
+        sunLight.target.position.set(state.x, 0, state.z);
+        skyDome.position.set(state.x, 0, state.z);
+
+        // Animate mission beacon & nav chevron
+        if (state.targetX !== null && state.targetZ !== null) {
+          missionBeacon.rotation.y += dt * 1.1;
+          const dx = state.targetX - state.x;
+          const dz = state.targetZ - state.z;
+          const ang = Math.atan2(dx, dz);
+          navArrow.position.set(state.x + Math.sin(ang) * 2.4, 0.45, state.z + Math.cos(ang) * 2.4);
+          navArrow.rotation.set(Math.PI * 0.5, 0, -ang);
+        }
+
+        // Proximity detection for nearest interactive town POI
+        let nearest = null;
+        let bestD = 8.2;
+        for (const p of POIS) {
+          const d = Math.hypot(p.interactX - state.x, p.interactZ - state.z);
+          if (d < bestD) {
+            bestD = d;
+            nearest = p;
+          }
+        }
+        state.nearPoi = nearest;
+
+        // Auto trickle-charge when parked right on a Fast Charge pad
+        if (nearest && nearest.type === 'CHARGE' && Math.abs(state.speed) < 1.2 && state.batteryPct < 100.0) {
+          state.batteryPct = Math.min(100.0, state.batteryPct + 18.0 * dt);
+        }
+      }
+
+      // Smooth Chase Camera
+      const fx = -Math.sin(state.heading);
+      const fz = -Math.cos(state.heading);
+      let camDist = 6.8;
+      let camHeight = 3.05;
+      let lookAhead = 7.5;
+      if (state.camMode === 1) {
+        camDist = 3.9;
+        camHeight = 1.95;
+        lookAhead = 10.0;
+      } else if (state.camMode === 2) {
+        camDist = 14.5;
+        camHeight = 16.5;
+        lookAhead = 2.0;
+      }
+      const desiredCam = new THREE.Vector3(
+        state.x - fx * camDist,
+        camHeight,
+        state.z - fz * camDist
+      );
+      const desiredLook = new THREE.Vector3(
+        state.x + fx * lookAhead,
+        1.15,
+        state.z + fz * lookAhead
+      );
+      camPosSmooth.lerp(desiredCam, Math.min(1, dt * 6.5));
+      camLookSmooth.lerp(desiredLook, Math.min(1, dt * 8.0));
+      camera.position.copy(camPosSmooth);
+      camera.lookAt(camLookSmooth);
+
+      const targetFov = state.boost && Math.abs(state.speed) > 8 ? 64 : 54;
+      if (Math.abs(camera.fov - targetFov) > 0.1) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.0);
+        camera.updateProjectionMatrix();
+      }
+
+      renderer.render(scene, camera);
+
+      // Push live telemetry to Android Kotlin HUD at ~10 Hz
+      if (now - lastBridgePush > 100 && window.AndroidVoltBridge && window.AndroidVoltBridge.onTelemetry) {
+        lastBridgePush = now;
+        const speedMph = Math.abs(state.speed) * 2.236936;
+        const distToTargetM = state.targetX !== null ? Math.hypot(state.targetX - state.x, state.targetZ - state.z) : -1;
+        window.AndroidVoltBridge.onTelemetry(JSON.stringify({
+          x: Number(state.x.toFixed(1)),
+          z: Number(state.z.toFixed(1)),
+          headingDeg: Number((((-state.heading * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)),
+          speedMph: Number(speedMph.toFixed(1)),
+          batteryPct: Number(state.batteryPct.toFixed(1)),
+          durabilityPct: Number(state.durabilityPct.toFixed(0)),
+          miles: Number((state.odometerMeters / 1609.344).toFixed(2)),
+          street: streetNameFor(state.x, state.z),
+          nearId: state.nearPoi ? state.nearPoi.id : '',
+          nearType: state.nearPoi ? state.nearPoi.type : '',
+          nearName: state.nearPoi ? state.nearPoi.name : '',
+          distToTargetM: Number(distToTargetM.toFixed(0)),
+        }));
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

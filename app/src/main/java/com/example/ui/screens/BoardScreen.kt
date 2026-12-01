@@ -489,6 +489,43 @@ fun BoardScreen(
         }
       }
 
+      // 2B. LIVE COMMUNITY PULSE & QUICK TAG JUMP BAR
+      if (activeSubTab == 0 || activeSubTab == 1) {
+        val quickTags = remember { listOf("#GroupRide", "#Gravel", "#Builds", "#ChargeSpots", "#TrailReport", "#Parts") }
+        LazyRow(
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          item {
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            ) {
+              Text(
+                text = "${posts.size} Live • ${pilots.size} Pilots • ${urgentPosts.size} Alerts • $marketCount Market",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+              )
+            }
+          }
+          items(quickTags) { tag ->
+            val selectedTag = searchQuery.equals(tag, ignoreCase = true)
+            FilterChip(
+              selected = selectedTag,
+              onClick = {
+                searchQuery = if (selectedTag) "" else tag
+                showSearchBar = !selectedTag
+              },
+              label = { Text(tag, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+              modifier = Modifier.heightIn(min = 34.dp).testTag("board_quick_tag_${tag.removePrefix("#").lowercase()}"),
+            )
+          }
+        }
+      }
+
       // COLLAPSIBLE SEARCH BAR (HIDDEN BY DEFAULT FOR MAXIMUM FEED AREA)
       AnimatedVisibility(visible = (showSearchBar || searchQuery.isNotBlank()) && (activeSubTab == 0 || activeSubTab == 1 || activeSubTab == 3)) {
         OutlinedTextField(

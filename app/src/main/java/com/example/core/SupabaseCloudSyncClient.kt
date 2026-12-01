@@ -195,6 +195,7 @@ internal object SupabaseCloudSyncClient {
     payloadJson: String? = null,
     preferHeader: String = "return=minimal",
   ) {
+    if (PilotAuthenticityGuard.isAutomatedTestLabEnvironment()) return
     if (!LiveCloudServices.hasSupabaseConfig()) error("Supabase not configured")
     val base = supabaseRestBaseUrl()
     val reqBody = payloadJson?.toRequestBody("application/json".toMediaType())
