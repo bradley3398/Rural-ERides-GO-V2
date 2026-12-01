@@ -54,10 +54,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve signing mode & validate secrets
+      - name: Validate release signing secrets (fail-closed)
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -65,46 +66,41 @@ jobs:
           IS_TAG_PUSH: ${{ startsWith(github.ref, 'refs/tags/v') }}
           MANUAL_PLAY_DEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_to_play == true }}
         run: |
-          present=0
-          missing=0
-          for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -n "${!var}" ]; then
-              present=$((present + 1))
-            else
-              missing=$((missing + 1))
-            fi
-          done
+          EFFECTIVE_STORE_PASSWORD="${STORE_PASSWORD:-$KEYSTORE_PASSWORD}"
+          EFFECTIVE_KEY_ALIAS="${KEY_ALIAS:-upload}"
 
-          if [ "$present" -eq 4 ]; then
-            signing_mode="custom"
-          elif [ "$present" -gt 0 ]; then
-            for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-              if [ -z "${!var}" ]; then
-                echo "::error::Incomplete custom signing configuration. Missing secret: $var"
-              fi
-            done
+          missing=0
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing required GitHub Actions secret: KEYSTORE_BASE64. Aborting build so no release can ship with a mismatched SHA-1 that breaks Google Sign-In."
+            missing=1
+          fi
+          if [ -z "$EFFECTIVE_STORE_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Actions secret: STORE_PASSWORD (or KEYSTORE_PASSWORD). Aborting release build."
+            missing=1
+          fi
+          if [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Actions secret: KEY_PASSWORD. Aborting release build."
+            missing=1
+          fi
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Configure KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD (and optional KEY_ALIAS, default 'upload') under Repository Settings -> Secrets and variables -> Actions."
             exit 1
-          else
-            signing_mode="fallback"
-            echo "::notice::No custom keystore secrets configured; using repository keystore (debug.keystore.base64) for GitHub Release APK."
           fi
 
           should_deploy_play="false"
           if [ "$MANUAL_PLAY_DEPLOY" = "true" ]; then
-            if [ "$signing_mode" != "custom" ]; then
-              echo "::error::Google Play upload requires KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets."
-              exit 1
-            fi
             if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
               echo "::error::Missing required GitHub Actions secret: PLAY_SERVICE_ACCOUNT_JSON because deploy_to_play was enabled."
               exit 1
             fi
             should_deploy_play="true"
-          elif [ "$IS_TAG_PUSH" = "true" ] && [ "$signing_mode" = "custom" ] && [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+          elif [ "$IS_TAG_PUSH" = "true" ] && [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
             should_deploy_play="true"
           fi
 
-          echo "signing_mode=$signing_mode" >> "$GITHUB_OUTPUT"
+          echo "signing_mode=secrets" >> "$GITHUB_OUTPUT"
+          echo "key_alias=$EFFECTIVE_KEY_ALIAS" >> "$GITHUB_OUTPUT"
           echo "should_deploy_play=$should_deploy_play" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
@@ -127,77 +123,34 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare signing keystore
+      - name: Decode & verify release keystore from GitHub Secrets
         env:
-          SIGNING_MODE: ${{ steps.signing.outputs.signing_mode }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
         run: |
-          # Materialize repository keystore (matches Firebase SHA-1 in app/google-services.json)
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
-            elif [ -f gradle/release-keystore.base64 ]; then
-              tr -d '\r\n ' < gradle/release-keystore.base64 | base64 --decode > debug.keystore
-            fi
+          EFFECTIVE_STORE_PASSWORD="${STORE_PASSWORD:-$KEYSTORE_PASSWORD}"
+          export EFFECTIVE_STORE_PASSWORD
+
+          KEYSTORE_PATH="${RUNNER_TEMP}/release-upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore at $KEYSTORE_PATH is empty. Check your KEYSTORE_BASE64 secret."
+            exit 1
           fi
 
-          if [ "$SIGNING_MODE" = "custom" ]; then
-            KEYSTORE_PATH="${RUNNER_TEMP}/release-upload.jks"
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
-            chmod 600 "$KEYSTORE_PATH"
-            echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "Verifying keystore alias '$KEY_ALIAS' and printing signing fingerprints..."
+          keytool -list -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass:env EFFECTIVE_STORE_PASSWORD \
+            -alias "$KEY_ALIAS" | grep -E "Alias name:|SHA1:|SHA256:"
 
-            keytool -list \
-              -keystore "$KEYSTORE_PATH" \
-              -storepass:env KEYSTORE_PASSWORD \
-              -alias "$KEY_ALIAS" > /dev/null
-
-            INIT_SCRIPT="${RUNNER_TEMP}/release-signing.init.gradle"
-            cat << 'EOF' > "$INIT_SCRIPT"
-          allprojects {
-              plugins.withId("com.android.application") {
-                  def androidComponents = extensions.findByName("androidComponents")
-                  if (androidComponents != null) {
-                      androidComponents.finalizeDsl { ext ->
-                          def keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
-                          def storePass = System.getenv("KEYSTORE_PASSWORD")
-                          def alias = System.getenv("KEY_ALIAS")
-                          def keyPass = System.getenv("KEY_PASSWORD")
-
-                          if (keystorePath == null || keystorePath.isEmpty()) {
-                              throw new GradleException("RELEASE_KEYSTORE_PATH environment variable is missing.")
-                          }
-
-                          def releaseSigning = ext.signingConfigs.findByName("release")
-                          if (releaseSigning == null) {
-                              releaseSigning = ext.signingConfigs.create("release")
-                          }
-                          releaseSigning.storeFile = new File(keystorePath)
-                          releaseSigning.storePassword = storePass
-                          releaseSigning.keyAlias = alias
-                          releaseSigning.keyPassword = keyPass
-
-                          ext.buildTypes.getByName("release").signingConfig = releaseSigning
-                      }
-                  }
-              }
-          }
-          EOF
-            echo "SIGNING_INIT_SCRIPT=$INIT_SCRIPT" >> "$GITHUB_ENV"
-          elif [ ! -f debug.keystore ]; then
-            if [ -f gradle/release-keystore.base64 ]; then
-              echo "::notice::Restoring permanent repository keystore from gradle/release-keystore.base64."
-              tr -d '\r\n ' < gradle/release-keystore.base64 | base64 --decode > debug.keystore
-            elif [ -f debug.keystore.base64 ]; then
-              echo "::notice::Restoring permanent repository keystore from debug.keystore.base64."
-              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
-            else
-              echo "::error::Neither gradle/release-keystore.base64 nor debug.keystore.base64 found."
-              exit 1
-            fi
-          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "SIGNING_INIT_SCRIPT=gradle/release-signing.init.gradle" >> "$GITHUB_ENV"
 
       - name: Restore google-services.json from GitHub Secret (if missing)
         env:
@@ -274,27 +227,19 @@ jobs:
 
       - name: Build signed Release AAB and APK
         env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "${SIGNING_INIT_SCRIPT:-}" ]; then
-            gradle --init-script "$SIGNING_INIT_SCRIPT" \
-              :app:bundleRelease \
-              :app:assembleRelease \
-              --no-daemon \
-              --stacktrace
-          else
-            gradle \
-              :app:bundleRelease \
-              :app:assembleRelease \
-              --no-daemon \
-              --stacktrace
-          fi
+          export STORE_PASSWORD="${STORE_PASSWORD:-$KEYSTORE_PASSWORD}"
+          gradle --init-script "$SIGNING_INIT_SCRIPT" \
+            :app:bundleRelease \
+            :app:assembleRelease \
+            --no-daemon \
+            --stacktrace
 
       - name: Verify AAB and APK signatures & generate SHA-256 checksums
-        env:
-          SIGNING_MODE: ${{ steps.signing.outputs.signing_mode }}
         run: |
           AAB_FILE=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | head -n 1)
           APK_FILE=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
@@ -308,7 +253,7 @@ jobs:
           VERIFY_OUTPUT=$(jarsigner -verify -verbose -certs "$AAB_FILE")
           echo "$VERIFY_OUTPUT" | tail -n 20
 
-          if [ "$SIGNING_MODE" = "custom" ] && echo "$VERIFY_OUTPUT" | grep -q "CN=Android Debug"; then
+          if echo "$VERIFY_OUTPUT" | grep -q "CN=Android Debug"; then
             echo "::error::Bundle is signed with the Android Debug certificate instead of the release upload key."
             exit 1
           fi

@@ -1,0 +1,37 @@
+allprojects {
+    plugins.withId("com.android.application") {
+        def androidComponents = extensions.findByName("androidComponents")
+        if (androidComponents != null) {
+            androidComponents.finalizeDsl { ext ->
+                def keystorePath = System.getenv("RELEASE_KEYSTORE_PATH") ?: System.getenv("KEYSTORE_PATH")
+                def storePass = System.getenv("STORE_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+                def alias = System.getenv("KEY_ALIAS")
+                if (alias == null || alias.trim().isEmpty()) {
+                    alias = "upload"
+                }
+                def keyPass = System.getenv("KEY_PASSWORD")
+
+                if (keystorePath == null || keystorePath.trim().isEmpty()) {
+                    throw new GradleException("RELEASE_KEYSTORE_PATH / KEYSTORE_PATH environment variable is missing.")
+                }
+                if (storePass == null || storePass.isEmpty()) {
+                    throw new GradleException("STORE_PASSWORD / KEYSTORE_PASSWORD environment variable is missing.")
+                }
+                if (keyPass == null || keyPass.isEmpty()) {
+                    throw new GradleException("KEY_PASSWORD environment variable is missing.")
+                }
+
+                def releaseSigning = ext.signingConfigs.findByName("release")
+                if (releaseSigning == null) {
+                    releaseSigning = ext.signingConfigs.create("release")
+                }
+                releaseSigning.storeFile = new File(keystorePath)
+                releaseSigning.storePassword = storePass
+                releaseSigning.keyAlias = alias
+                releaseSigning.keyPassword = keyPass
+
+                ext.buildTypes.getByName("release").signingConfig = releaseSigning
+            }
+        }
+    }
+}
