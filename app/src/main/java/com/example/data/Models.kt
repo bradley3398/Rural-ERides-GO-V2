@@ -943,12 +943,21 @@ data class MaintenanceWearState(
 )
 
 data class ServiceLogRecord(
-  val id: String = "",
-  val dateLabel: String = "",
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val vehicleId: String = "",
+  val vehicleName: String = "",
+  val buildId: String = "",
+  val componentCategory: String = "OTHER",
   val component: String = "",
+  val partSummary: String = "",
+  val vendorUrl: String = "",
+  val dateLabel: String = "",
   val notes: String = "",
   val costUsd: Double = 0.0,
   val odometerKm: Double = 0.0,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
 )
 
 data class SavedVideo(
@@ -1439,3 +1448,130 @@ data class LiveTelemetrySnapshot(
   val voltageSagV: Double
     get() = if (speedKmh < 0.8) 0.0 else ((powerWatts / estimatedVoltage.coerceAtLeast(36.0)) * 0.048).coerceIn(0.1, 6.8)
 }
+
+// ============================================================================
+// OFFLINE GPX TRAILS, MAP REGIONS, CUSTOM PEV BUILDS & GROUP CONVOYS
+// ============================================================================
+data class TrailTrackPoint(
+  val lat: Double = 0.0,
+  val lng: Double = 0.0,
+  val eleM: Double = 0.0,
+  val label: String = "",
+)
+
+data class GpxTrailRecord(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val name: String = "",
+  val sourceFormat: String = "GPX",
+  val distanceKm: Double = 0.0,
+  val elevationGainM: Double = 0.0,
+  val maxGradePct: Double = 0.0,
+  val pointCount: Int = 0,
+  val waypointsJson: String = "[]",
+  val polylineJson: String = "[]",
+  val turnCount: Int = 0,
+  val offlineCached: Boolean = false,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+
+data class OfflineMapRegion(
+  val id: String = "",
+  val name: String = "",
+  val minLat: Double = 0.0,
+  val minLng: Double = 0.0,
+  val maxLat: Double = 0.0,
+  val maxLng: Double = 0.0,
+  val zoomMin: Int = 11,
+  val zoomMax: Int = 16,
+  val tileCount: Int = 0,
+  val sizeBytes: Long = 0L,
+  val downloadedAtMs: Long = 0L,
+)
+
+data class CustomPevBuild(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val name: String = "",
+  val chassisPresetName: String = "",
+  val category: String = "SCOOTER",
+  val seriesCount: Int = 20,
+  val parallelCount: Int = 6,
+  val cellModel: String = "21700 Molicel P45B",
+  val bmsContinuousAmps: Double = 150.0,
+  val controllerModel: String = "VESC 100/250",
+  val controllerMaxVoltage: Double = 100.0,
+  val controllerPhaseAmps: Double = 300.0,
+  val controllerBatteryAmps: Double = 120.0,
+  val motorModel: String = "Brushless PEV Drive",
+  val motorKv: Double = 28.0,
+  val motorWatts: Int = 3000,
+  val gearRatio: Double = 1.0,
+  val wheelDiameterIn: Double = 11.0,
+  val tireSpec: String = "",
+  val brakeSpec: String = "",
+  val computedTopSpeedKmh: Double = 0.0,
+  val computedTorqueNm: Double = 0.0,
+  val computedMaxGradePct: Double = 0.0,
+  val computedWh: Int = 0,
+  val computedRangeKm: Double = 0.0,
+  val computedWeightLbs: Double = 0.0,
+  val estimatedCostUsd: Double = 0.0,
+  val notes: String = "",
+  val deployedVehicleId: String = "",
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+
+data class RideConvoy(
+  @DocumentId val id: String = "",
+  val joinCode: String = "",
+  val title: String = "",
+  val leaderUid: String = "",
+  val leaderCallsign: String = "",
+  val sweepUid: String = "",
+  val memberUids: List<String> = emptyList(),
+  val regroupLat: Double = 0.0,
+  val regroupLng: Double = 0.0,
+  val regroupLabel: String = "",
+  val activeTrailName: String = "",
+  val status: String = "STAGING",
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+
+data class ConvoyMemberState(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val convoyId: String = "",
+  val memberUids: List<String> = emptyList(),
+  val callsign: String = "",
+  val role: String = "RIDER",
+  val lat: Double = 0.0,
+  val lng: Double = 0.0,
+  val speedKmh: Double = 0.0,
+  val headingDeg: Double = 0.0,
+  val batteryPct: Int = 100,
+  val statusFlare: String = "ROLLING",
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+
+data class ConvoySosAlert(
+  @DocumentId val id: String = "",
+  val convoyId: String = "",
+  val senderUid: String = "",
+  val senderCallsign: String = "",
+  val memberUids: List<String> = emptyList(),
+  val triggerType: String = "MANUAL_SOS",
+  val reason: String = "",
+  val lat: Double = 0.0,
+  val lng: Double = 0.0,
+  val batteryPct: Int = 100,
+  val peakG: Double = 0.0,
+  val resolved: Boolean = false,
+  val createdAt: Timestamp? = null,
+  val updatedAt: Timestamp? = null,
+)
+

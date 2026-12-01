@@ -1351,4 +1351,181 @@ class RiderRepository(
       handleFirestoreError(e, OperationType.WRITE, "users/$userId")
       Result.failure(e)
     }
+
+  // --------------------------------------------------------------------------
+  // OFFLINE GPX / KML TRAILS
+  // --------------------------------------------------------------------------
+  fun observeGpxTrails(userId: String): Flow<List<GpxTrailRecord>> =
+    db.collection("users")
+      .document(userId)
+      .collection("gpx_trails")
+      .orderBy("updatedAt", Query.Direction.DESCENDING)
+      .snapshots()
+      .map { snap ->
+        snap.toObjects(GpxTrailRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+      }
+
+  suspend fun saveGpxTrail(userId: String, trail: GpxTrailRecord): Result<String> =
+    try {
+      if (isTestLab()) return Result.success(trail.id.ifBlank { "trail_testlab" })
+      requireUid(userId)
+      val tid = trail.id.ifBlank { "trail_${UUID.randomUUID().toString().take(8)}" }
+      val ref = db.collection("users").document(userId).collection("gpx_trails").document(tid)
+      val existing = ref.get().await()
+      val cleanName = trail.name.trim().take(80).ifBlank { "Offline Trail" }
+      if (!existing.exists()) {
+        val cleanFormat =
+          if (trail.sourceFormat in listOf("GPX", "KML", "RECORDED_RIDE")) trail.sourceFormat else "GPX"
+        ref
+          .set(
+            mapOf(
+              "userId" to userId,
+              "name" to cleanName,
+              "sourceFormat" to cleanFormat,
+              "distanceKm" to trail.distanceKm.coerceIn(0.0, 2000.0),
+              "elevationGainM" to trail.elevationGainM.coerceIn(0.0, 25000.0),
+              "maxGradePct" to trail.maxGradePct.coerceIn(0.0, 100.0),
+              "pointCount" to trail.pointCount.coerceIn(2, 10000),
+              "waypointsJson" to trail.waypointsJson.ifBlank { "[]" }.take(50000),
+              "polylineJson" to trail.polylineJson.ifBlank { "[]" }.take(250000),
+              "turnCount" to trail.turnCount.coerceIn(0, 2000),
+              "offlineCached" to trail.offlineCached,
+              "createdAt" to FieldValue.serverTimestamp(),
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          )
+          .await()
+      } else {
+        ref
+          .update(
+            mapOf(
+              "name" to cleanName,
+              "offlineCached" to trail.offlineCached,
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          )
+          .await()
+      }
+      Result.success(tid)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "users/$userId/gpx_trails")
+      Result.failure(e)
+    }
+
+  suspend fun deleteGpxTrail(userId: String, trailId: String): Result<Unit> =
+    try {
+      if (isTestLab()) return Result.success(Unit)
+      requireUid(userId)
+      db.collection("users")
+        .document(userId)
+        .collection("gpx_trails")
+        .document(trailId)
+        .delete()
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, "users/$userId/gpx_trails/$trailId")
+      Result.failure(e)
+    }
+
+  // --------------------------------------------------------------------------
+  // CUSTOM PEV BUILDS
+  // --------------------------------------------------------------------------
+  fun observeCustomBuilds(userId: String): Flow<List<CustomPevBuild>> =
+    db.collection("users")
+      .document(userId)
+      .collection("custom_builds")
+      .orderBy("updatedAt", Query.Direction.DESCENDING)
+      .snapshots()
+      .map { snap ->
+        snap.toObjects(CustomPevBuild::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+      }
+
+  suspend fun saveCustomBuild(userId: String, build: CustomPevBuild): Result<String> =
+    try {
+      if (isTestLab()) return Result.success(build.id.ifBlank { "build_testlab" })
+      requireUid(userId)
+      val bid = build.id.ifBlank { "build_${UUID.randomUUID().toString().take(8)}" }
+      val ref = db.collection("users").document(userId).collection("custom_builds").document(bid)
+      val existing = ref.get().await()
+      val allowedCategories =
+        setOf(
+          "EUC", "ONEWHEEL", "SCOOTER", "EBIKE", "EMOTO", "ESKATE", "SURRON", "EMOPED",
+          "ETRIKE", "ECARGO", "EFATBIKE", "EFOLDING", "EDIRTBIKE", "EGOKART", "EATV", "OTHER",
+        )
+      val cleanCategory =
+        build.category.trim().uppercase().let { if (it in allowedCategories) it else "OTHER" }
+      val fields =
+        mapOf(
+          "name" to build.name.trim().take(64).ifBlank { "Custom PEV Build" },
+          "chassisPresetName" to build.chassisPresetName.trim().take(64),
+          "category" to cleanCategory,
+          "seriesCount" to build.seriesCount.coerceIn(4, 60),
+          "parallelCount" to build.parallelCount.coerceIn(1, 24),
+          "cellModel" to build.cellModel.trim().take(48).ifBlank { "21700 Molicel P45B" },
+          "bmsContinuousAmps" to build.bmsContinuousAmps.coerceIn(10.0, 800.0),
+          "controllerModel" to build.controllerModel.trim().take(48),
+          "controllerMaxVoltage" to build.controllerMaxVoltage.coerceIn(24.0, 250.0),
+          "controllerPhaseAmps" to build.controllerPhaseAmps.coerceIn(10.0, 1200.0),
+          "controllerBatteryAmps" to build.controllerBatteryAmps.coerceIn(10.0, 600.0),
+          "motorModel" to build.motorModel.trim().take(48),
+          "motorKv" to build.motorKv.coerceIn(5.0, 500.0),
+          "motorWatts" to build.motorWatts.coerceIn(100, 50000),
+          "gearRatio" to build.gearRatio.coerceIn(0.5, 25.0),
+          "wheelDiameterIn" to build.wheelDiameterIn.coerceIn(4.0, 36.0),
+          "tireSpec" to build.tireSpec.trim().take(40),
+          "brakeSpec" to build.brakeSpec.trim().take(40),
+          "computedTopSpeedKmh" to build.computedTopSpeedKmh.coerceIn(0.0, 250.0),
+          "computedTorqueNm" to build.computedTorqueNm.coerceIn(0.0, 1000.0),
+          "computedMaxGradePct" to build.computedMaxGradePct.coerceIn(0.0, 100.0),
+          "computedWh" to build.computedWh.coerceIn(50, 25000),
+          "computedRangeKm" to build.computedRangeKm.coerceIn(0.0, 1000.0),
+          "computedWeightLbs" to build.computedWeightLbs.coerceIn(5.0, 1000.0),
+          "estimatedCostUsd" to build.estimatedCostUsd.coerceIn(0.0, 50000.0),
+          "notes" to build.notes.trim().take(500),
+          "deployedVehicleId" to build.deployedVehicleId.trim().take(128),
+          "updatedAt" to FieldValue.serverTimestamp(),
+        )
+      if (!existing.exists()) {
+        ref
+          .set(
+            fields +
+              mapOf(
+                "userId" to userId,
+                "createdAt" to FieldValue.serverTimestamp(),
+              )
+          )
+          .await()
+      } else {
+        ref.update(fields).await()
+      }
+      Result.success(bid)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "users/$userId/custom_builds")
+      Result.failure(e)
+    }
+
+  suspend fun deleteCustomBuild(userId: String, buildId: String): Result<Unit> =
+    try {
+      if (isTestLab()) return Result.success(Unit)
+      requireUid(userId)
+      db.collection("users")
+        .document(userId)
+        .collection("custom_builds")
+        .document(buildId)
+        .delete()
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, "users/$userId/custom_builds/$buildId")
+      Result.failure(e)
+    }
 }

@@ -31,6 +31,9 @@ class LocalRiderVault(private val context: Context) {
   private fun pinnedDmThreadsKey(uid: String) = stringPreferencesKey("pinned_dm_threads_$uid")
   private fun savedBriefingsKey(uid: String) = stringPreferencesKey("saved_copilot_briefings_$uid")
   private fun favoriteCreatorsKey(uid: String) = stringPreferencesKey("favorite_creators_$uid")
+  private fun customBuildsKey(uid: String) = stringPreferencesKey("custom_builds_$uid")
+  private fun gpxTrailsKey(uid: String) = stringPreferencesKey("gpx_trails_$uid")
+  private fun offlineRegionsKey(uid: String) = stringPreferencesKey("offline_regions_$uid")
 
   suspend fun loadProfile(uid: String): RiderProfile? {
     val raw = context.localVaultStore.data.first()[profileKey(uid)] ?: return null
@@ -432,8 +435,15 @@ class LocalRiderVault(private val context: Context) {
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
         ServiceLogRecord(
           id = o.optString("id"),
-          dateLabel = o.optString("dateLabel"),
+          userId = o.optString("userId", uid),
+          vehicleId = o.optString("vehicleId"),
+          vehicleName = o.optString("vehicleName"),
+          buildId = o.optString("buildId"),
+          componentCategory = o.optString("componentCategory", "OTHER"),
           component = o.optString("component"),
+          partSummary = o.optString("partSummary"),
+          vendorUrl = o.optString("vendorUrl"),
+          dateLabel = o.optString("dateLabel"),
           notes = o.optString("notes"),
           costUsd = o.optDouble("costUsd", 0.0),
           odometerKm = o.optDouble("odometerKm", 0.0),
@@ -448,8 +458,15 @@ class LocalRiderVault(private val context: Context) {
       arr.put(
         JSONObject().apply {
           put("id", l.id)
-          put("dateLabel", l.dateLabel)
+          put("userId", l.userId.ifBlank { uid })
+          put("vehicleId", l.vehicleId)
+          put("vehicleName", l.vehicleName)
+          put("buildId", l.buildId)
+          put("componentCategory", l.componentCategory)
           put("component", l.component)
+          put("partSummary", l.partSummary)
+          put("vendorUrl", l.vendorUrl)
+          put("dateLabel", l.dateLabel)
           put("notes", l.notes)
           put("costUsd", l.costUsd)
           put("odometerKm", l.odometerKm)
@@ -709,6 +726,179 @@ class LocalRiderVault(private val context: Context) {
       }
       "Local vault restored"
     }
+
+  suspend fun loadCustomBuilds(uid: String): List<CustomPevBuild> {
+    val raw = context.localVaultStore.data.first()[customBuildsKey(uid)] ?: return emptyList()
+    return runCatching {
+      val arr = JSONArray(raw)
+      (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        CustomPevBuild(
+          id = o.optString("id"),
+          userId = o.optString("userId", uid),
+          name = o.optString("name", "Custom PEV Build"),
+          chassisPresetName = o.optString("chassisPresetName"),
+          category = o.optString("category", "SCOOTER"),
+          seriesCount = o.optInt("seriesCount", 20),
+          parallelCount = o.optInt("parallelCount", 6),
+          cellModel = o.optString("cellModel", "21700 Molicel P45B"),
+          bmsContinuousAmps = o.optDouble("bmsContinuousAmps", 150.0),
+          controllerModel = o.optString("controllerModel", "VESC 100/250"),
+          controllerMaxVoltage = o.optDouble("controllerMaxVoltage", 100.0),
+          controllerPhaseAmps = o.optDouble("controllerPhaseAmps", 300.0),
+          controllerBatteryAmps = o.optDouble("controllerBatteryAmps", 120.0),
+          motorModel = o.optString("motorModel", "Brushless PEV Drive"),
+          motorKv = o.optDouble("motorKv", 28.0),
+          motorWatts = o.optInt("motorWatts", 3000),
+          gearRatio = o.optDouble("gearRatio", 1.0),
+          wheelDiameterIn = o.optDouble("wheelDiameterIn", 11.0),
+          tireSpec = o.optString("tireSpec"),
+          brakeSpec = o.optString("brakeSpec"),
+          computedTopSpeedKmh = o.optDouble("computedTopSpeedKmh", 0.0),
+          computedTorqueNm = o.optDouble("computedTorqueNm", 0.0),
+          computedMaxGradePct = o.optDouble("computedMaxGradePct", 0.0),
+          computedWh = o.optInt("computedWh", 0),
+          computedRangeKm = o.optDouble("computedRangeKm", 0.0),
+          computedWeightLbs = o.optDouble("computedWeightLbs", 0.0),
+          estimatedCostUsd = o.optDouble("estimatedCostUsd", 0.0),
+          notes = o.optString("notes"),
+          deployedVehicleId = o.optString("deployedVehicleId"),
+        )
+      }
+    }.getOrDefault(emptyList())
+  }
+
+  suspend fun saveCustomBuilds(uid: String, list: List<CustomPevBuild>) {
+    val arr = JSONArray()
+    list.forEach { b ->
+      arr.put(
+        JSONObject().apply {
+          put("id", b.id)
+          put("userId", b.userId.ifBlank { uid })
+          put("name", b.name)
+          put("chassisPresetName", b.chassisPresetName)
+          put("category", b.category)
+          put("seriesCount", b.seriesCount)
+          put("parallelCount", b.parallelCount)
+          put("cellModel", b.cellModel)
+          put("bmsContinuousAmps", b.bmsContinuousAmps)
+          put("controllerModel", b.controllerModel)
+          put("controllerMaxVoltage", b.controllerMaxVoltage)
+          put("controllerPhaseAmps", b.controllerPhaseAmps)
+          put("controllerBatteryAmps", b.controllerBatteryAmps)
+          put("motorModel", b.motorModel)
+          put("motorKv", b.motorKv)
+          put("motorWatts", b.motorWatts)
+          put("gearRatio", b.gearRatio)
+          put("wheelDiameterIn", b.wheelDiameterIn)
+          put("tireSpec", b.tireSpec)
+          put("brakeSpec", b.brakeSpec)
+          put("computedTopSpeedKmh", b.computedTopSpeedKmh)
+          put("computedTorqueNm", b.computedTorqueNm)
+          put("computedMaxGradePct", b.computedMaxGradePct)
+          put("computedWh", b.computedWh)
+          put("computedRangeKm", b.computedRangeKm)
+          put("computedWeightLbs", b.computedWeightLbs)
+          put("estimatedCostUsd", b.estimatedCostUsd)
+          put("notes", b.notes)
+          put("deployedVehicleId", b.deployedVehicleId)
+        }
+      )
+    }
+    context.localVaultStore.edit { it[customBuildsKey(uid)] = arr.toString() }
+  }
+
+  suspend fun loadGpxTrails(uid: String): List<GpxTrailRecord> {
+    val raw = context.localVaultStore.data.first()[gpxTrailsKey(uid)] ?: return emptyList()
+    return runCatching {
+      val arr = JSONArray(raw)
+      (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        GpxTrailRecord(
+          id = o.optString("id"),
+          userId = o.optString("userId", uid),
+          name = o.optString("name", "Offline Trail"),
+          sourceFormat = o.optString("sourceFormat", "GPX"),
+          distanceKm = o.optDouble("distanceKm", 0.0),
+          elevationGainM = o.optDouble("elevationGainM", 0.0),
+          maxGradePct = o.optDouble("maxGradePct", 0.0),
+          pointCount = o.optInt("pointCount", 0),
+          waypointsJson = o.optString("waypointsJson", "[]"),
+          polylineJson = o.optString("polylineJson", "[]"),
+          turnCount = o.optInt("turnCount", 0),
+          offlineCached = o.optBoolean("offlineCached", false),
+        )
+      }
+    }.getOrDefault(emptyList())
+  }
+
+  suspend fun saveGpxTrails(uid: String, list: List<GpxTrailRecord>) {
+    val arr = JSONArray()
+    list.forEach { t ->
+      arr.put(
+        JSONObject().apply {
+          put("id", t.id)
+          put("userId", t.userId.ifBlank { uid })
+          put("name", t.name)
+          put("sourceFormat", t.sourceFormat)
+          put("distanceKm", t.distanceKm)
+          put("elevationGainM", t.elevationGainM)
+          put("maxGradePct", t.maxGradePct)
+          put("pointCount", t.pointCount)
+          put("waypointsJson", t.waypointsJson)
+          put("polylineJson", t.polylineJson)
+          put("turnCount", t.turnCount)
+          put("offlineCached", t.offlineCached)
+        }
+      )
+    }
+    context.localVaultStore.edit { it[gpxTrailsKey(uid)] = arr.toString() }
+  }
+
+  suspend fun loadOfflineMapRegions(uid: String): List<OfflineMapRegion> {
+    val raw = context.localVaultStore.data.first()[offlineRegionsKey(uid)] ?: return emptyList()
+    return runCatching {
+      val arr = JSONArray(raw)
+      (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        OfflineMapRegion(
+          id = o.optString("id"),
+          name = o.optString("name", "Sector Tile Pack"),
+          minLat = o.optDouble("minLat", 0.0),
+          minLng = o.optDouble("minLng", 0.0),
+          maxLat = o.optDouble("maxLat", 0.0),
+          maxLng = o.optDouble("maxLng", 0.0),
+          zoomMin = o.optInt("zoomMin", 11),
+          zoomMax = o.optInt("zoomMax", 16),
+          tileCount = o.optInt("tileCount", 0),
+          sizeBytes = o.optLong("sizeBytes", 0L),
+          downloadedAtMs = o.optLong("downloadedAtMs", 0L),
+        )
+      }
+    }.getOrDefault(emptyList())
+  }
+
+  suspend fun saveOfflineMapRegions(uid: String, list: List<OfflineMapRegion>) {
+    val arr = JSONArray()
+    list.forEach { r ->
+      arr.put(
+        JSONObject().apply {
+          put("id", r.id)
+          put("name", r.name)
+          put("minLat", r.minLat)
+          put("minLng", r.minLng)
+          put("maxLat", r.maxLat)
+          put("maxLng", r.maxLng)
+          put("zoomMin", r.zoomMin)
+          put("zoomMax", r.zoomMax)
+          put("tileCount", r.tileCount)
+          put("sizeBytes", r.sizeBytes)
+          put("downloadedAtMs", r.downloadedAtMs)
+        }
+      )
+    }
+    context.localVaultStore.edit { it[offlineRegionsKey(uid)] = arr.toString() }
+  }
 
   suspend fun clearAll() {
     context.localVaultStore.edit { it.clear() }
