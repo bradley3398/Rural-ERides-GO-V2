@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -28,14 +29,114 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewAssetLoader
+import com.example.data.PilotAuthenticityGuard
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.coroutines.resume
+
+/**
+ * 3-Tier Ultra-HD Per-Model `.glb` Resolution & Local Cache Pipeline:
+ * 1. Instant offline check: `filesDir/hd_models/{modelId}.glb` or bundled `assets/models/{modelId}.glb`
+ * 2. Cloud on-demand cache: Firebase Cloud Storage `3d_models/{modelId}.glb` -> atomic disk cache with progress
+ * 3. Seamless fallback: Millimeter-accurate high-poly Three.js procedural builder (zero blank screens)
+ */
+internal object Pev3dHdModelResolver {
+  private const val HD_MODELS_DIR = "hd_models"
+  private val knownMissingCloudSlugs = mutableSetOf<String>()
+
+  fun localCacheDir(context: Context): File =
+    File(context.filesDir, HD_MODELS_DIR).apply { if (!exists()) mkdirs() }
+
+  fun resolveBundledOrCachedUrl(context: Context, modelId: String): String? {
+    val safeSlug = modelId.replace(Regex("[^a-z0-9_]+"), "_").trim('_')
+    if (safeSlug.isBlank()) return null
+
+    // Tier 1A: Local app storage cache (`filesDir/hd_models/{modelId}.glb`)
+    val cachedFile = File(localCacheDir(context), "$safeSlug.glb")
+    if (cachedFile.exists() && cachedFile.length() > 256L) {
+      return "https://appassets.androidplatform.net/hd_models/$safeSlug.glb"
+    }
+
+    // Tier 1B: Bundled per-model asset (`assets/models/{modelId}.glb`)
+    val hasBundled = runCatching {
+      context.assets.list("models")?.contains("$safeSlug.glb") == true
+    }.getOrDefault(false)
+    if (hasBundled) {
+      return "https://appassets.androidplatform.net/assets/models/$safeSlug.glb"
+    }
+    return null
+  }
+
+  /**
+   * Tier 2: Checks Firebase Cloud Storage (`3d_models/{modelId}.glb`) and caches locally to disk
+   * with live download progress (0..100). Silently returns null when offline, in Test Lab, or if
+   * a custom sculpted `.glb` has not been uploaded for that model yet.
+   */
+  suspend fun fetchFromCloudIfAvailable(
+    context: Context,
+    modelId: String,
+    onProgress: (Int?) -> Unit,
+  ): String? = withContext(Dispatchers.IO) {
+    val safeSlug = modelId.replace(Regex("[^a-z0-9_]+"), "_").trim('_')
+    if (safeSlug.isBlank()) return@withContext null
+
+    // Instant check again in case another coroutine cached it
+    resolveBundledOrCachedUrl(context, safeSlug)?.let { return@withContext it }
+
+    // Respect Firebase Test Lab & known 404s cleanly with zero noise
+    if (PilotAuthenticityGuard.isAutomatedTestLabEnvironment(context)) return@withContext null
+    if (knownMissingCloudSlugs.contains(safeSlug)) return@withContext null
+
+    val targetFile = File(localCacheDir(context), "$safeSlug.glb")
+    val tempFile = File(localCacheDir(context), "$safeSlug.glb.part")
+
+    runCatching {
+      val ref = FirebaseStorage.getInstance().reference.child("3d_models/$safeSlug.glb")
+      val downloaded = suspendCancellableCoroutine<Boolean> { cont ->
+        val task = ref.getFile(tempFile)
+        task.addOnProgressListener { snap ->
+          val total = snap.totalByteCount
+          if (total > 0L) {
+            val pct = ((snap.bytesTransferred * 100L) / total).toInt().coerceIn(1, 99)
+            onProgress(pct)
+          }
+        }.addOnSuccessListener {
+          if (cont.isActive) cont.resume(true)
+        }.addOnFailureListener { err ->
+          if (err is StorageException && err.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) {
+            knownMissingCloudSlugs.add(safeSlug)
+          }
+          if (cont.isActive) cont.resume(false)
+        }
+        cont.invokeOnCancellation {
+          runCatching { task.cancel() }
+          runCatching { if (tempFile.exists()) tempFile.delete() }
+        }
+      }
+      onProgress(null)
+      if (downloaded && tempFile.exists() && tempFile.length() > 256L) {
+        if (targetFile.exists()) targetFile.delete()
+        if (tempFile.renameTo(targetFile)) {
+          return@withContext "https://appassets.androidplatform.net/hd_models/$safeSlug.glb"
+        }
+      }
+      runCatching { if (tempFile.exists()) tempFile.delete() }
+      null
+    }.getOrNull()
+  }
+}
 
 /**
  * Primary Hardware-Accelerated Three.js r187 (0.187.0) WebGL 2 PBR Showroom Viewport.
- * Serves local `.glb` PEV archetypes and offline Three.js ES modules via AndroidX WebViewAssetLoader
- * (`https://appassets.androidplatform.net/assets/`) with zero CORS errors and clean lifecycle
- * pause/resume/destroy handling so GPU/battery resources never leak.
+ * Serves local `.glb` PEV archetypes, cached per-model HD `.glb` files (`/hd_models/`), and
+ * offline Three.js ES modules via AndroidX WebViewAssetLoader with zero CORS errors and clean
+ * lifecycle pause/resume/destroy handling.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -70,20 +171,46 @@ internal fun Pev3dWebGlViewport(
   paintClearcoat: Float = 1.0f,
   suspensionBounceSeq: Int = 0,
   brakeTestActive: Boolean = false,
+  onHdModelDownloadProgress: (Int?) -> Unit = {},
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val mainHandler = remember { Handler(Looper.getMainLooper()) }
   val latestOnPartTapped by rememberUpdatedState(onPartTapped)
   val latestOnBackendChanged by rememberUpdatedState(onBackendChanged)
+  val latestOnDownloadProgress by rememberUpdatedState(onHdModelDownloadProgress)
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
   var pageReady by remember { mutableStateOf(false) }
+
+  val modelIdSlug = remember(modelName) { Pev3dEngine.modelIdSlug(modelName) }
+  var resolvedHdGlbUrl by remember(modelIdSlug) {
+    mutableStateOf(Pev3dHdModelResolver.resolveBundledOrCachedUrl(context, modelIdSlug))
+  }
+
+  // Tier 2 background check for Firebase Cloud Storage HD `.glb` (non-blocking; Tier 3 renders immediately!)
+  LaunchedEffect(modelIdSlug) {
+    if (resolvedHdGlbUrl == null) {
+      val cloudUrl = Pev3dHdModelResolver.fetchFromCloudIfAvailable(
+        context = context,
+        modelId = modelIdSlug,
+        onProgress = { pct -> mainHandler.post { latestOnDownloadProgress(pct) } },
+      )
+      if (cloudUrl != null) {
+        resolvedHdGlbUrl = cloudUrl
+      }
+      mainHandler.post { latestOnDownloadProgress(null) }
+    }
+  }
 
   val assetLoader = remember(context) {
     WebViewAssetLoader.Builder()
       .setDomain("appassets.androidplatform.net")
       .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+      .addPathHandler(
+        "/hd_models/",
+        WebViewAssetLoader.InternalStoragePathHandler(context, Pev3dHdModelResolver.localCacheDir(context)),
+      )
       .build()
   }
 
@@ -91,6 +218,8 @@ internal fun Pev3dWebGlViewport(
 
   val stateJson = remember(
     glbFile,
+    resolvedHdGlbUrl,
+    modelIdSlug,
     modelName,
     archetype,
     renderMode,
@@ -112,6 +241,8 @@ internal fun Pev3dWebGlViewport(
   ) {
     JSONObject().apply {
       put("glbFile", glbFile)
+      put("hdGlbUrl", resolvedHdGlbUrl.orEmpty())
+      put("modelId", modelIdSlug)
       put("modelName", modelName)
       put("archetype", archetype.name)
       put("blueprintType", finish.blueprintType.name)
@@ -130,6 +261,18 @@ internal fun Pev3dWebGlViewport(
       put("wheelScale", finish.wheelScale.toDouble())
       put("tireWidthScale", finish.tireWidthScale.toDouble())
       put("bodyLengthScale", finish.bodyLengthScale.toDouble())
+      put("wheelbaseMm", finish.wheelbaseMm)
+      put("frontWheelIn", finish.frontWheelIn.toDouble())
+      put("rearWheelIn", finish.rearWheelIn.toDouble())
+      put("tireWidthMm", finish.tireWidthMm)
+      put("seatHeightMm", finish.seatHeightMm)
+      put("groundClearanceMm", finish.groundClearanceMm)
+      put("rakeAngleDeg", finish.rakeAngleDeg.toDouble())
+      put("barWidthMm", finish.barWidthMm)
+      put("deckHeightMm", finish.deckHeightMm)
+      put("pedalHeightMm", finish.pedalHeightMm)
+      put("frameStyle", finish.frameStyle)
+      put("forkStyle", finish.forkStyle)
       put("paintMetallic", finish.paintMetallic.toDouble())
       put("paintRoughness", paintRoughness.toDouble())
       put("paintClearcoat", paintClearcoat.toDouble())
@@ -242,7 +385,7 @@ internal fun Pev3dWebGlViewport(
               super.onPageFinished(view, url)
               mainHandler.post {
                 pageReady = true
-                latestOnBackendChanged("THREE.JS r187 • WEBGL2 PBR")
+                latestOnBackendChanged("THREE.JS r187 • 2K PBR")
               }
             }
           }
@@ -252,7 +395,12 @@ internal fun Pev3dWebGlViewport(
               @JavascriptInterface
               fun onModelReady(assetName: String) {
                 mainHandler.post {
-                  latestOnBackendChanged("THREE.JS r187 • WEBGL2 PBR")
+                  val label = if (assetName.startsWith("HD_GLB:")) {
+                    "THREE.JS r187 • ULTRA-HD GLB"
+                  } else {
+                    "THREE.JS r187 • 2K PBR"
+                  }
+                  latestOnBackendChanged(label)
                 }
               }
 

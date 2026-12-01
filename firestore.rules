@@ -1101,8 +1101,8 @@ service cloud.firestore {
                                incoming().keys().hasOnly(['userId', 'callsign', 'roomId', 'x', 'z', 'headingDeg', 'speedMph', 'blueprintType', 'rigName', 'active', 'lastSeenMs', 'createdAt', 'updatedAt']) &&
                                isValidCallsignString(incoming().callsign) &&
                                incoming().roomId is string && incoming().roomId.size() >= 1 && incoming().roomId.size() <= 24 &&
-                               incoming().x is number && incoming().x >= -300.0 && incoming().x <= 300.0 &&
-                               incoming().z is number && incoming().z >= -300.0 && incoming().z <= 300.0 &&
+                               incoming().x is number && incoming().x >= -600.0 && incoming().x <= 600.0 &&
+                               incoming().z is number && incoming().z >= -600.0 && incoming().z <= 600.0 &&
                                incoming().headingDeg is number && incoming().headingDeg >= 0.0 && incoming().headingDeg <= 360.0 &&
                                incoming().speedMph is number && incoming().speedMph >= 0.0 && incoming().speedMph <= 160.0 &&
                                incoming().blueprintType is string && incoming().blueprintType.size() <= 48 &&

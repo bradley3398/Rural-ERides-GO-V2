@@ -1152,8 +1152,13 @@ class VoiceAudioManager(private val context: Context) {
   private fun cleanSpeechText(raw: String): String =
     raw
       .replace(Regex("\\[WIDGET:\\s*(TELEMETRY|WEATHER|SOS)\\]", RegexOption.IGNORE_CASE), " ")
-      .replace(Regex("[*_`#~>]"), " ")
-      .replace(Regex("https?://\\S+"), "")
+      .replace(Regex("```[\\s\\S]*?```"), " ")
+      .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+      .replace(Regex("https?://\\S+"), " ")
+      .replace(Regex("(?m)^\\s*[-•▪▸‣*+]\\s+"), " ")
+      .replace(Regex("[*_`#~>|\\[\\]]"), " ")
+      .replace(Regex("[\\uD83C-\\uDBFF\\uDC00-\\uDFFF]+"), " ")
+      .replace(Regex("[\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0E\\uFE0F\\u200D]"), " ")
       .replace(Regex("\\s+"), " ")
       .trim()
       .take(1600)

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -81,6 +82,31 @@ fun Ukc1ColorTftHud(
           .padding(7.dp)
           .clip(RoundedCornerShape(12.dp))
           .background(Brush.verticalGradient(listOf(Color(0xFF0A0D14), Color(0xFF05070B))))
+          .border(1.2.dp, Color(0xFF1F2D42), RoundedCornerShape(12.dp))
+          .drawWithContent {
+            drawContent()
+            val arSheen = Path().apply {
+              moveTo(0f, 0f)
+              lineTo(size.width * 0.44f, 0f)
+              lineTo(size.width * 0.14f, size.height)
+              lineTo(0f, size.height * 0.72f)
+              close()
+            }
+            drawPath(
+              arSheen,
+              Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.085f), Color.Transparent),
+                start = Offset(0f, 0f),
+                end = Offset(size.width * 0.4f, size.height * 0.7f),
+              ),
+            )
+            drawLine(
+              color = Color.Black.copy(alpha = 0.55f),
+              start = Offset(0f, 1.dp.toPx()),
+              end = Offset(size.width, 1.dp.toPx()),
+              strokeWidth = 2.dp.toPx(),
+            )
+          }
           .padding(horizontal = 12.dp, vertical = 9.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -284,6 +310,31 @@ fun T8WideTftHud(
             .padding(6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF04060A))
+            .border(1.2.dp, Color(0xFF1D293B), RoundedCornerShape(10.dp))
+            .drawWithContent {
+              drawContent()
+              val arSheen = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width * 0.48f, 0f)
+                lineTo(size.width * 0.16f, size.height)
+                lineTo(0f, size.height * 0.65f)
+                close()
+              }
+              drawPath(
+                arSheen,
+                Brush.linearGradient(
+                  listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
+                  start = Offset(0f, 0f),
+                  end = Offset(size.width * 0.45f, size.height * 0.68f),
+                ),
+              )
+              drawLine(
+                color = Color.Black.copy(alpha = 0.52f),
+                start = Offset(0f, 1.dp.toPx()),
+                end = Offset(size.width, 1.dp.toPx()),
+                strokeWidth = 2.dp.toPx(),
+              )
+            }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -653,6 +704,23 @@ fun T1PortraitVaHud(
           Modifier
             .fillMaxSize()
             .background(Color(0xFF030406))
+            .drawWithContent {
+              drawContent()
+              val arSheen = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width * 0.55f, 0f)
+                lineTo(0f, size.height * 0.52f)
+                close()
+              }
+              drawPath(
+                arSheen,
+                Brush.linearGradient(
+                  listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
+                  start = Offset(0f, 0f),
+                  end = Offset(size.width * 0.5f, size.height * 0.5f),
+                ),
+              )
+            }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,

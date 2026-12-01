@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
@@ -64,6 +66,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Groups
@@ -99,6 +103,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +111,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewAssetLoader
 import com.example.R
@@ -113,6 +121,7 @@ import com.example.core.PevBatteryPhysics
 import com.example.data.VoltOnlinePlayer
 import com.example.data.VoltTownMultiplayerClient
 import com.example.hardware.VoiceAudioManager
+import com.example.hardware.VoltCountyPevAudioEngine
 import com.example.ui.components.distUnitLabel
 import com.example.ui.components.formatDistValue
 import com.example.ui.components.formatSpeedValue
@@ -188,6 +197,27 @@ private val TOWN_POIS = listOf(
   TownPoi("bike_shop_south", "BIKE_SHOP", "Route 9 Moto Outfitter", -34f, 172.2f),
   TownPoi("charge_south", "CHARGE", "Route 9 Travel Charge Plaza", 34f, 176.4f),
   TownPoi("house_willow", "HOUSE", "Willow Creek Manor", -102f, 174.3f),
+  // County Parks & Scenic Trailheads
+  TownPoi("park_riverfront", "PARK", "Riverfront Greenway Park", 168f, -69f),
+  TownPoi("park_pinecrest", "PARK", "Pinecrest Trailhead Park", -132f, 121f),
+  TownPoi("park_oakhollow", "PARK", "Oak Hollow Pond & Park", 64f, 271f),
+  // Shady Pines Mobile & Manufactured Home Park (SW County)
+  TownPoi("mobile_shady1", "HOUSE", "Shady Pines Lot 1 (Single-Wide)", -242f, 244.7f),
+  TownPoi("mobile_shady2", "HOUSE", "Shady Pines Lot 2 (Single-Wide)", -282f, 244.7f),
+  TownPoi("mobile_shady3", "HOUSE", "Shady Pines Lot 3 (Single-Wide)", -322f, 244.7f),
+  TownPoi("mfg_shady4", "HOUSE", "Shady Pines Lot 4 (Double-Wide Mfg)", -248f, 265.1f),
+  TownPoi("mfg_shady5", "HOUSE", "Shady Pines Lot 5 (Double-Wide Mfg)", -298f, 265.1f),
+  // Creekview Manufactured & Mobile Estates (NE County)
+  TownPoi("mfg_creek1", "HOUSE", "Creekview Lot A (Manufactured Home)", 245f, -220.9f),
+  TownPoi("mfg_creek2", "HOUSE", "Creekview Lot B (Manufactured Home)", 298f, -220.9f),
+  TownPoi("mobile_creek3", "HOUSE", "Creekview Lot C (Single-Wide Mobile)", 245f, -241.3f),
+  TownPoi("mobile_creek4", "HOUSE", "Creekview Lot D (Single-Wide Mobile)", 292f, -241.3f),
+  // Outer County Ring Districts
+  TownPoi("store_north_outpost", "STORE", "Timberline Trail Outpost", -285f, -352.2f),
+  TownPoi("charge_north_loop", "CHARGE", "North County Megacharger", 270f, -353.6f),
+  TownPoi("repair_east_ridge", "REPAIR", "East Ridge PEV Fabricators", 355f, 14.2f),
+  TownPoi("house_west_pine", "HOUSE", "West Pine Log Ranch", -412f, -39.3f),
+  TownPoi("house_south_valley", "HOUSE", "South Valley Homestead", 265f, 353.3f),
 )
 
 private val DEALERSHIP_RIGS = listOf(
@@ -306,20 +336,33 @@ fun GravelVoltGameScreen(
   onBack: () -> Unit,
 ) {
   val ctx = LocalContext.current
+  val view = LocalView.current
   val haptics = LocalHapticFeedback.current
   val settings = LocalTacticalSettings.current
   val distUnit = settings.distanceUnit
   val spdUnit = speedUnitLabel(distUnit)
   val distLbl = distUnitLabel(distUnit)
 
-  // Force Landscape while playing Volt Town Sandbox and cleanly restore on exit
+  // Force Landscape + True Immersive Fullscreen while playing Volt County, restoring cleanly on exit
   DisposableEffect(Unit) {
     val act = ctx.findActivity()
     val prevOrientation = act?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    val window = act?.window
+    val controller = if (window != null) WindowCompat.getInsetsController(window, view) else null
+    controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller?.hide(WindowInsetsCompat.Type.systemBars())
     onDispose {
+      controller?.show(WindowInsetsCompat.Type.systemBars())
       act?.requestedOrientation = prevOrientation
     }
+  }
+
+  val pevAudio = remember { VoltCountyPevAudioEngine() }
+  var audioMuted by remember { mutableStateOf(false) }
+  DisposableEffect(Unit) {
+    pevAudio.start()
+    onDispose { pevAudio.stop() }
   }
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -402,6 +445,7 @@ fun GravelVoltGameScreen(
   }
 
   fun equipRigInEngine(rig: DealershipRig, bonusMph: Int) {
+    val oemFinish = Pev3dEngine.finishForModel(rig.name, "", 72)
     val variant = when (rig.id) {
       "ebike_fat" -> "AVENTON_AVENTURE2"
       "emoto_surron" -> "SURRON_ULTRA_BEE"
@@ -410,13 +454,13 @@ fun GravelVoltGameScreen(
       "euc_sherman" -> "VETERAN_SHERMAN_L"
       else -> "STEALTH_B52"
     }
-    val hasWood = rig.id == "scrambler_onyx"
-    val hasRollCage = rig.id == "euc_sherman"
-    val hasDualHl = rig.id == "scooter_hyper"
-    val hasRgb = rig.id == "scooter_hyper"
+    val hasWood = rig.id == "scrambler_onyx" || oemFinish.hasWoodTank
+    val hasRollCage = rig.id == "euc_sherman" || oemFinish.hasRollCage
+    val hasDualHl = rig.id == "scooter_hyper" || oemFinish.hasDualHeadlights
+    val hasRgb = rig.id == "scooter_hyper" || oemFinish.hasRgbDeckStrip
     val seatRgb = if (rig.id == "scrambler_onyx") "[92, 58, 33]" else "[24, 26, 32]"
     val safeName = rig.name.replace("'", "")
-    val cfg = """{"modelName":"$safeName","variant":"$variant","blueprintType":"${rig.blueprintType}","bodyRgb":${rig.bodyRgb},"accentRgb":${rig.accentRgb},"caliperRgb":[220,38,38],"secondaryRgb":[55,62,74],"frameRgb":[32,36,44],"seatRgb":$seatRgb,"rimRgb":[30,34,42],"paintMetallic":0.58,"hasWoodTank":$hasWood,"hasRollCage":$hasRollCage,"hasDualHeadlights":$hasDualHl,"hasRgbDeckStrip":$hasRgb,"hasRearRack":${rig.id == "ebike_fat"}}"""
+    val cfg = """{"modelName":"$safeName","variant":"$variant","blueprintType":"${rig.blueprintType}","bodyRgb":${rig.bodyRgb},"accentRgb":${rig.accentRgb},"caliperRgb":[220,38,38],"secondaryRgb":[55,62,74],"frameRgb":[32,36,44],"seatRgb":$seatRgb,"rimRgb":[30,34,42],"paintMetallic":${oemFinish.paintMetallic},"hasWoodTank":$hasWood,"hasRollCage":$hasRollCage,"hasDualHeadlights":$hasDualHl,"hasRgbDeckStrip":$hasRgb,"hasRearRack":${rig.id == "ebike_fat" || oemFinish.hasRearRack},"wheelbaseMm":${oemFinish.wheelbaseMm},"frontWheelIn":${oemFinish.frontWheelIn},"rearWheelIn":${oemFinish.rearWheelIn},"tireWidthMm":${oemFinish.tireWidthMm},"seatHeightMm":${oemFinish.seatHeightMm},"groundClearanceMm":${oemFinish.groundClearanceMm},"rakeAngleDeg":${oemFinish.rakeAngleDeg},"barWidthMm":${oemFinish.barWidthMm},"deckHeightMm":${oemFinish.deckHeightMm},"pedalHeightMm":${oemFinish.pedalHeightMm},"frameStyle":"${oemFinish.frameStyle}","forkStyle":"${oemFinish.forkStyle}"}"""
     pushJs("window.VoltTown && window.VoltTown.setVehicle('$cfg', ${rig.topMph + bonusMph});")
   }
 
@@ -442,8 +486,9 @@ fun GravelVoltGameScreen(
     syncControlsToEngine()
   }
 
-  LaunchedEffect(paused, showDealership, showTownDirectory, showKnowledgeTest, showMultiplayerLobby) {
+  LaunchedEffect(paused, showDealership, showTownDirectory, showKnowledgeTest, showMultiplayerLobby, audioMuted) {
     val freeze = paused || showDealership || showTownDirectory || showKnowledgeTest || showMultiplayerLobby
+    pevAudio.setMuted(audioMuted || freeze)
     pushJs("window.VoltTown && window.VoltTown.setPaused(${if (freeze) "true" else "false"});")
   }
 
@@ -550,8 +595,14 @@ fun GravelVoltGameScreen(
           toastBanner = "Delivered ${m.cargo} to ${m.houseName}! +$${m.rewardCash} earned. Next pickup: ${next.storeName}."
           voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.SUCCESS_CHIME, settings.globalVolume)
         } else {
-          toastBanner = "$nearPoiName — No active package for this house right now."
+          toastBanner = "$nearPoiName — No active package for this home right now."
         }
+      }
+      "PARK" -> {
+        pushJs("window.VoltTown && window.VoltTown.refillBattery();")
+        totalScore += 50
+        toastBanner = "Enjoyed the trails & solar rest stop at $nearPoiName! Battery topped off (+50 pts)."
+        voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.SUCCESS_CHIME, settings.globalVolume)
       }
     }
   }
@@ -583,6 +634,8 @@ fun GravelVoltGameScreen(
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
+            loadsImagesAutomatically = true
+            blockNetworkImage = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = false
           }
@@ -609,6 +662,17 @@ fun GravelVoltGameScreen(
                     liveWatts = o.optInt("watts", 0)
                     cruiseOn = o.optBoolean("cruiseOn", false)
                     highBeamOn = o.optBoolean("highBeam", highBeamOn)
+                    val isRough = weatherMode == "RAIN" ||
+                      currentStreet.contains("Trail", ignoreCase = true) ||
+                      currentStreet.contains("Park", ignoreCase = true) ||
+                      currentStreet.contains("Open", ignoreCase = true)
+                    pevAudio.setTelemetry(
+                      speedMph = speedMph.toFloat(),
+                      throttle = if (throttleHeld || cruiseOn) 1f else 0f,
+                      brake = if (brakeHeld) 1f else 0f,
+                      boost = boostHeld,
+                      roughSurface = isRough,
+                    )
                     if (multiplayerEnabled) {
                       multiplayerClient.publishStateThrottled(
                         callsign = callsign,
@@ -669,8 +733,8 @@ fun GravelVoltGameScreen(
       modifier = Modifier
         .align(Alignment.TopCenter)
         .fillMaxWidth()
-        .statusBarsPadding()
-        .padding(horizontal = 12.dp, vertical = 8.dp),
+        .safeDrawingPadding()
+        .padding(horizontal = 12.dp, vertical = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.Top,
     ) {
@@ -935,6 +999,15 @@ fun GravelVoltGameScreen(
             voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.ACTION_CONFIRM, settings.globalVolume)
             toastBanner = "BEEP-BEEP! Nearby traffic yielded."
           }
+          HudCircleBtn(
+            icon = if (audioMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+            contentDesc = if (audioMuted) "Unmute PEV Motor Audio" else "Mute PEV Motor Audio",
+            tint = if (audioMuted) Color(0xFF94A3B8) else Color(0xFF39FF14),
+            tag = "volt_town_audio_btn",
+          ) {
+            audioMuted = !audioMuted
+            toastBanner = if (audioMuted) "PEV Motor & Wind Audio Muted" else "PEV Motor & Wind Audio Active"
+          }
           Surface(
             onClick = { showMultiplayerLobby = true },
             shape = RoundedCornerShape(12.dp),
@@ -996,6 +1069,7 @@ fun GravelVoltGameScreen(
             Triple("VISIT $nearPoiName", Color(0xFF94A3B8), Icons.Default.Home)
           }
         }
+        "PARK" -> Triple("SOLAR PARK REST & CHARGE", Color(0xFF10B981), Icons.Default.Park)
         else -> Triple("INTERACT", Color(0xFF38BDF8), Icons.Default.Storefront)
       }
 
@@ -1005,8 +1079,8 @@ fun GravelVoltGameScreen(
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
           .align(Alignment.BottomCenter)
-          .navigationBarsPadding()
-          .padding(bottom = 18.dp)
+          .safeDrawingPadding()
+          .padding(bottom = 14.dp)
           .heightIn(min = 50.dp)
           .testTag("volt_town_interact_btn"),
       ) {
@@ -1022,8 +1096,8 @@ fun GravelVoltGameScreen(
     Row(
       modifier = Modifier
         .align(Alignment.BottomStart)
-        .navigationBarsPadding()
-        .padding(start = 18.dp, bottom = 16.dp),
+        .safeDrawingPadding()
+        .padding(start = 16.dp, bottom = 14.dp),
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       HoldControlPad(
@@ -1047,8 +1121,8 @@ fun GravelVoltGameScreen(
     Row(
       modifier = Modifier
         .align(Alignment.BottomEnd)
-        .navigationBarsPadding()
-        .padding(end = 18.dp, bottom = 16.dp),
+        .safeDrawingPadding()
+        .padding(end = 16.dp, bottom = 14.dp),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
       verticalAlignment = Alignment.Bottom,
     ) {
@@ -1246,6 +1320,7 @@ fun GravelVoltGameScreen(
                   "REPAIR" -> Color(0xFF38BDF8)
                   "BIKE_SHOP" -> Color(0xFF22C55E)
                   "STORE" -> Color(0xFFF59E0B)
+                  "PARK" -> Color(0xFF10B981)
                   else -> Color(0xFFF43F5E)
                 }
                 Surface(
@@ -1594,24 +1669,41 @@ private fun TownMinimapCanvas(
   Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
     val w = size.width
     val h = size.height
-    fun mapX(wx: Float): Float = ((wx + 275f) / 550f).coerceIn(0f, 1f) * w
-    fun mapY(wz: Float): Float = ((wz + 255f) / 510f).coerceIn(0f, 1f) * h
+    fun mapX(wx: Float): Float = ((wx + 495f) / 990f).coerceIn(0f, 1f) * w
+    fun mapY(wz: Float): Float = ((wz + 455f) / 910f).coerceIn(0f, 1f) * h
 
-    // Draw Mill Creek River flowing North-South on the east side
-    drawLine(Color(0xFF1D4ED8), Offset(mapX(135f), 0f), Offset(mapX(135f), h), strokeWidth = 6f)
+    // Draw County Park green zones
+    val parkCol = Color(0xFF065F46).copy(alpha = 0.65f)
+    drawRect(parkCol, topLeft = Offset(mapX(148f), mapY(-120f)), size = androidx.compose.ui.geometry.Size(mapX(202f) - mapX(148f), mapY(-60f) - mapY(-120f)))
+    drawRect(parkCol, topLeft = Offset(mapX(-170f), mapY(72f)), size = androidx.compose.ui.geometry.Size(mapX(-90f) - mapX(-170f), mapY(144f) - mapY(72f)))
+    drawRect(parkCol, topLeft = Offset(mapX(36f), mapY(222f)), size = androidx.compose.ui.geometry.Size(mapX(126f) - mapX(36f), mapY(298f) - mapY(222f)))
 
-    // Draw expanded Volt County highway & town road grid
+    // Draw Mill Creek River & Oak Hollow Pond
+    drawLine(Color(0xFF1D4ED8), Offset(mapX(135f), 0f), Offset(mapX(135f), h), strokeWidth = 5f)
+    drawCircle(Color(0xFF2563EB), radius = 4.2f, center = Offset(mapX(94f), mapY(260f)))
+
+    // Draw off-road gravel & dirt PEV trails
+    val trailCol = Color(0xFFB45309).copy(alpha = 0.78f)
+    drawLine(trailCol, Offset(mapX(-195f), mapY(105f)), Offset(mapX(-132f), mapY(121f)), strokeWidth = 1.6f)
+    drawLine(trailCol, Offset(mapX(-132f), mapY(121f)), Offset(mapX(-238f), mapY(222f)), strokeWidth = 1.6f)
+    drawLine(trailCol, Offset(mapX(175f), mapY(-92f)), Offset(mapX(272f), mapY(-230f)), strokeWidth = 1.6f)
+    drawLine(trailCol, Offset(mapX(64f), mapY(271f)), Offset(mapX(160f), mapY(340f)), strokeWidth = 1.6f)
+
+    // Draw expanded Volt County highway ring & town road grid
     val roadCol = Color(0xFF475569)
-    for (rz in listOf(-160f, 0f, 160f)) {
-      drawLine(roadCol, Offset(0f, mapY(rz)), Offset(w, mapY(rz)), strokeWidth = 3.5f)
+    for (rz in listOf(-340f, -160f, 0f, 160f, 340f)) {
+      drawLine(roadCol, Offset(mapX(-420f), mapY(rz)), Offset(mapX(420f), mapY(rz)), strokeWidth = if (rz == 0f || rz == -160f || rz == 160f) 2.6f else 1.8f)
     }
-    for (rx in listOf(-195f, 0f, 195f)) {
-      drawLine(roadCol, Offset(mapX(rx), 0f), Offset(mapX(rx), h), strokeWidth = 3.5f)
+    for (rx in listOf(-380f, -195f, 0f, 195f, 380f)) {
+      drawLine(roadCol, Offset(mapX(rx), mapY(-390f)), Offset(mapX(rx), mapY(390f)), strokeWidth = if (rx == 0f || rx == -195f || rx == 195f) 2.6f else 1.8f)
     }
     for (r in listOf(-60f, 60f)) {
-      drawLine(roadCol, Offset(mapX(-105f), mapY(r)), Offset(mapX(105f), mapY(r)), strokeWidth = 2.5f)
-      drawLine(roadCol, Offset(mapX(r), mapY(-105f)), Offset(mapX(r), mapY(105f)), strokeWidth = 2.5f)
+      drawLine(roadCol, Offset(mapX(-105f), mapY(r)), Offset(mapX(105f), mapY(r)), strokeWidth = 1.8f)
+      drawLine(roadCol, Offset(mapX(r), mapY(-105f)), Offset(mapX(r), mapY(105f)), strokeWidth = 1.8f)
     }
+    // Mobile / Manufactured Park loop streets
+    drawLine(roadCol, Offset(mapX(-340f), mapY(255f)), Offset(mapX(-210f), mapY(255f)), strokeWidth = 1.4f)
+    drawLine(roadCol, Offset(mapX(215f), mapY(-231f)), Offset(mapX(335f), mapY(-231f)), strokeWidth = 1.4f)
 
     // Draw all County POIs
     for (poi in TOWN_POIS) {
@@ -1620,13 +1712,14 @@ private fun TownMinimapCanvas(
         "REPAIR" -> Color(0xFF38BDF8)
         "BIKE_SHOP" -> Color(0xFF22C55E)
         "STORE" -> Color(0xFFF59E0B)
+        "PARK" -> Color(0xFF10B981)
         else -> Color(0xFFF43F5E)
       }
       val px = mapX(poi.x)
       val py = mapY(poi.z)
-      drawCircle(c, radius = if (poi.id == targetPoiId) 4.4f else 2.2f, center = Offset(px, py))
+      drawCircle(c, radius = if (poi.id == targetPoiId) 4.2f else 1.8f, center = Offset(px, py))
       if (poi.id == targetPoiId) {
-        drawCircle(Color.White, radius = 7.0f, center = Offset(px, py), style = Stroke(width = 1.6f))
+        drawCircle(Color.White, radius = 6.8f, center = Offset(px, py), style = Stroke(width = 1.5f))
       }
     }
 

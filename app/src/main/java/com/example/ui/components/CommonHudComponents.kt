@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -2025,10 +2027,46 @@ fun SpeedometerHudGauge(
   maxGaugeSpeed: Double = 60.0,
 ) {
   val chrome = LocalTacticalChrome.current
-  val dispSpeed = formatSpeedValue(telemetry.speedKmh, settings.distanceUnit)
+  val rawDispSpeed = formatSpeedValue(telemetry.speedKmh, settings.distanceUnit)
   val speedMph = telemetry.speedKmh * 0.621371
   val unitLbl = speedUnitLabel(settings.distanceUnit)
-  val progress = (dispSpeed / maxGaugeSpeed).toFloat().coerceIn(0f, 1f)
+  val rawProgress = (rawDispSpeed / maxGaugeSpeed).toFloat().coerceIn(0f, 1f)
+
+  // 60 FPS spring physics for butter-smooth needles, wattage arcs, and tilt/roll inclinometers
+  val gaugeSpring = remember { spring<Float>(dampingRatio = 0.82f, stiffness = 280f) }
+  val animatedProgress by animateFloatAsState(
+    targetValue = rawProgress,
+    animationSpec = gaugeSpring,
+    label = "hud_speed_progress",
+  )
+  val animatedRoll by animateFloatAsState(
+    targetValue = telemetry.rollDeg,
+    animationSpec = gaugeSpring,
+    label = "hud_roll_deg",
+  )
+  val animatedPitch by animateFloatAsState(
+    targetValue = telemetry.pitchDeg,
+    animationSpec = gaugeSpring,
+    label = "hud_pitch_deg",
+  )
+  val animatedSpeedKmh by animateFloatAsState(
+    targetValue = telemetry.speedKmh.toFloat(),
+    animationSpec = gaugeSpring,
+    label = "hud_speed_kmh",
+  )
+  val progress = if (settings.reducedMotion) rawProgress else animatedProgress
+  val dispSpeed = rawDispSpeed
+  val smoothTelemetry =
+    if (settings.reducedMotion) {
+      telemetry
+    } else {
+      telemetry.copy(
+        speedKmh = animatedSpeedKmh.toDouble(),
+        rollDeg = animatedRoll,
+        pitchDeg = animatedPitch,
+      )
+    }
+
   val effectiveLimitMph = resolveEffectiveHudSpeedLimitMph(telemetry, settings)
   val overRoadLimit = effectiveLimitMph != null && speedMph > (effectiveLimitMph + settings.speedOffsetTolerance)
   val overLegalCap =
@@ -2045,8 +2083,8 @@ fun SpeedometerHudGauge(
   val tiltMod =
     if (settings.hud3dTilt && !settings.reducedMotion) {
       Modifier.graphicsLayer {
-        rotationX = (telemetry.pitchDeg * 0.35f).coerceIn(-14f, 14f)
-        rotationY = (telemetry.rollDeg * 0.35f).coerceIn(-14f, 14f)
+        rotationX = (smoothTelemetry.pitchDeg * 0.35f).coerceIn(-14f, 14f)
+        rotationY = (smoothTelemetry.rollDeg * 0.35f).coerceIn(-14f, 14f)
         cameraDistance = 16f * density
       }
     } else Modifier
@@ -2058,11 +2096,11 @@ fun SpeedometerHudGauge(
   ) {
     // Live scrolling magnetic + GPS heading compass & roll integrated on EVERY HUD
     LiveHudCompassTape(
-      bearingDeg = telemetry.bearingDeg,
+      bearingDeg = smoothTelemetry.bearingDeg,
       accent = accent,
       secondary = secondary,
-      pitchDeg = telemetry.pitchDeg,
-      rollDeg = telemetry.rollDeg,
+      pitchDeg = smoothTelemetry.pitchDeg,
+      rollDeg = smoothTelemetry.rollDeg,
     )
 
     // Embedded Live Speed Limit & Road/Mode Strip inside the HUD
@@ -2169,8 +2207,8 @@ fun SpeedometerHudGauge(
         HudStyle.AVIATION -> {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.size(196.dp)) {
             AhrsHorizonCanvas(
-              pitchDeg = telemetry.pitchDeg,
-              rollDeg = telemetry.rollDeg,
+              pitchDeg = smoothTelemetry.pitchDeg,
+              rollDeg = smoothTelemetry.rollDeg,
               accent = accent,
               modifier = Modifier.fillMaxSize(),
             )
@@ -2181,82 +2219,82 @@ fun SpeedometerHudGauge(
           }
         }
         HudStyle.SUPERBIKE -> {
-          SuperbikeTachHud(dispSpeed, unitLbl, progress, telemetry, settings, accent, secondary, surfaceBg)
+          SuperbikeTachHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings, accent, secondary, surfaceBg)
         }
         HudStyle.F1_TELEMETRY -> {
-          F1TelemetryWheelHud(dispSpeed, unitLbl, progress, telemetry, settings, accent, secondary, surfaceBg)
+          F1TelemetryWheelHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings, accent, secondary, surfaceBg)
         }
         HudStyle.FIGHTER_JET -> {
-          FighterJetHud(dispSpeed, unitLbl, telemetry, settings, accent)
+          FighterJetHud(dispSpeed, unitLbl, smoothTelemetry, settings, accent)
         }
         HudStyle.COMPASS_ROSE -> {
-          TacticalCompassRoseHud(dispSpeed, unitLbl, progress, telemetry, settings, accent, secondary, surfaceBg)
+          TacticalCompassRoseHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings, accent, secondary, surfaceBg)
         }
         HudStyle.DUAL_TWIN -> {
-          DualTwinClusterHud(dispSpeed, unitLbl, progress, telemetry, settings, accent, secondary, surfaceBg)
+          DualTwinClusterHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings, accent, secondary, surfaceBg)
         }
         HudStyle.RETRO_SYNTH -> {
-          RetroSynthWedgeHud(dispSpeed, unitLbl, progress, telemetry, settings, accent, secondary, surfaceBg)
+          RetroSynthWedgeHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings, accent, secondary, surfaceBg)
         }
         HudStyle.EUC_LEAN -> {
-          EucLeanCarvingHud(dispSpeed, unitLbl, progress, telemetry, settings, accent, secondary, surfaceBg)
+          EucLeanCarvingHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings, accent, secondary, surfaceBg)
         }
         HudStyle.S866_LCD -> {
-          S866LcdHud(dispSpeed, unitLbl, telemetry, settings)
+          S866LcdHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.TF11_LCD -> {
-          Tf11LcdHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          Tf11LcdHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.BAFANG_DPC18 -> {
-          BafangDpc18Hud(dispSpeed, unitLbl, progress, telemetry, settings)
+          BafangDpc18Hud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.ISINWHEEL_TFT -> {
-          IsinwheelTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          IsinwheelTftHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.NINEBOT_MATRIX -> {
-          NinebotMatrixHud(dispSpeed, unitLbl, telemetry, settings)
+          NinebotMatrixHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.SW900_LCD -> {
-          Sw900LcdHud(dispSpeed, unitLbl, telemetry, settings)
+          Sw900LcdHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.VSETT_EY3 -> {
-          VsettEy3Hud(dispSpeed, unitLbl, progress, telemetry, settings)
+          VsettEy3Hud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.GD01_ICE_LCD -> {
-          Gd01IceLcdHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          Gd01IceLcdHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.HEX_MOPED_CLUSTER -> {
-          HexMopedClusterHud(dispSpeed, unitLbl, telemetry, settings)
+          HexMopedClusterHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.M5_WIDE_LCD -> {
-          M5WideLcdHud(dispSpeed, unitLbl, telemetry, settings)
+          M5WideLcdHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.S830_VERTICAL -> {
-          S830VerticalLcdHud(dispSpeed, unitLbl, telemetry, settings)
+          S830VerticalLcdHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.UKC1_COLOR_TFT -> {
-          Ukc1ColorTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          Ukc1ColorTftHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.T8_WIDE_TFT -> {
-          T8WideTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          T8WideTftHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.M6C_PORTRAIT_VA -> {
-          M6cPortraitVaHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          M6cPortraitVaHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.T1_PORTRAIT_VA -> {
-          T1PortraitVaHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          T1PortraitVaHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.G51_ICE_LCD -> {
-          G51IceLcdHud(dispSpeed, unitLbl, telemetry, settings)
+          G51IceLcdHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.S900_WHITE_LCD -> {
-          S900WhiteLcdHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          S900WhiteLcdHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         HudStyle.UKC3_SPLIT_TFT -> {
-          Ukc3SplitTftHud(dispSpeed, unitLbl, telemetry, settings)
+          Ukc3SplitTftHud(dispSpeed, unitLbl, smoothTelemetry, settings)
         }
         HudStyle.S966_RING_TFT -> {
-          S966RingTftHud(dispSpeed, unitLbl, progress, telemetry, settings)
+          S966RingTftHud(dispSpeed, unitLbl, progress, smoothTelemetry, settings)
         }
         else -> {
           val sweep = settings.dialSweepDeg.toFloat().coerceIn(180f, 300f)

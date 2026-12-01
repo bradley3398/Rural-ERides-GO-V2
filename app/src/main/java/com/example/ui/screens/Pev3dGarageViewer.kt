@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,6 +48,8 @@ import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
@@ -89,6 +95,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -98,6 +105,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.R
 import com.example.ai.GeminiAiRepository
 import com.example.core.LiveCloudServices
@@ -397,6 +410,8 @@ fun Pev3dGarageViewer(
   var paintCoatMode by remember { mutableIntStateOf(0) } // 0 = Gloss Candy, 1 = Satin Matte, 2 = Raw Anodized
   var suspensionBounceSeq by remember { mutableIntStateOf(0) }
   var brakeTestActive by remember { mutableStateOf(false) }
+  var is3dFullscreen by remember { mutableStateOf(false) }
+  var hdModelDownloadPct by remember { mutableStateOf<Int?>(null) }
   var riderHeightIn by remember { mutableFloatStateOf(70f) } // 5'10"
   var riderWeightLb by remember { mutableFloatStateOf(185f) }
 
@@ -815,11 +830,33 @@ fun Pev3dGarageViewer(
         }
         item {
           FilterChip(
+            selected = explodePct > 0.1f,
+            onClick = { explodePct = if (explodePct > 0.1f) 0f else 0.78f },
+            leadingIcon = { Icon(Icons.Default.Layers, null, Modifier.size(14.dp)) },
+            label = { Text(if (explodePct > 0.1f) "Explode ON" else "Explode", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+            modifier = Modifier.testTag("3d_explode_toggle_chip"),
+          )
+        }
+        item {
+          FilterChip(
             selected = lightsOn,
             onClick = { lightsOn = !lightsOn },
             leadingIcon = { Icon(Icons.Default.FlashlightOn, null, Modifier.size(14.dp)) },
-            label = { Text(if (lightsOn) "Head/Tail ON" else "Lights OFF", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+            label = { Text(if (lightsOn) "Headlight ON" else "Headlight OFF", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
             modifier = Modifier.testTag("3d_lights_toggle_chip"),
+          )
+        }
+        item {
+          FilterChip(
+            selected = brakeTestActive,
+            onClick = { brakeTestActive = !brakeTestActive },
+            leadingIcon = { Icon(Icons.Default.Shield, null, Modifier.size(14.dp)) },
+            label = { Text(if (brakeTestActive) "Brake ON" else "Brake Light", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+            colors = FilterChipDefaults.filterChipColors(
+              selectedContainerColor = Color(0xFFEF4444).copy(alpha = 0.28f),
+              selectedLabelColor = Color(0xFFFCA5A5),
+            ),
+            modifier = Modifier.testTag("3d_brake_toggle_chip"),
           )
         }
         items(listOf(Pev3dTurnSignalMode.LEFT, Pev3dTurnSignalMode.HAZARD, Pev3dTurnSignalMode.RIGHT)) { sig ->
@@ -847,10 +884,15 @@ fun Pev3dGarageViewer(
           )
         }
         items(Pev3dLightingPreset.entries) { preset ->
+          val moodLabel = when (preset) {
+            Pev3dLightingPreset.STUDIO -> "Barn Shop"
+            Pev3dLightingPreset.SUNSET -> "Golden Sunset"
+            Pev3dLightingPreset.NEON -> "Night Neon"
+          }
           FilterChip(
             selected = lightingPreset == preset,
             onClick = { lightingPreset = preset },
-            label = { Text(preset.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+            label = { Text(moodLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
             modifier = Modifier.testTag("3d_lighting_${preset.name.lowercase()}"),
           )
         }
@@ -932,87 +974,90 @@ fun Pev3dGarageViewer(
             }
             .testTag("aaa_pev_photo_viewport"),
       ) {
-        when (activeTechEngine) {
-          Pev3dTechEngine.STUDIO_3D -> {
-            Pev3dHardwareGlViewport(
-              archetype = archetype,
-              renderMode = renderMode,
-              lightingPreset = lightingPreset,
-              techEngine = Pev3dTechEngine.STUDIO_3D,
-              yawDeg = modelYawDeg,
-              pitchDeg = modelPitchDeg,
-              zoom = modelZoomScale,
-              explodePct = explodePct,
-              wheelSpinDeg = wheelSpinDeg,
-              throttlePct = motorThrottlePct,
-              lightsOn = lightsOn,
-              turnSignalMode = turnSignalMode,
-              selectedPartKey = selectedPart?.key,
-              accentRgb = finish.accentRgb,
-              bodyRgb = finish.bodyRgb,
-              caliperRgb = finish.caliperRgb,
-              ambientTempC = ambientTempC,
-              onBackendChanged = { gpuBackendLabel = it },
-              modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
-              finish = finish,
-            )
-          }
-          Pev3dTechEngine.OPENGL_ES3 -> {
-            Pev3dOpenGlViewport(
-              archetype = archetype,
-              renderMode = renderMode,
-              lightingPreset = lightingPreset,
-              yawDeg = modelYawDeg,
-              pitchDeg = modelPitchDeg,
-              zoom = modelZoomScale,
-              explodePct = explodePct,
-              wheelSpinDeg = wheelSpinDeg,
-              throttlePct = motorThrottlePct,
-              lightsOn = lightsOn,
-              turnSignalMode = turnSignalMode,
-              selectedPartKey = selectedPart?.key,
-              accentRgb = finish.accentRgb,
-              bodyRgb = finish.bodyRgb,
-              caliperRgb = finish.caliperRgb,
-              ambientTempC = ambientTempC,
-              onBackendChanged = { gpuBackendLabel = it },
-              modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
-              finish = finish,
-            )
-          }
-          Pev3dTechEngine.WEBGL_2 -> {
-            Pev3dWebGlViewport(
-              archetype = archetype,
-              modelName = currentModel.name,
-              renderMode = renderMode,
-              lightingPreset = lightingPreset,
-              yawDeg = modelYawDeg,
-              pitchDeg = modelPitchDeg,
-              zoom = modelZoomScale,
-              explodePct = explodePct,
-              wheelSpinDeg = wheelSpinDeg,
-              throttlePct = motorThrottlePct,
-              lightsOn = lightsOn,
-              turnSignalMode = turnSignalMode,
-              selectedPartKey = selectedPart?.key,
-              accentRgb = finish.accentRgb,
-              bodyRgb = finish.bodyRgb,
-              caliperRgb = finish.caliperRgb,
-              ambientTempC = ambientTempC,
-              raycastTapRequest = raycastTapRequest,
-              onPartTapped = { tappedKey ->
-                PEV_COMPONENT_PARTS.firstOrNull { it.key == tappedKey }?.let { matched ->
-                  selectedPart = matched
-                }
-              },
-              onBackendChanged = { gpuBackendLabel = it },
-              modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
-              finish = finish,
-              paintRoughness = paintRoughness,
-              paintClearcoat = paintClearcoat,
-              suspensionBounceSeq = suspensionBounceSeq,
-              brakeTestActive = brakeTestActive,
-            )
+        if (!is3dFullscreen) {
+          when (activeTechEngine) {
+            Pev3dTechEngine.STUDIO_3D -> {
+              Pev3dHardwareGlViewport(
+                archetype = archetype,
+                renderMode = renderMode,
+                lightingPreset = lightingPreset,
+                techEngine = Pev3dTechEngine.STUDIO_3D,
+                yawDeg = modelYawDeg,
+                pitchDeg = modelPitchDeg,
+                zoom = modelZoomScale,
+                explodePct = explodePct,
+                wheelSpinDeg = wheelSpinDeg,
+                throttlePct = motorThrottlePct,
+                lightsOn = lightsOn,
+                turnSignalMode = turnSignalMode,
+                selectedPartKey = selectedPart?.key,
+                accentRgb = finish.accentRgb,
+                bodyRgb = finish.bodyRgb,
+                caliperRgb = finish.caliperRgb,
+                ambientTempC = ambientTempC,
+                onBackendChanged = { gpuBackendLabel = it },
+                modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
+                finish = finish,
+              )
+            }
+            Pev3dTechEngine.OPENGL_ES3 -> {
+              Pev3dOpenGlViewport(
+                archetype = archetype,
+                renderMode = renderMode,
+                lightingPreset = lightingPreset,
+                yawDeg = modelYawDeg,
+                pitchDeg = modelPitchDeg,
+                zoom = modelZoomScale,
+                explodePct = explodePct,
+                wheelSpinDeg = wheelSpinDeg,
+                throttlePct = motorThrottlePct,
+                lightsOn = lightsOn,
+                turnSignalMode = turnSignalMode,
+                selectedPartKey = selectedPart?.key,
+                accentRgb = finish.accentRgb,
+                bodyRgb = finish.bodyRgb,
+                caliperRgb = finish.caliperRgb,
+                ambientTempC = ambientTempC,
+                onBackendChanged = { gpuBackendLabel = it },
+                modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
+                finish = finish,
+              )
+            }
+            Pev3dTechEngine.WEBGL_2 -> {
+              Pev3dWebGlViewport(
+                archetype = archetype,
+                modelName = currentModel.name,
+                renderMode = renderMode,
+                lightingPreset = lightingPreset,
+                yawDeg = modelYawDeg,
+                pitchDeg = modelPitchDeg,
+                zoom = modelZoomScale,
+                explodePct = explodePct,
+                wheelSpinDeg = wheelSpinDeg,
+                throttlePct = motorThrottlePct,
+                lightsOn = lightsOn,
+                turnSignalMode = turnSignalMode,
+                selectedPartKey = selectedPart?.key,
+                accentRgb = finish.accentRgb,
+                bodyRgb = finish.bodyRgb,
+                caliperRgb = finish.caliperRgb,
+                ambientTempC = ambientTempC,
+                raycastTapRequest = raycastTapRequest,
+                onPartTapped = { tappedKey ->
+                  PEV_COMPONENT_PARTS.firstOrNull { it.key == tappedKey }?.let { matched ->
+                    selectedPart = matched
+                  }
+                },
+                onBackendChanged = { gpuBackendLabel = it },
+                modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
+                finish = finish,
+                paintRoughness = paintRoughness,
+                paintClearcoat = paintClearcoat,
+                suspensionBounceSeq = suspensionBounceSeq,
+                brakeTestActive = brakeTestActive,
+                onHdModelDownloadProgress = { hdModelDownloadPct = it },
+              )
+            }
           }
         }
 
@@ -1034,7 +1079,7 @@ fun Pev3dGarageViewer(
           }
         }
 
-        // Top non-overlapping bar: Left Active Technology Badge + Right RESET pill
+        // Top non-overlapping bar: Left Active Technology Badge + Right FULLSCREEN & RESET pills
         Row(
           modifier = Modifier
             .align(Alignment.TopCenter)
@@ -1054,9 +1099,13 @@ fun Pev3dGarageViewer(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-              Icon(Icons.Default.ViewInAr, contentDescription = null, tint = primaryCol, modifier = Modifier.size(14.dp))
+              if (hdModelDownloadPct != null) {
+                CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = Color(0xFF38BDF8))
+              } else {
+                Icon(Icons.Default.ViewInAr, contentDescription = null, tint = primaryCol, modifier = Modifier.size(14.dp))
+              }
               Text(
-                text = gpuBackendLabel,
+                text = if (hdModelDownloadPct != null) "HD MESH ${hdModelDownloadPct}%" else gpuBackendLabel,
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -1067,38 +1116,70 @@ fun Pev3dGarageViewer(
             }
           }
 
-          Spacer(Modifier.width(12.dp))
+          Spacer(Modifier.width(8.dp))
 
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = Color(0xCC0A101D),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-            modifier = Modifier
-              .clickable {
-                autoSpin = false
-                yawVelocityDegPerSec = 0f
-                targetCameraPreset = -28f to 16f
-                modelZoomScale = 1.05f
-                explodePct = 0f
-                inspectMethod = Pev3dInspectMethod.ORBIT_TOUCH
-              }
-              .testTag("3d_reset_camera_btn"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = Color(0xCC0A101D),
+              border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f)),
+              modifier = Modifier
+                .clickable { is3dFullscreen = true }
+                .testTag("3d_fullscreen_btn"),
             ) {
-              Icon(Icons.Default.Refresh, contentDescription = "Reset Camera", tint = Color.White, modifier = Modifier.size(14.dp))
-              Text("RESET", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(Icons.Default.Fullscreen, contentDescription = "Full Screen 3D View", tint = Color(0xFF38BDF8), modifier = Modifier.size(15.dp))
+                Text("FULL", color = Color(0xFF38BDF8), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+              }
+            }
+
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = Color(0xCC0A101D),
+              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+              modifier = Modifier
+                .clickable {
+                  autoSpin = false
+                  yawVelocityDegPerSec = 0f
+                  targetCameraPreset = -28f to 16f
+                  modelZoomScale = 1.05f
+                  explodePct = 0f
+                  inspectMethod = Pev3dInspectMethod.ORBIT_TOUCH
+                }
+                .testTag("3d_reset_camera_btn"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Reset Camera", tint = Color.White, modifier = Modifier.size(14.dp))
+                Text("RESET", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+              }
             }
           }
         }
 
-        // Bottom live rig title & spec pills
+        // Bottom vertical dark gradient scrim + crisp non-clipping rig title & stat chips
         val blueprintSpecs = remember(finish.blueprintType) { Pev3dEngine.blueprintSpecsFor(finish.blueprintType) }
         Column(
-          modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(10.dp),
+          modifier = Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .background(
+              Brush.verticalGradient(
+                listOf(
+                  Color.Transparent,
+                  Color.Black.copy(alpha = 0.45f),
+                  Color.Black.copy(alpha = 0.82f),
+                )
+              )
+            )
+            .padding(start = 10.dp, end = 10.dp, top = 26.dp, bottom = 10.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
@@ -1110,25 +1191,27 @@ fun Pev3dGarageViewer(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            "${finish.blueprintType.shortLabel} • ${blueprintSpecs.wheelProfile} • ${activeTechEngine.label}",
+            "${finish.blueprintType.shortLabel} • ${finish.wheelbaseMm}mm WB • ${finish.frontWheelIn.toInt()}\"/${finish.rearWheelIn.toInt()}\" • ${activeTechEngine.label}",
             style = MaterialTheme.typography.labelSmall,
             color = Color(0xFF93C5FD),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
+          // Primary 3 responsive chips guaranteed never to clip off the right edge
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            PevSpecPills("BLUEPRINT", finish.blueprintType.chassisClass, Color(0xFF22D3EE), Modifier.weight(1f))
+            PevSpecPills("DYNO", "$liveDisplaySpeed $speedUnitStr", primaryCol, Modifier.weight(1f))
+            PevSpecPills("TEMP", estMotorTempLabel, Color(0xFFFF6B35), Modifier.weight(1f))
+          }
           LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            item { PevSpecPills("BLUEPRINT", finish.blueprintType.chassisClass, Color(0xFF22D3EE)) }
-            item { PevSpecPills("DYNO", "$liveDisplaySpeed $speedUnitStr ($liveRpm RPM)", primaryCol) }
-            item { PevSpecPills("TEMP IR", estMotorTempLabel, Color(0xFFFF6B35)) }
+            item { PevSpecPills("RPM", "$liveRpm RPM", primaryCol) }
             item { PevSpecPills("FULL V", "${"%.1f".format(packSpec.fullChargeV)}V", Color(0xFF22C55E)) }
             item { PevSpecPills("POWER", currentModel.powerKw, Color(0xFF38BDF8)) }
-            item {
-              PevSpecPills(
-                label = "AIR",
-                value = "${"%.2f".format(airDensityKgM3)} kg/m³",
-                accent = Color(0xFFA855F7),
-              )
-            }
+            item { PevSpecPills("WHEELS", blueprintSpecs.wheelProfile, Color(0xFFF59E0B)) }
+            item { PevSpecPills("AIR", "${"%.2f".format(airDensityKgM3)} kg/m³", Color(0xFFA855F7)) }
           }
         }
       }
@@ -1609,18 +1692,350 @@ fun Pev3dGarageViewer(
     )
     Spacer(Modifier.height(24.dp))
   }
+
+  // TRUE IMMERSIVE EDGE-TO-EDGE FULL SCREEN 3D MODEL SHOWROOM DIALOG
+  if (is3dFullscreen) {
+    Dialog(
+      onDismissRequest = { is3dFullscreen = false },
+      properties = DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = false,
+      ),
+    ) {
+      BackHandler { is3dFullscreen = false }
+      val dialogView = LocalView.current
+      DisposableEffect(dialogView) {
+        val window = (dialogView.parent as? DialogWindowProvider)?.window
+          ?: run {
+            var c: Context? = ctx
+            while (c is ContextWrapper && c !is Activity) c = c.baseContext
+            (c as? Activity)?.window
+          }
+        val controller = window?.let { WindowCompat.getInsetsController(it, dialogView) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+          controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+      }
+
+      var fsViewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(Color(0xFF0A0D14))
+          .onSizeChanged { fsViewportSize = it }
+          .pointerInput(selectedModelIdx, renderMode, activeTechEngine) {
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+              val downPos = down.position
+              var totalMoved = 0f
+              var prevCentroidSize = 0f
+              var lastDragSpeedYaw = 0f
+              var lastMoveMs = System.currentTimeMillis()
+              yawVelocityDegPerSec = 0f
+              targetCameraPreset = null
+              while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.isEmpty()) break
+                if (pressed.size >= 2) {
+                  val zoomDelta = event.calculateZoom()
+                  val cSize = event.calculateCentroidSize(useCurrent = true)
+                  if (prevCentroidSize > 0f && zoomDelta != 1f) {
+                    modelZoomScale = (modelZoomScale * zoomDelta).coerceIn(0.65f, 2.35f)
+                  }
+                  prevCentroidSize = cSize
+                  totalMoved += 20f
+                  lastDragSpeedYaw = 0f
+                  event.changes.forEach { it.consume() }
+                } else {
+                  val pan = event.calculatePan()
+                  totalMoved += hypot(pan.x, pan.y)
+                  val nowMs = System.currentTimeMillis()
+                  val dtSec = ((nowMs - lastMoveMs).coerceAtLeast(8L)) / 1000f
+                  lastMoveMs = nowMs
+                  if (totalMoved > 6f) {
+                    autoSpin = false
+                    val dYaw = pan.x * 0.50f
+                    modelYawDeg = (modelYawDeg + dYaw + 360f) % 360f
+                    modelPitchDeg = (modelPitchDeg - pan.y * 0.42f).coerceIn(-65f, 75f)
+                    lastDragSpeedYaw = (dYaw / dtSec).coerceIn(-280f, 280f)
+                    event.changes.forEach { it.consume() }
+                  }
+                }
+              }
+              if (totalMoved >= 16f && abs(lastDragSpeedYaw) > 25f) {
+                yawVelocityDegPerSec = lastDragSpeedYaw
+              }
+              if (totalMoved < 16f && activeTechEngine == Pev3dTechEngine.WEBGL_2 && fsViewportSize.width > 0 && fsViewportSize.height > 0) {
+                val nx = (downPos.x / fsViewportSize.width.toFloat()).coerceIn(0f, 1f)
+                val ny = (downPos.y / fsViewportSize.height.toFloat()).coerceIn(0f, 1f)
+                raycastTapSeq++
+                raycastTapRequest = raycastTapSeq to (nx to ny)
+              }
+            }
+          }
+          .testTag("3d_fullscreen_viewport"),
+      ) {
+        when (activeTechEngine) {
+          Pev3dTechEngine.STUDIO_3D -> {
+            Pev3dHardwareGlViewport(
+              archetype = archetype,
+              renderMode = renderMode,
+              lightingPreset = lightingPreset,
+              techEngine = Pev3dTechEngine.STUDIO_3D,
+              yawDeg = modelYawDeg,
+              pitchDeg = modelPitchDeg,
+              zoom = modelZoomScale,
+              explodePct = explodePct,
+              wheelSpinDeg = wheelSpinDeg,
+              throttlePct = motorThrottlePct,
+              lightsOn = lightsOn,
+              turnSignalMode = turnSignalMode,
+              selectedPartKey = selectedPart?.key,
+              accentRgb = finish.accentRgb,
+              bodyRgb = finish.bodyRgb,
+              caliperRgb = finish.caliperRgb,
+              ambientTempC = ambientTempC,
+              onBackendChanged = { gpuBackendLabel = it },
+              modifier = Modifier.fillMaxSize(),
+              finish = finish,
+            )
+          }
+          Pev3dTechEngine.OPENGL_ES3 -> {
+            Pev3dOpenGlViewport(
+              archetype = archetype,
+              renderMode = renderMode,
+              lightingPreset = lightingPreset,
+              yawDeg = modelYawDeg,
+              pitchDeg = modelPitchDeg,
+              zoom = modelZoomScale,
+              explodePct = explodePct,
+              wheelSpinDeg = wheelSpinDeg,
+              throttlePct = motorThrottlePct,
+              lightsOn = lightsOn,
+              turnSignalMode = turnSignalMode,
+              selectedPartKey = selectedPart?.key,
+              accentRgb = finish.accentRgb,
+              bodyRgb = finish.bodyRgb,
+              caliperRgb = finish.caliperRgb,
+              ambientTempC = ambientTempC,
+              onBackendChanged = { gpuBackendLabel = it },
+              modifier = Modifier.fillMaxSize(),
+              finish = finish,
+            )
+          }
+          Pev3dTechEngine.WEBGL_2 -> {
+            Pev3dWebGlViewport(
+              archetype = archetype,
+              modelName = currentModel.name,
+              renderMode = renderMode,
+              lightingPreset = lightingPreset,
+              yawDeg = modelYawDeg,
+              pitchDeg = modelPitchDeg,
+              zoom = modelZoomScale,
+              explodePct = explodePct,
+              wheelSpinDeg = wheelSpinDeg,
+              throttlePct = motorThrottlePct,
+              lightsOn = lightsOn,
+              turnSignalMode = turnSignalMode,
+              selectedPartKey = selectedPart?.key,
+              accentRgb = finish.accentRgb,
+              bodyRgb = finish.bodyRgb,
+              caliperRgb = finish.caliperRgb,
+              ambientTempC = ambientTempC,
+              raycastTapRequest = raycastTapRequest,
+              onPartTapped = { tappedKey ->
+                PEV_COMPONENT_PARTS.firstOrNull { it.key == tappedKey }?.let { matched ->
+                  selectedPart = matched
+                }
+              },
+              onBackendChanged = { gpuBackendLabel = it },
+              modifier = Modifier.fillMaxSize(),
+              finish = finish,
+              paintRoughness = paintRoughness,
+              paintClearcoat = paintClearcoat,
+              suspensionBounceSeq = suspensionBounceSeq,
+              brakeTestActive = brakeTestActive,
+              onHdModelDownloadProgress = { hdModelDownloadPct = it },
+            )
+          }
+        }
+
+        // Top floating bar (safe-drawing padded) with model title & EXIT FULLSCREEN button
+        Row(
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .safeDrawingPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xCC0A101D),
+            border = BorderStroke(1.dp, primaryCol.copy(alpha = 0.65f)),
+            modifier = Modifier.weight(1f, fill = false),
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+              Text(
+                text = currentModel.name,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = "${finish.wheelbaseMm}mm WB • ${finish.frontWheelIn.toInt()}\"/${finish.rearWheelIn.toInt()}\" • $gpuBackendLabel",
+                color = Color(0xFF93C5FD),
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+
+          Spacer(Modifier.width(10.dp))
+
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xDD111827),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .clickable { is3dFullscreen = false }
+              .testTag("3d_exit_fullscreen_btn"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Full Screen", tint = Color.White, modifier = Modifier.size(18.dp))
+              Text("EXIT", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+            }
+          }
+        }
+
+        // Bottom floating quick-controls bar over subtle gradient scrim
+        Column(
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(
+              Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)))
+            )
+            .safeDrawingPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+              FilterChip(
+                selected = autoSpin,
+                onClick = { autoSpin = !autoSpin },
+                leadingIcon = { Icon(if (autoSpin) Icons.Default.Stop else Icons.Default.PlayArrow, null, Modifier.size(14.dp)) },
+                label = { Text(if (autoSpin) "Spin ON" else "Spin", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+              )
+            }
+            item {
+              FilterChip(
+                selected = explodePct > 0.1f,
+                onClick = { explodePct = if (explodePct > 0.1f) 0f else 0.78f },
+                leadingIcon = { Icon(Icons.Default.Layers, null, Modifier.size(14.dp)) },
+                label = { Text(if (explodePct > 0.1f) "Explode ON" else "Explode", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+              )
+            }
+            item {
+              FilterChip(
+                selected = lightsOn,
+                onClick = { lightsOn = !lightsOn },
+                leadingIcon = { Icon(Icons.Default.FlashlightOn, null, Modifier.size(14.dp)) },
+                label = { Text(if (lightsOn) "Headlight" else "Lights OFF", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+              )
+            }
+            item {
+              FilterChip(
+                selected = brakeTestActive,
+                onClick = { brakeTestActive = !brakeTestActive },
+                leadingIcon = { Icon(Icons.Default.Shield, null, Modifier.size(14.dp)) },
+                label = { Text("Brake", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+              )
+            }
+            items(Pev3dLightingPreset.entries) { preset ->
+              val moodLabel = when (preset) {
+                Pev3dLightingPreset.STUDIO -> "Barn Shop"
+                Pev3dLightingPreset.SUNSET -> "Golden Sunset"
+                Pev3dLightingPreset.NEON -> "Night Neon"
+              }
+              FilterChip(
+                selected = lightingPreset == preset,
+                onClick = { lightingPreset = preset },
+                label = { Text(moodLabel, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+              )
+            }
+            item {
+              FilterChip(
+                selected = false,
+                onClick = {
+                  autoSpin = false
+                  yawVelocityDegPerSec = 0f
+                  targetCameraPreset = -28f to 16f
+                  modelZoomScale = 1.05f
+                  explodePct = 0f
+                },
+                leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(14.dp)) },
+                label = { Text("Reset View", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+              )
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 @Composable
-private fun PevSpecPills(label: String, value: String, accent: Color) {
+private fun PevSpecPills(
+  label: String,
+  value: String,
+  accent: Color,
+  modifier: Modifier = Modifier,
+) {
   Surface(
     color = Color(0xCC111827),
     shape = RoundedCornerShape(8.dp),
     border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+    modifier = modifier,
   ) {
-    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(label, fontSize = 9.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
-      Text(value, fontSize = 11.sp, fontWeight = FontWeight.Black, color = accent, maxLines = 1, softWrap = false)
+    Column(
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Text(
+        text = label,
+        fontSize = 9.sp,
+        color = Color.White.copy(alpha = 0.72f),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = value,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Black,
+        color = accent,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }
+

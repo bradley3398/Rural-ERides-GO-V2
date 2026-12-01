@@ -1,6 +1,10 @@
 package com.example
 
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -35,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +51,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -497,6 +506,38 @@ fun VoltTrailRootApp(
                         )
                       }
 
+                      val isNetworkOnline = rememberIsNetworkOnline()
+                      if (!isImeVisible && !isNetworkOnline) {
+                        Surface(
+                          color = Color(0xE61F2937),
+                          shape = RoundedCornerShape(10.dp),
+                          border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.65f)),
+                          modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("rural_offline_banner"),
+                        ) {
+                          Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                          ) {
+                            Icon(
+                              Icons.Default.CloudOff,
+                              contentDescription = "Rural Offline Mode",
+                              tint = Color(0xFFF59E0B),
+                              modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                              text = "Rural Offline Mode • 3D Lab, OEM HUDs & Volt County ready offline",
+                              color = Color(0xFFF8FAFC),
+                              fontSize = 11.sp,
+                              fontWeight = FontWeight.SemiBold,
+                            )
+                          }
+                        }
+                      }
+
                       val availableRelease = (appUpdateState as? AppUpdateCheckState.UpdateAvailable)?.release
                       if (
                         !isImeVisible &&
@@ -750,3 +791,49 @@ fun VoltTrailRootApp(
     }
   }
 }
+
+@Composable
+private fun rememberIsNetworkOnline(): Boolean {
+  val ctx = LocalContext.current
+  val cm = remember(ctx) {
+    runCatching { ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }.getOrNull()
+  }
+  fun checkConnected(): Boolean {
+    if (cm == null) return true
+    return runCatching {
+      val net = cm.activeNetwork ?: return false
+      val caps = cm.getNetworkCapabilities(net) ?: return false
+      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+  }
+
+  var isOnline by remember { mutableStateOf(checkConnected()) }
+  DisposableEffect(cm) {
+    if (cm == null) {
+      onDispose {}
+    } else {
+      val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+          isOnline = true
+        }
+        override fun onLost(network: Network) {
+          isOnline = checkConnected()
+        }
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+          isOnline = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+      }
+      val registered = runCatching {
+        cm.registerDefaultNetworkCallback(callback)
+        true
+      }.getOrDefault(false)
+      onDispose {
+        if (registered) {
+          runCatching { cm.unregisterNetworkCallback(callback) }
+        }
+      }
+    }
+  }
+  return isOnline
+}
+

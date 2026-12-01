@@ -24,6 +24,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { RoomEnvironment } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/environments/RoomEnvironment.js';
+    import { GLTFLoader } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/loaders/GLTFLoader.js';
     import { buildRealWorldPev, createPevTextures } from 'https://appassets.androidplatform.net/assets/three/pev_builder.js';
 
     const TEX_BASE = 'https://appassets.androidplatform.net/assets/three/textures/';
@@ -42,14 +43,24 @@
       alpha: false,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.14;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+
+    // Optional DRACOLoader hook for compressed per-model .glb assets when present
+    const gltfLoader = new GLTFLoader();
+    if (typeof window.DRACOLoader === 'function') {
+      try {
+        const draco = new window.DRACOLoader();
+        draco.setDecoderPath('https://appassets.androidplatform.net/assets/three/draco/');
+        gltfLoader.setDRACOLoader(draco);
+      } catch (_) {}
+    }
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1b2028);
@@ -382,20 +393,54 @@
     beamSplash.position.set(2.15, 0.016, 0);
     scene.add(beamSplash);
 
+    // Subtle additive bloom halo sprites for LED headlight & taillight/brake light glow
+    function makeBloomSpriteTex(innerRgba, midRgba) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      gr.addColorStop(0, innerRgba);
+      gr.addColorStop(0.35, midRgba);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    const headHaloTex = makeBloomSpriteTex('rgba(255,250,232,0.82)', 'rgba(255,235,190,0.24)');
+    const tailHaloTex = makeBloomSpriteTex('rgba(255,68,68,0.86)', 'rgba(239,68,68,0.28)');
+    const headHaloSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: headHaloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.42,
+    }));
+    headHaloSprite.position.set(0.84, 0.88, 0);
+    headHaloSprite.scale.set(0.52, 0.52, 1);
+    scene.add(headHaloSprite);
+    const tailHaloSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: tailHaloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.36,
+    }));
+    tailHaloSprite.position.set(-0.98, 0.82, 0);
+    tailHaloSprite.scale.set(0.38, 0.38, 1);
+    scene.add(tailHaloSprite);
+
     // =========================================================================
     // VEHICLE BUILDER, MATERIAL SYNCHRONIZATION & KOTLIN BRIDGE
     // =========================================================================
-    const textures = createPevTextures(THREE);
+    const textures = createPevTextures(THREE, maxAniso);
     let currentVehicleRoot = null;
     const vehicleHolder = new THREE.Group();
     scene.add(vehicleHolder);
 
     let spinPivots = [];
+    let spinBlurMeshes = [];
     let partNodes = [];
     let currentModelSignature = '';
+    let loadSeq = 0;
 
     let latestConfig = {
       glbFile: 'emoto.glb',
+      hdGlbUrl: '',
+      modelId: 'sur_ron_ultra_bee_emoto',
       modelName: 'Sur-Ron Ultra Bee',
       archetype: 'EMOTO',
       blueprintType: 'EMOTO_MX_DIRT',
@@ -482,6 +527,7 @@
 
     function indexVehicleParts(root) {
       spinPivots = [];
+      spinBlurMeshes = [];
       partNodes = [];
       root.traverse((obj) => {
         if (obj.userData?.isSpinWheel || obj.userData?.isProp) {
@@ -489,6 +535,10 @@
           spinPivots.push(obj);
         }
         if (!obj.isMesh) return;
+        if (obj.userData?.isSpinBlur) {
+          spinBlurMeshes.push(obj);
+          return;
+        }
         obj.castShadow = true;
         obj.receiveShadow = true;
         obj.userData.origPos = obj.position.clone();
@@ -528,9 +578,15 @@
       ));
 
       const lp = latestConfig.lightingPreset || 'STUDIO';
-      headlightSpot.intensity = lightsOn ? (lp === 'NEON' ? 5.6 : 2.8) : 0.0;
+      const brakeOn = !!latestConfig.brakeTestActive;
+      headlightSpot.intensity = lightsOn ? (lp === 'NEON' ? 5.8 : 2.9) : 0.0;
       beamSplash.visible = lightsOn && mode !== 'WIREFRAME' && mode !== 'BLUEPRINT';
-      beamSplashMat.opacity = lp === 'NEON' ? 0.28 : (lp === 'SUNSET' ? 0.14 : 0.09);
+      beamSplashMat.opacity = lp === 'NEON' ? 0.30 : (lp === 'SUNSET' ? 0.16 : 0.10);
+      headHaloSprite.visible = lightsOn && mode !== 'WIREFRAME' && mode !== 'BLUEPRINT';
+      headHaloSprite.material.opacity = lp === 'NEON' ? 0.62 : 0.36;
+      tailHaloSprite.visible = (lightsOn || brakeOn) && mode !== 'WIREFRAME' && mode !== 'BLUEPRINT';
+      tailHaloSprite.material.opacity = brakeOn ? 0.82 : (lp === 'NEON' ? 0.48 : 0.28);
+      tailHaloSprite.scale.setScalar(brakeOn ? 0.56 : 0.36);
       contactShadowPlane.visible = mode !== 'WIREFRAME' && mode !== 'BLUEPRINT';
 
       if (mode === 'BLUEPRINT') {
@@ -742,9 +798,10 @@
           mat.emissive.setHex(lightsOn ? 0xfff3d6 : 0x000000);
           mat.emissiveIntensity = lightsOn ? 3.0 : 0.0;
         } else if (role === 'taillight' || role === 'taillight_emissive') {
-          mat.color.setHex(lightsOn ? 0xef4444 : 0x450a0a);
-          mat.emissive.setHex(lightsOn ? 0xdc2626 : 0x000000);
-          mat.emissiveIntensity = lightsOn ? 2.4 : 0.0;
+          const tailActive = lightsOn || !!latestConfig.brakeTestActive;
+          mat.color.setHex(tailActive ? 0xff2b2b : 0x450a0a);
+          mat.emissive.setHex(tailActive ? 0xdc2626 : 0x000000);
+          mat.emissiveIntensity = latestConfig.brakeTestActive ? 5.2 : (lightsOn ? 2.4 : 0.0);
         } else if (role === 'rgb_strip') {
           mat.color.copy(accentCol);
           mat.emissive.copy(accentCol);
@@ -801,11 +858,27 @@
       });
     }
 
+    function attachBuiltVehicle(built, sig, merged, sourceLabel) {
+      if (currentVehicleRoot) {
+        vehicleHolder.remove(currentVehicleRoot);
+        disposeObjectTree(currentVehicleRoot);
+        currentVehicleRoot = null;
+      }
+      normalizeVehicle(built);
+      indexVehicleParts(built);
+      currentVehicleRoot = built;
+      currentModelSignature = sig;
+      vehicleHolder.add(built);
+      applyModelConfig(merged);
+      if (window.AndroidThreeBridge?.onModelReady) window.AndroidThreeBridge.onModelReady(sourceLabel || sig);
+    }
+
     function loadOrBuildVehicle(cfg) {
-      const merged = { ...latestConfig, ...cfg };
+      const merged = { ...latestConfig, ...cfg, maxAniso };
       const bKey = Array.isArray(merged.bodyRgb) ? merged.bodyRgb.map((n) => Math.round(Number(n) * 100)).join(',') : '';
       const aKey = Array.isArray(merged.accentRgb) ? merged.accentRgb.map((n) => Math.round(Number(n) * 100)).join(',') : '';
-      const sig = `${merged.blueprintType || 'EMOTO_MX_DIRT'}|${merged.variant || ''}|${merged.modelName || ''}|${bKey}|${aKey}`;
+      const hdUrl = String(merged.hdGlbUrl || '').trim();
+      const sig = `${hdUrl}|${merged.blueprintType || 'EMOTO_MX_DIRT'}|${merged.variant || ''}|${merged.modelName || ''}|${bKey}|${aKey}`;
       if (Number(merged.suspensionBounceSeq || 0) !== lastBounceSeq) {
         lastBounceSeq = Number(merged.suspensionBounceSeq || 0);
         bounceClock = 0;
@@ -814,20 +887,37 @@
         applyModelConfig(merged);
         return;
       }
+      const mySeq = ++loadSeq;
+      if (hdUrl.length > 0) {
+        // Tier 1/2: Attempt dedicated per-model Ultra-HD .glb mesh; fall back seamlessly to millimeter procedural builder
+        gltfLoader.load(
+          hdUrl,
+          (gltf) => {
+            if (mySeq !== loadSeq) return;
+            const root = gltf.scene || gltf.scenes?.[0];
+            if (root) {
+              attachBuiltVehicle(root, sig, merged, 'HD_GLB:' + (merged.modelId || 'custom'));
+              return;
+            }
+            const fallback = buildRealWorldPev(THREE, merged);
+            attachBuiltVehicle(fallback, sig, merged, sig);
+          },
+          undefined,
+          () => {
+            if (mySeq !== loadSeq) return;
+            try {
+              const fallback = buildRealWorldPev(THREE, merged);
+              attachBuiltVehicle(fallback, sig, merged, sig);
+            } catch (err) {
+              if (window.AndroidThreeBridge?.onError) window.AndroidThreeBridge.onError(String(err));
+            }
+          }
+        );
+        return;
+      }
       try {
-        if (currentVehicleRoot) {
-          vehicleHolder.remove(currentVehicleRoot);
-          disposeObjectTree(currentVehicleRoot);
-          currentVehicleRoot = null;
-        }
         const built = buildRealWorldPev(THREE, merged);
-        normalizeVehicle(built);
-        indexVehicleParts(built);
-        currentVehicleRoot = built;
-        currentModelSignature = sig;
-        vehicleHolder.add(built);
-        applyModelConfig(merged);
-        if (window.AndroidThreeBridge?.onModelReady) window.AndroidThreeBridge.onModelReady(sig);
+        attachBuiltVehicle(built, sig, merged, sig);
       } catch (err) {
         if (window.AndroidThreeBridge?.onError) window.AndroidThreeBridge.onError(String(err));
       }
@@ -914,11 +1004,18 @@
       }
 
       if (!brakeOn && throttle > 0.01 && spinPivots.length > 0) {
-        const spinDelta = dt * (2.2 + throttle * 20.0);
+        const spinDelta = dt * (2.2 + throttle * 24.0);
         spinPivots.forEach((pivot) => {
           if (pivot.userData.isProp) pivot.rotation.x += spinDelta * 1.6;
           else pivot.rotation.z -= spinDelta;
         });
+      }
+      // Subtle high-RPM spoke/rotor motion blur during Dyno Sweep
+      const blurAlpha = (!brakeOn && throttle > 0.35) ? Math.min(0.68, (throttle - 0.35) * 1.05) : 0.0;
+      for (let i = 0; i < spinBlurMeshes.length; i++) {
+        const bm = spinBlurMeshes[i];
+        bm.visible = blurAlpha > 0.02 && latestConfig.renderMode !== 'WIREFRAME' && latestConfig.renderMode !== 'BLUEPRINT';
+        if (bm.material) bm.material.opacity = blurAlpha;
       }
 
       const sigMode = latestConfig.turnSignalMode || 'OFF';

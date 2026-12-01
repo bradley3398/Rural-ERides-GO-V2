@@ -47,6 +47,7 @@ internal class GravelVoltGlState {
   @Volatile var wheelSpinDeg: Float = 0f
   @Volatile var intersectionZs: FloatArray = FloatArray(0)
   @Volatile var entities: List<GameEntityRenderItem> = emptyList()
+  @Volatile var timeWeatherMode: Int = 0 // 0=Golden Hour, 1=High Noon, 2=Dusk Neon, 3=Wet Gravel
   @Volatile var onAssetStateChanged: ((Pev3dAssetLoadState) -> Unit)? = null
   @Volatile var onBackendReady: ((String) -> Unit)? = null
 }
@@ -78,10 +79,13 @@ private class GravelVoltGlRenderer(
   private var uEmissiveLoc = -1
   private var uMatParamsLoc = -1 // metallic, roughness, clearcoat, useTex
   private var uUvScaleScrollLoc = -1 // scaleU, scaleV, scrollU, scrollV
+  private var uWeatherModeLoc = -1
   private var uTexLoc = -1
   private var aPosLoc = -1
   private var aNormLoc = -1
   private var aUvLoc = -1
+  private var supportsAnisotropy = false
+  private var maxAnisotropy = 1f
 
   private lateinit var cubeBuf: FloatBuffer
   private var cubeVertCount = 0
@@ -241,7 +245,15 @@ private class GravelVoltGlRenderer(
         }
         """.trimIndent()
 
-      // True Cook-Torrance GGX PBR + Dual-Layer Clearcoat + Procedural Textures + ACES Filmic
+      val glExts = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
+      supportsAnisotropy = glExts.contains("GL_EXT_texture_filter_anisotropic")
+      if (supportsAnisotropy) {
+        val maxA = FloatArray(1)
+        GLES20.glGetFloatv(0x84FF, maxA, 0) // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+        maxAnisotropy = maxA[0].coerceIn(1f, 8f)
+      }
+
+      // True Cook-Torrance GGX PBR + Dual-Layer Clearcoat + Anisotropic Textures + ACES Filmic + sRGB Gamma
       val fragSrc =
         """
         precision mediump float;
@@ -251,6 +263,7 @@ private class GravelVoltGlRenderer(
         uniform float uEmissive;
         uniform vec4 uMatParams;      // x=metallic, y=roughness, z=clearcoat, w=useTex
         uniform vec4 uUvScaleScroll;  // xy=scale, zw=scroll
+        uniform float uWeatherMode;   // 0=Golden Hour, 1=High Noon, 2=Dusk Neon, 3=Wet Gravel
         uniform sampler2D uTex;
         varying vec3 vWorldPos;
         varying vec3 vWorldNorm;
@@ -276,18 +289,21 @@ private class GravelVoltGlRenderer(
           vec3 H = normalize(L + V);
 
           vec2 uv = vUv * uUvScaleScroll.xy + uUvScaleScroll.zw;
-          vec3 texSample = mix(vec3(1.0), texture2D(uTex, uv).rgb, clamp(uMatParams.w, 0.0, 1.0));
+          vec3 texSample = mix(vec3(1.0), pow(max(texture2D(uTex, uv).rgb, vec3(0.001)), vec3(2.2)), clamp(uMatParams.w, 0.0, 1.0));
 
           // Organic procedural micro-grain for untextured dirt berms, bark & meadow foliage
           float grainA = sin(vWorldPos.x * 13.7 + cos(vWorldPos.z * 9.3)) * cos(vWorldPos.z * 14.1);
           float grainB = sin(vWorldPos.x * 37.0 - vWorldPos.z * 29.0);
           float terrainMask = 1.0 - clamp(abs(vWorldPos.y + 0.12) * 2.5, 0.0, 1.0);
-          float microVar = (grainA * 0.048 + grainB * 0.028) * (1.0 - uMatParams.w * 0.65) * (0.40 + 0.60 * terrainMask);
+          float microVar = (grainA * 0.044 + grainB * 0.024) * (1.0 - uMatParams.w * 0.65) * (0.40 + 0.60 * terrainMask);
 
-          vec3 albedo = clamp(uColor.rgb * texSample + vec3(microVar), 0.0, 1.0);
+          vec3 baseLinear = pow(max(uColor.rgb, vec3(0.001)), vec3(2.2));
+          vec3 albedo = clamp(baseLinear * texSample + vec3(microVar), 0.0, 1.0);
           float metallic = clamp(uMatParams.x, 0.0, 1.0);
-          float rough = clamp(uMatParams.y, 0.08, 0.96);
-          float clearcoat = clamp(uMatParams.z, 0.0, 1.0);
+          float isWet = step(2.5, uWeatherMode);
+          float wetRoadBoost = isWet * terrainMask * 0.55;
+          float rough = clamp(uMatParams.y - wetRoadBoost * 0.52, 0.08, 0.96);
+          float clearcoat = clamp(uMatParams.z + wetRoadBoost * 0.65, 0.0, 1.0);
 
           float NdotL = max(dot(N, L), 0.0);
           float NdotV = max(dot(N, V), 0.001);
@@ -302,39 +318,63 @@ private class GravelVoltGlRenderer(
           float G = (NdotV / (NdotV * (1.0 - k) + k)) * (NdotL / (NdotL * (1.0 - k) + k));
           vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 0.002);
 
-          // Dual-layer automotive clearcoat glint for painted PEV body panels & water
-          float Dcoat = ggxD(NdotH, 0.11);
+          // Dual-layer automotive clearcoat glint for painted PEV body panels & wet gravel
+          float Dcoat = ggxD(NdotH, 0.10);
           float Fcoat = 0.04 + 0.96 * pow(1.0 - VdotH, 5.0);
-          vec3 coatSpec = vec3(0.28 * clearcoat * Dcoat * Fcoat);
+          vec3 coatSpec = vec3(0.32 * clearcoat * Dcoat * Fcoat);
 
-          // Golden-hour sunlight + sky/earth hemisphere IBL reflection
-          vec3 sunRad = vec3(1.52, 1.32, 1.04);
+          // Time-of-Day & Weather Lighting Rig (Golden Hour / High Noon / Dusk Neon / Wet Gravel)
+          vec3 sunRad = vec3(1.85, 1.54, 1.16);
+          vec3 skyAmb = vec3(0.42, 0.58, 0.84);
+          vec3 groundAmb = vec3(0.22, 0.17, 0.13);
+          vec3 fogLow = vec3(0.84, 0.63, 0.43);
+          vec3 fogHigh = vec3(0.30, 0.53, 0.78);
+          if (uWeatherMode > 0.5 && uWeatherMode < 1.5) {
+            sunRad = vec3(2.15, 2.08, 1.96);
+            skyAmb = vec3(0.56, 0.72, 0.92);
+            groundAmb = vec3(0.26, 0.24, 0.20);
+            fogLow = vec3(0.76, 0.84, 0.92);
+            fogHigh = vec3(0.36, 0.62, 0.88);
+          } else if (uWeatherMode >= 1.5 && uWeatherMode < 2.5) {
+            sunRad = vec3(0.65, 0.78, 1.35);
+            skyAmb = vec3(0.16, 0.24, 0.44);
+            groundAmb = vec3(0.08, 0.10, 0.16);
+            fogLow = vec3(0.14, 0.18, 0.30);
+            fogHigh = vec3(0.06, 0.09, 0.18);
+          } else if (uWeatherMode >= 2.5) {
+            sunRad = vec3(1.20, 1.28, 1.38);
+            skyAmb = vec3(0.34, 0.42, 0.54);
+            groundAmb = vec3(0.14, 0.15, 0.17);
+            fogLow = vec3(0.52, 0.58, 0.66);
+            fogHigh = vec3(0.30, 0.38, 0.48);
+          }
+
           vec3 kD = (1.0 - F) * (1.0 - metallic);
           vec3 direct = (kD * albedo / PI_VAL + spec) * sunRad * NdotL + coatSpec * sunRad * NdotL;
 
           float hemi = 0.5 + 0.5 * N.y;
-          vec3 groundAmb = vec3(0.26, 0.21, 0.16);
-          vec3 skyAmb = vec3(0.46, 0.62, 0.84);
-          vec3 ambientDiff = albedo * mix(groundAmb, skyAmb, hemi) * (1.0 - metallic * 0.55) * 0.72;
+          vec3 ambientDiff = albedo * mix(groundAmb, skyAmb, hemi) * (1.0 - metallic * 0.55) * 0.82;
 
-          // Procedural Golden-Hour Environment Reflection (sky dome + warm sun horizon band)
+          // Procedural Environment Reflection + Grazing Fresnel Rim
           vec3 R = reflect(-V, N);
           float horizonBand = exp(-abs(R.y) * 5.0);
-          vec3 envColor = mix(vec3(0.20, 0.17, 0.14), vec3(0.45, 0.68, 0.96), clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
-          envColor += vec3(0.95, 0.68, 0.36) * horizonBand * 0.55;
+          vec3 envColor = mix(groundAmb, skyAmb, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+          envColor += sunRad * horizonBand * 0.42;
+          float fresnelRim = pow(1.0 - NdotV, 4.0);
           float specFade = pow(1.0 - rough, 1.8);
-          vec3 envSpec = envColor * (F0 + (1.0 - F0) * pow(1.0 - NdotV, 4.0)) * specFade * (0.35 + 0.65 * metallic + 0.45 * clearcoat);
+          vec3 envSpec = envColor * (F0 + (1.0 - F0) * fresnelRim) * specFade * (0.40 + 0.70 * metallic + 0.52 * clearcoat);
 
           vec3 hdr = direct + ambientDiff + envSpec;
-          vec3 lit = acesToneMap(hdr * 1.15);
+          vec3 mapped = acesToneMap(hdr * 1.18);
+          vec3 lit = pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
 
           // Emissive optics, sun disc, voltage cells & solar orbs
-          lit = mix(lit, clamp(albedo * 1.42, 0.0, 1.0), clamp(uEmissive, 0.0, 1.0));
+          lit = mix(lit, clamp(uColor.rgb * 1.36, 0.0, 1.0), clamp(uEmissive, 0.0, 1.0));
 
-          // Atmospheric golden-hour distance scattering
+          // Atmospheric distance scattering
           float distFog = clamp((-vWorldPos.z - 18.0) / 58.0, 0.0, 0.80);
           float horizonBlend = clamp((vWorldPos.y + 1.0) / 14.0, 0.0, 1.0);
-          vec3 horizonFog = mix(vec3(0.84, 0.63, 0.43), vec3(0.30, 0.53, 0.78), horizonBlend);
+          vec3 horizonFog = mix(fogLow, fogHigh, horizonBlend);
           gl_FragColor = vec4(mix(lit, horizonFog, distFog * (1.0 - clamp(uEmissive, 0.0, 1.0) * 0.72)), uColor.a);
         }
         """.trimIndent()
@@ -355,6 +395,7 @@ private class GravelVoltGlRenderer(
       uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
       uMatParamsLoc = GLES20.glGetUniformLocation(programId, "uMatParams")
       uUvScaleScrollLoc = GLES20.glGetUniformLocation(programId, "uUvScaleScroll")
+      uWeatherModeLoc = GLES20.glGetUniformLocation(programId, "uWeatherMode")
       uTexLoc = GLES20.glGetUniformLocation(programId, "uTex")
       aPosLoc = GLES20.glGetAttribLocation(programId, "aPos")
       aNormLoc = GLES20.glGetAttribLocation(programId, "aNorm")
@@ -363,10 +404,10 @@ private class GravelVoltGlRenderer(
       uploadProceduralTextures()
 
       buildCubeMesh()
-      buildCylinderMesh(24)
-      buildUprightCylinderMesh(20)
-      buildConeMesh(22)
-      buildSphereMesh(12, 18)
+      buildCylinderMesh(36)
+      buildUprightCylinderMesh(28)
+      buildConeMesh(28)
+      buildSphereMesh(18, 24)
     }
   }
 
@@ -375,20 +416,20 @@ private class GravelVoltGlRenderer(
       Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(AndroidColor.WHITE) },
       repeat = true,
     )
-    dirtRoadTexId = uploadBitmapTex(buildDirtGravelRoadBitmap(256), repeat = true)
+    dirtRoadTexId = uploadBitmapTex(buildDirtGravelRoadBitmap(1024), repeat = true)
 
     vehicleTextures.clear()
-    vehicleTextures[PevPbrMaterialId.CARBON_WEAVE] = uploadBitmapTex(buildCarbonBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.BRUSHED_METAL] = uploadBitmapTex(buildBrushedMetalBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.TIRE_RUBBER] = uploadBitmapTex(buildTireTreadBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.BATTERY_PACK] = uploadBitmapTex(buildBatteryPackBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.BRAKE_ROTOR] = uploadBitmapTex(buildBrakeRotorBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.QUILTED_LEATHER] = uploadBitmapTex(buildQuiltedSeatBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.TFT_SCREEN] = uploadBitmapTex(buildTftDashBitmap(128), repeat = false)
-    vehicleTextures[PevPbrMaterialId.RACING_LIVERY] = uploadBitmapTex(buildMetallicFlakeBitmap(128), repeat = true)
-    vehicleTextures[PevPbrMaterialId.HEADLIGHT_OPTIC] = uploadBitmapTex(buildHeadlightOpticBitmap(128), repeat = false)
-    vehicleTextures[PevPbrMaterialId.TAILLIGHT_OPTIC] = uploadBitmapTex(buildTaillightOpticBitmap(128), repeat = false)
-    vehicleTextures[PevPbrMaterialId.AMBER_SIGNAL_OPTIC] = uploadBitmapTex(buildAmberOpticBitmap(128), repeat = false)
+    vehicleTextures[PevPbrMaterialId.CARBON_WEAVE] = uploadBitmapTex(buildCarbonBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.BRUSHED_METAL] = uploadBitmapTex(buildBrushedMetalBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.TIRE_RUBBER] = uploadBitmapTex(buildTireTreadBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.BATTERY_PACK] = uploadBitmapTex(buildBatteryPackBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.BRAKE_ROTOR] = uploadBitmapTex(buildBrakeRotorBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.QUILTED_LEATHER] = uploadBitmapTex(buildQuiltedSeatBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.TFT_SCREEN] = uploadBitmapTex(buildTftDashBitmap(512), repeat = false)
+    vehicleTextures[PevPbrMaterialId.RACING_LIVERY] = uploadBitmapTex(buildMetallicFlakeBitmap(512), repeat = true)
+    vehicleTextures[PevPbrMaterialId.HEADLIGHT_OPTIC] = uploadBitmapTex(buildHeadlightOpticBitmap(512), repeat = false)
+    vehicleTextures[PevPbrMaterialId.TAILLIGHT_OPTIC] = uploadBitmapTex(buildTaillightOpticBitmap(512), repeat = false)
+    vehicleTextures[PevPbrMaterialId.AMBER_SIGNAL_OPTIC] = uploadBitmapTex(buildAmberOpticBitmap(512), repeat = false)
     vehicleTextures[PevPbrMaterialId.DYNO_FLOOR] = dirtRoadTexId
   }
 
@@ -402,6 +443,9 @@ private class GravelVoltGlRenderer(
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+    if (supportsAnisotropy && maxAnisotropy > 1f) {
+      GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D, 0x84FE, maxAnisotropy) // GL_TEXTURE_MAX_ANISOTROPY_EXT
+    }
     GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
     GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
     bmp.recycle()
@@ -622,8 +666,15 @@ private class GravelVoltGlRenderer(
     val camZ = 5.4f
     Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, laneX * 0.55f, 0.95f, -18.0f, 0f, 1f, 0f)
 
-    // Warm golden-hour sun angle
-    GLES20.glUniform3f(uLightDirLoc, -0.38f, 0.78f, 0.48f)
+    // Warm golden-hour / dynamic weather sun angle + weather uniform
+    val wm = state.timeWeatherMode.coerceIn(0, 3)
+    if (uWeatherModeLoc >= 0) GLES20.glUniform1f(uWeatherModeLoc, wm.toFloat())
+    when (wm) {
+      1 -> GLES20.glUniform3f(uLightDirLoc, 0.15f, 0.96f, 0.24f) // High Noon
+      2 -> GLES20.glUniform3f(uLightDirLoc, -0.52f, 0.42f, -0.74f) // Dusk Neon
+      3 -> GLES20.glUniform3f(uLightDirLoc, 0.25f, 0.85f, 0.46f) // Wet Gravel
+      else -> GLES20.glUniform3f(uLightDirLoc, -0.38f, 0.78f, 0.48f) // Golden Hour
+    }
     GLES20.glUniform3f(uCamPosLoc, camX, camY, camZ)
 
     // =========================================================================
@@ -763,7 +814,8 @@ private class GravelVoltGlRenderer(
       val ex = item.lane * 2.15f
       val ez = -58f + item.z * 58f
       when (item.kindCode) {
-        0 -> { // ROLLED ROUND HAY BALE WITH TWINE BINDINGS
+        0 -> { // ROLLED ROUND HAY BALE WITH TWINE BINDINGS + SOFT CONTACT SHADOW
+          drawSphere(ex, -0.055f, ez, 1.38f, 0.02f, 1.32f, 0.08f, 0.06f, 0.04f, 0.52f, 0f, roughness = 0.95f)
           drawPartRotated(ex, 0.52f, ez, 1.18f, 1.04f, 1.04f, 0f, 0f, 0.85f, 0.66f, 0.22f, 0.04f, isCyl = true, roughness = 0.92f)
           drawPartRotated(ex, 0.52f, ez, 1.22f, 0.56f, 0.56f, 0f, 0f, 0.72f, 0.53f, 0.16f, 0.02f, isCyl = true, roughness = 0.94f)
           drawPartRotated(ex - 0.34f, 0.52f, ez, 0.06f, 1.07f, 1.07f, 0f, 0f, 0.52f, 0.36f, 0.14f, 0.02f, isCyl = true, roughness = 0.90f)
@@ -776,7 +828,8 @@ private class GravelVoltGlRenderer(
           drawSphere(ex - 0.88f, 0.12f, ez + 0.35f, 0.46f, 0.28f, 0.42f, 0.45f, 0.48f, 0.50f, 1f, 0f, roughness = 0.78f)
           drawSphere(ex + 0.86f, 0.14f, ez - 0.30f, 0.52f, 0.32f, 0.44f, 0.42f, 0.46f, 0.48f, 1f, 0f, roughness = 0.78f)
         }
-        2 -> { // GLOSSY CLEARCOAT RURAL FARM TRACTOR WITH LUGGED WHEELS
+        2 -> { // GLOSSY CLEARCOAT RURAL FARM TRACTOR WITH LUGGED WHEELS + CONTACT SHADOW
+          drawSphere(ex, -0.055f, ez, 1.65f, 0.02f, 2.25f, 0.06f, 0.05f, 0.04f, 0.58f, 0f, roughness = 0.95f)
           drawSphere(ex, 0.74f, ez + 0.28f, 0.96f, 0.72f, 1.25f, 0.14f, 0.62f, 0.20f, 1f, 0.06f, metallic = 0.35f, roughness = 0.24f, clearcoat = 0.85f)
           drawBox(ex, 1.38f, ez - 0.28f, 1.02f, 0.78f, 0.92f, 0.14f, 0.56f, 0.18f, 1f, 0.05f, metallic = 0.30f, roughness = 0.26f, clearcoat = 0.80f)
           drawBox(ex, 1.82f, ez - 0.28f, 1.14f, 0.12f, 1.04f, 0.94f, 0.82f, 0.18f, 1f, 0.14f, metallic = 0.20f, roughness = 0.28f, clearcoat = 0.65f)
@@ -1279,6 +1332,7 @@ internal fun GravelVoltGlViewport(
   wheelSpinDeg: Float,
   intersectionZs: FloatArray,
   entities: List<GameEntityRenderItem>,
+  timeWeatherMode: Int = 0,
   onAssetStateChanged: (Pev3dAssetLoadState) -> Unit,
   onBackendReady: (String) -> Unit,
   modifier: Modifier = Modifier,
@@ -1296,6 +1350,7 @@ internal fun GravelVoltGlViewport(
   state.wheelSpinDeg = wheelSpinDeg
   state.intersectionZs = intersectionZs
   state.entities = entities
+  state.timeWeatherMode = timeWeatherMode
   state.onAssetStateChanged = onAssetStateChanged
   state.onBackendReady = onBackendReady
 

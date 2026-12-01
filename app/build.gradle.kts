@@ -15,8 +15,8 @@ android {
     applicationId = "com.aistudio.volttrail.kqrmvx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 78
-    versionName = "78.0"
+    versionCode = 79
+    versionName = "79.0"
 
     buildConfigField("Boolean", "LEGAL_COMPLIANCE_MODE", "true")
 
@@ -81,6 +81,11 @@ android {
   lint {
     checkReleaseBuilds = false
     abortOnError = false
+  }
+  packaging {
+    jniLibs {
+      useLegacyPackaging = false
+    }
   }
   dependenciesInfo {
     includeInApk = false

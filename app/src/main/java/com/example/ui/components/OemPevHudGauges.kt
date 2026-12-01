@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -382,14 +383,29 @@ fun S866LcdHud(
               .clip(RoundedCornerShape(6.dp))
               .background(Brush.verticalGradient(listOf(glassTop, glassBot)))
               .border(1.5.dp, Color(0xFF2B3E2A), RoundedCornerShape(6.dp))
-              .drawBehind {
+              .drawWithContent {
+                drawContent()
                 val glare = Path().apply {
                   moveTo(0f, 0f)
-                  lineTo(size.width * 0.42f, 0f)
-                  lineTo(0f, size.height * 0.58f)
+                  lineTo(size.width * 0.44f, 0f)
+                  lineTo(size.width * 0.08f, size.height)
+                  lineTo(0f, size.height * 0.62f)
                   close()
                 }
-                drawPath(glare, Color.White.copy(alpha = 0.055f))
+                drawPath(
+                  glare,
+                  Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.095f), Color.Transparent),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width * 0.4f, size.height * 0.6f),
+                  ),
+                )
+                drawLine(
+                  color = Color.Black.copy(alpha = 0.55f),
+                  start = Offset(0f, 1.dp.toPx()),
+                  end = Offset(size.width, 1.dp.toPx()),
+                  strokeWidth = 2.dp.toPx(),
+                )
               }
               .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.SpaceBetween,

@@ -83,6 +83,7 @@ function parseBrandAndModel(modelName, variant, blueprintType) {
     ['NOSFET', 'NOSFET'], ['BEGODE', 'BEGODE'],
     ['FLITEBOARD', 'FLITEBOARD'], ['LIFT4', 'LIFT FOILS'], ['LIFT ', 'LIFT FOILS'],
     ['WAYDOO', 'WAYDOO'],
+    ['ISINWHEEL', 'ISINWHEEL'], ['ENGWE', 'ENGWE'],
   ];
 
   let brand = '';
@@ -141,41 +142,41 @@ function parseBrandAndModel(modelName, variant, blueprintType) {
   return { brand, sub, tireBrand, tireModel, forkBrand };
 }
 
-function getSharedTextures(THREE) {
+function getSharedTextures(THREE, maxAniso = 16) {
   if (_sharedTexCache.has(THREE)) return _sharedTexCache.get(THREE);
+  const aniso = Math.max(1, Math.min(16, Number(maxAniso) || 16));
 
-  // 1. Cross-drilled stainless wavy brake rotor texture (512px)
-  const rc = makeCanvas(512, 512);
+  // 1. Cross-drilled stainless wavy floating brake rotor texture (2048x2048)
+  const rc = makeCanvas(2048, 2048);
   const rctx = rc.getContext('2d');
-  rctx.clearRect(0, 0, 512, 512);
-  rctx.translate(256, 256);
-  // Outer braking track with brushed concentric rings
+  rctx.clearRect(0, 0, 2048, 2048);
+  rctx.translate(1024, 1024);
+  rctx.scale(4, 4);
   const grad = rctx.createRadialGradient(0, 0, 148, 0, 0, 246);
-  grad.addColorStop(0, '#a3aebc');
-  grad.addColorStop(0.25, '#e2e8f0');
+  grad.addColorStop(0, '#9aa6b5');
+  grad.addColorStop(0.25, '#e6ecf3');
   grad.addColorStop(0.55, '#cbd5e1');
-  grad.addColorStop(0.82, '#e8eef5');
-  grad.addColorStop(1, '#94a3b8');
+  grad.addColorStop(0.82, '#eef3f8');
+  grad.addColorStop(1, '#8c99ab');
   rctx.beginPath();
   rctx.arc(0, 0, 246, 0, Math.PI * 2);
   rctx.arc(0, 0, 154, 0, Math.PI * 2, true);
   rctx.fillStyle = grad;
   rctx.fill();
-  // Brushed wear striations
-  rctx.strokeStyle = 'rgba(15,23,42,0.14)';
-  rctx.lineWidth = 1.2;
-  for (let r = 160; r < 244; r += 3.5) {
+  // Micro-machined concentric rotor pad wear striations
+  rctx.strokeStyle = 'rgba(15,23,42,0.16)';
+  rctx.lineWidth = 0.7;
+  for (let r = 158; r < 245; r += 1.6) {
     rctx.beginPath();
     rctx.arc(0, 0, r, 0, Math.PI * 2);
     rctx.stroke();
   }
   // Floating inner anodized spider arms
-  rctx.fillStyle = '#242933';
+  rctx.fillStyle = '#20252f';
   rctx.beginPath();
   rctx.arc(0, 0, 158, 0, Math.PI * 2);
   rctx.arc(0, 0, 56, 0, Math.PI * 2, true);
   rctx.fill();
-  // Cutouts in spider
   rctx.globalCompositeOperation = 'destination-out';
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -191,13 +192,13 @@ function getSharedTextures(THREE) {
     rctx.restore();
   }
   // Cross-drilled vents + cooling slots on steel ring
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2;
     for (let j = 0; j < 3; j++) {
-      const r = 172 + j * 24;
-      const aOff = a + j * 0.055;
+      const r = 170 + j * 24;
+      const aOff = a + j * 0.048;
       rctx.beginPath();
-      rctx.arc(Math.cos(aOff) * r, Math.sin(aOff) * r, 5.2, 0, Math.PI * 2);
+      rctx.arc(Math.cos(aOff) * r, Math.sin(aOff) * r, 4.6, 0, Math.PI * 2);
       rctx.fill();
     }
   }
@@ -209,207 +210,241 @@ function getSharedTextures(THREE) {
     const y = Math.sin(a) * 155;
     rctx.fillStyle = '#d4af37';
     rctx.beginPath();
-    rctx.arc(x, y, 10, 0, Math.PI * 2);
+    rctx.arc(x, y, 10.5, 0, Math.PI * 2);
     rctx.fill();
-    rctx.fillStyle = '#1e293b';
+    rctx.fillStyle = '#111827';
     rctx.beginPath();
-    rctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    rctx.arc(x, y, 4.6, 0, Math.PI * 2);
     rctx.fill();
   }
   const rotorMap = new THREE.CanvasTexture(rc);
   rotorMap.colorSpace = THREE.SRGBColorSpace;
-  rotorMap.anisotropy = 8;
+  rotorMap.anisotropy = aniso;
 
-  // 2. 3K Twill Carbon Fiber (512px albedo + bump)
-  const cc = makeCanvas(256, 256);
+  // 2. 3K Twill Carbon Fiber (2048x2048 crisp weave)
+  const cc = makeCanvas(2048, 2048);
   const cctx = cc.getContext('2d');
-  cctx.fillStyle = '#12151a';
-  cctx.fillRect(0, 0, 256, 256);
-  const step = 16;
-  for (let y = 0; y < 256; y += step) {
-    for (let x = 0; x < 256; x += step) {
+  cctx.fillStyle = '#0f1217';
+  cctx.fillRect(0, 0, 2048, 2048);
+  const step = 32;
+  for (let y = 0; y < 2048; y += step) {
+    for (let x = 0; x < 2048; x += step) {
       const phase = ((x / step + y / step) % 4 + 4) % 4;
       const g1 = cctx.createLinearGradient(x, y, x + step, y + step);
       if (phase < 2) {
-        g1.addColorStop(0, '#2c3340');
-        g1.addColorStop(0.5, '#191d24');
-        g1.addColorStop(1, '#0e1116');
+        g1.addColorStop(0, '#323a49');
+        g1.addColorStop(0.5, '#191e26');
+        g1.addColorStop(1, '#0b0e13');
       } else {
-        g1.addColorStop(0, '#0f1217');
-        g1.addColorStop(0.5, '#252b36');
-        g1.addColorStop(1, '#12161d');
+        g1.addColorStop(0, '#0d1016');
+        g1.addColorStop(0.5, '#29303d');
+        g1.addColorStop(1, '#10141b');
       }
       cctx.fillStyle = g1;
-      cctx.fillRect(x, y, step - 1, step - 1);
+      cctx.fillRect(x, y, step - 2, step - 2);
     }
   }
   const carbonMap = new THREE.CanvasTexture(cc);
   carbonMap.colorSpace = THREE.SRGBColorSpace;
   carbonMap.wrapS = carbonMap.wrapT = THREE.RepeatWrapping;
-  carbonMap.repeat.set(8, 8);
-  carbonMap.anisotropy = 8;
+  carbonMap.repeat.set(6, 6);
+  carbonMap.anisotropy = aniso;
 
-  // 3. Stitched / Ribbed Motorcycle & E-Bike Saddle Bump + Leather Grain (512px)
-  const sc = makeCanvas(512, 512);
+  // 3. Stitched / Ribbed Motorcycle & E-Bike Saddle Bump + Leather Grain (2048x2048)
+  const sc = makeCanvas(2048, 2048);
   const sctx = sc.getContext('2d');
   sctx.fillStyle = '#787878';
-  sctx.fillRect(0, 0, 512, 512);
-  // Subtle leather pebble grain
-  for (let i = 0; i < 6500; i++) {
-    const gx = (i * 197) % 512;
-    const gy = (i * 353) % 512;
-    const v = 104 + ((i * 29) % 36);
+  sctx.fillRect(0, 0, 2048, 2048);
+  for (let i = 0; i < 36000; i++) {
+    const gx = (i * 499) % 2048;
+    const gy = (i * 887) % 2048;
+    const v = 98 + ((i * 29) % 44);
     sctx.fillStyle = `rgb(${v},${v},${v})`;
-    sctx.fillRect(gx, gy, 3, 3);
+    sctx.fillRect(gx, gy, 5, 5);
   }
-  // Ribbed gripper traction bars across saddle
-  for (let y = 24; y < 512; y += 36) {
-    const rg = sctx.createLinearGradient(0, y - 6, 0, y + 6);
-    rg.addColorStop(0, '#444');
-    rg.addColorStop(0.5, '#d0d0d0');
-    rg.addColorStop(1, '#444');
+  for (let y = 80; y < 2048; y += 140) {
+    const rg = sctx.createLinearGradient(0, y - 24, 0, y + 24);
+    rg.addColorStop(0, '#3c3c3c');
+    rg.addColorStop(0.5, '#d8d8d8');
+    rg.addColorStop(1, '#3c3c3c');
     sctx.fillStyle = rg;
-    sctx.fillRect(0, y - 5, 512, 10);
+    sctx.fillRect(0, y - 20, 2048, 40);
   }
-  // Side double-stitch seam lines
-  sctx.strokeStyle = '#ececec';
-  sctx.lineWidth = 2.5;
-  sctx.setLineDash([8, 6]);
+  sctx.strokeStyle = '#f1f5f9';
+  sctx.lineWidth = 8;
+  sctx.setLineDash([28, 20]);
   sctx.beginPath();
-  sctx.moveTo(42, 0); sctx.lineTo(42, 512);
-  sctx.moveTo(470, 0); sctx.lineTo(470, 512);
+  sctx.moveTo(160, 0); sctx.lineTo(160, 2048);
+  sctx.moveTo(1888, 0); sctx.lineTo(1888, 2048);
   sctx.stroke();
   const seatBump = new THREE.CanvasTexture(sc);
   seatBump.wrapS = seatBump.wrapT = THREE.RepeatWrapping;
   seatBump.repeat.set(1, 2);
+  seatBump.anisotropy = aniso;
 
-  // 4. Rich Walnut Wood Grain (for Onyx RCR & cafe tanks, 512px)
-  const wc = makeCanvas(512, 512);
+  // 4. Rich Walnut Wood Grain (for Onyx RCR & cafe tanks, 1024x1024)
+  const wc = makeCanvas(1024, 1024);
   const wctx = wc.getContext('2d');
-  const wGrad = wctx.createLinearGradient(0, 0, 512, 0);
+  const wGrad = wctx.createLinearGradient(0, 0, 1024, 0);
   wGrad.addColorStop(0, '#5c3419');
   wGrad.addColorStop(0.3, '#7b4826');
   wGrad.addColorStop(0.55, '#4d2a13');
   wGrad.addColorStop(0.8, '#824e2b');
   wGrad.addColorStop(1, '#583117');
   wctx.fillStyle = wGrad;
-  wctx.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 2.5) {
-    wctx.strokeStyle = y % 7 === 0 ? 'rgba(30,14,5,0.42)' : 'rgba(165,105,60,0.16)';
-    wctx.lineWidth = 1.6;
+  wctx.fillRect(0, 0, 1024, 1024);
+  for (let y = 0; y < 1024; y += 3) {
+    wctx.strokeStyle = y % 9 === 0 ? 'rgba(30,14,5,0.44)' : 'rgba(165,105,60,0.18)';
+    wctx.lineWidth = 2.0;
     wctx.beginPath();
     wctx.moveTo(0, y);
-    for (let x = 0; x <= 512; x += 32) {
-      wctx.lineTo(x, y + Math.sin(x * 0.018 + y * 0.05) * 4.5);
+    for (let x = 0; x <= 1024; x += 32) {
+      wctx.lineTo(x, y + Math.sin(x * 0.012 + y * 0.03) * 7.5);
     }
     wctx.stroke();
   }
   const woodMap = new THREE.CanvasTexture(wc);
   woodMap.colorSpace = THREE.SRGBColorSpace;
   woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
-  woodMap.anisotropy = 8;
+  woodMap.anisotropy = aniso;
 
-  // 5. Realistic Tire Tread Bump Map (512px)
-  const tc = makeCanvas(512, 512);
+  // 5. Vulcanized Knobby Tire Tread + Rubber Micro-Grain Bump Map (2048x2048)
+  const tc = makeCanvas(2048, 2048);
   const tctx = tc.getContext('2d');
-  tctx.fillStyle = '#383838';
-  tctx.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 32) {
-    tctx.fillStyle = '#dadada';
-    // Center directional chevron lugs
+  tctx.fillStyle = '#363636';
+  tctx.fillRect(0, 0, 2048, 2048);
+  // Subtle vulcanized rubber micro-stipple
+  for (let i = 0; i < 24000; i++) {
+    const rx = (i * 613) % 2048;
+    const ry = (i * 947) % 2048;
+    const rv = 46 + ((i * 17) % 24);
+    tctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    tctx.fillRect(rx, ry, 4, 4);
+  }
+  for (let y = 0; y < 2048; y += 128) {
+    tctx.fillStyle = '#dedede';
     tctx.beginPath();
-    tctx.moveTo(190, y + 6);
-    tctx.lineTo(256, y + 2);
-    tctx.lineTo(322, y + 6);
-    tctx.lineTo(314, y + 22);
-    tctx.lineTo(256, y + 18);
-    tctx.lineTo(198, y + 22);
+    tctx.moveTo(760, y + 24);
+    tctx.lineTo(1024, y + 8);
+    tctx.lineTo(1288, y + 24);
+    tctx.lineTo(1256, y + 88);
+    tctx.lineTo(1024, y + 72);
+    tctx.lineTo(792, y + 88);
     tctx.closePath();
     tctx.fill();
+    // Molded sipes inside tread blocks
+    tctx.strokeStyle = '#383838';
+    tctx.lineWidth = 6;
+    tctx.beginPath();
+    tctx.moveTo(860, y + 48);
+    tctx.lineTo(1188, y + 48);
+    tctx.stroke();
     // Outer shoulder blocks
-    tctx.fillRect(46, y + 4, 96, 20);
-    tctx.fillRect(370, y + 14, 96, 20);
+    tctx.fillStyle = '#d4d4d4';
+    tctx.fillRect(184, y + 16, 384, 80);
+    tctx.fillRect(1480, y + 56, 384, 80);
   }
   const tireBump = new THREE.CanvasTexture(tc);
   tireBump.wrapS = tireBump.wrapT = THREE.RepeatWrapping;
   tireBump.repeat.set(1, 14);
+  tireBump.anisotropy = aniso;
 
-  // 6. Brushed CNC Billet Aluminum & Heatsink Cooling Fins Bump (512px)
-  const bc = makeCanvas(256, 256);
+  // 6. Brushed CNC Billet Aluminum & Heatsink Cooling Fins Bump (2048x2048)
+  const bc = makeCanvas(2048, 2048);
   const bctx = bc.getContext('2d');
   bctx.fillStyle = '#808080';
-  bctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y++) {
-    const shade = 114 + ((y * 37) % 28);
+  bctx.fillRect(0, 0, 2048, 2048);
+  for (let y = 0; y < 2048; y += 2) {
+    const shade = 110 + ((y * 37) % 36);
     bctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-    bctx.fillRect(0, y, 256, 1);
+    bctx.fillRect(0, y, 2048, 2);
   }
   const brushedMetalBump = new THREE.CanvasTexture(bc);
   brushedMetalBump.wrapS = brushedMetalBump.wrapT = THREE.RepeatWrapping;
   brushedMetalBump.repeat.set(3, 3);
+  brushedMetalBump.anisotropy = aniso;
 
-  const hc = makeCanvas(256, 256);
+  const hc = makeCanvas(1024, 1024);
   const hctx = hc.getContext('2d');
-  hctx.fillStyle = '#303030';
-  hctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 14) {
-    hctx.fillStyle = '#dcdcdc';
-    hctx.fillRect(0, y, 256, 6);
+  hctx.fillStyle = '#282828';
+  hctx.fillRect(0, 0, 1024, 1024);
+  for (let y = 0; y < 1024; y += 36) {
+    const fg = hctx.createLinearGradient(0, y, 0, y + 20);
+    fg.addColorStop(0, '#505050');
+    fg.addColorStop(0.5, '#eaeaea');
+    fg.addColorStop(1, '#404040');
+    hctx.fillStyle = fg;
+    hctx.fillRect(0, y, 1024, 18);
   }
   const heatsinkBump = new THREE.CanvasTexture(hc);
   heatsinkBump.wrapS = heatsinkBump.wrapT = THREE.RepeatWrapping;
   heatsinkBump.repeat.set(2, 2);
+  heatsinkBump.anisotropy = aniso;
 
-  // 7. Diamond-Plate / Sandpaper Scooter Deck Grip Tape (512px)
-  const gc = makeCanvas(512, 256);
+  // 7. Diamond-Plate / Sandpaper Scooter Deck Grip Tape (1024x512)
+  const gc = makeCanvas(1024, 512);
   const gctx = gc.getContext('2d');
-  gctx.fillStyle = '#15181d';
-  gctx.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 8000; i++) {
-    const x = (i * 193) % 512;
-    const y = (i * 97) % 256;
-    const v = 18 + (i % 26);
+  gctx.fillStyle = '#14171c';
+  gctx.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 20000; i++) {
+    const x = (i * 389) % 1024;
+    const y = (i * 197) % 512;
+    const v = 16 + (i % 30);
     gctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
     gctx.fillRect(x, y, 2, 2);
   }
-  // Subtle molded rubber chevron channels
-  gctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  gctx.lineWidth = 4;
-  for (let x = 28; x < 490; x += 42) {
+  gctx.strokeStyle = 'rgba(255,255,255,0.09)';
+  gctx.lineWidth = 7;
+  for (let x = 56; x < 980; x += 84) {
     gctx.beginPath();
-    gctx.moveTo(x, 22);
-    gctx.lineTo(x + 18, 128);
-    gctx.lineTo(x, 234);
+    gctx.moveTo(x, 44);
+    gctx.lineTo(x + 36, 256);
+    gctx.lineTo(x, 468);
     gctx.stroke();
   }
   const gripMap = new THREE.CanvasTexture(gc);
   gripMap.colorSpace = THREE.SRGBColorSpace;
-  gripMap.anisotropy = 8;
+  gripMap.anisotropy = aniso;
 
-  // 8. Realistic Backlit Color TFT Speedometer Display (256x160)
-  const dc = makeCanvas(256, 160);
+  // 8. Realistic Backlit Color TFT Speedometer Display (512x320)
+  const dc = makeCanvas(512, 320);
   const dctx = dc.getContext('2d');
-  dctx.fillStyle = '#060a12';
-  dctx.fillRect(0, 0, 256, 160);
+  dctx.fillStyle = '#050912';
+  dctx.fillRect(0, 0, 512, 320);
   dctx.strokeStyle = '#38bdf8';
-  dctx.lineWidth = 3;
-  dctx.strokeRect(6, 6, 244, 148);
-  // Top status bar
+  dctx.lineWidth = 6;
+  dctx.strokeRect(12, 12, 488, 296);
   dctx.fillStyle = '#22c55e';
-  dctx.fillRect(18, 16, 64, 14);
+  dctx.fillRect(36, 32, 128, 28);
   dctx.fillStyle = '#e2e8f0';
-  dctx.font = 'bold 14px sans-serif';
-  dctx.fillText('98%  74.2V', 92, 28);
-  // Big speed readout
+  dctx.font = 'bold 28px sans-serif';
+  dctx.fillText('98%  74.2V', 184, 56);
   dctx.fillStyle = '#ffffff';
-  dctx.font = '900 62px sans-serif';
+  dctx.font = '900 124px sans-serif';
   dctx.textAlign = 'center';
-  dctx.fillText('00', 128, 102);
+  dctx.fillText('00', 256, 204);
   dctx.fillStyle = '#38bdf8';
-  dctx.font = 'bold 15px sans-serif';
-  dctx.fillText('SPORT MODE • MPH', 128, 132);
+  dctx.font = 'bold 30px sans-serif';
+  dctx.fillText('SPORT MODE • MPH', 256, 264);
   const tftMap = new THREE.CanvasTexture(dc);
   tftMap.colorSpace = THREE.SRGBColorSpace;
+  tftMap.anisotropy = aniso;
+
+  // 9. High-RPM Spoke/Rotor Radial Motion-Blur Ring Texture (512x512 alpha)
+  const mbc = makeCanvas(512, 512);
+  const mbctx = mbc.getContext('2d');
+  mbctx.clearRect(0, 0, 512, 512);
+  mbctx.translate(256, 256);
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    mbctx.strokeStyle = i % 2 === 0 ? 'rgba(226,232,240,0.22)' : 'rgba(148,163,184,0.12)';
+    mbctx.lineWidth = 6;
+    mbctx.beginPath();
+    mbctx.arc(0, 0, 74 + (i % 5) * 32, a, a + 0.55);
+    mbctx.stroke();
+  }
+  const spinBlurMap = new THREE.CanvasTexture(mbc);
+  spinBlurMap.colorSpace = THREE.SRGBColorSpace;
 
   const pack = {
     rotorMap,
@@ -421,27 +456,28 @@ function getSharedTextures(THREE) {
     heatsinkBump,
     gripMap,
     tftMap,
+    spinBlurMap,
+    aniso,
   };
   _sharedTexCache.set(THREE, pack);
   return pack;
 }
 
-// Dynamic Factory Brand & Model Livery Texture (512x256)
-function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style = 'SHROUD') {
+// Dynamic Factory Brand & Model Livery Texture (2048x1024 high-res decals)
+function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style = 'SHROUD', maxAniso = 16) {
   const key = `${info.brand}|${info.sub}|${bodyCol.getHexString()}|${accentCol.getHexString()}|${style}`;
   if (_liveryTexCache.has(key)) return _liveryTexCache.get(key);
 
-  const c = makeCanvas(512, 256);
+  const c = makeCanvas(2048, 1024);
   const ctx = c.getContext('2d');
+  ctx.scale(4, 4);
   const bodyHex = colorToCssHex(bodyCol);
   const accentHex = colorToCssHex(accentCol);
   const secHex = colorToCssHex(secondaryCol);
 
-  // Determine contrasting text color based on body luminance
   const lum = bodyCol.r * 0.299 + bodyCol.g * 0.587 + bodyCol.b * 0.114;
   const fgText = lum > 0.42 ? '#0f172a' : '#f8fafc';
 
-  // Base metallic factory paint gradient
   const bg = ctx.createLinearGradient(0, 0, 0, 256);
   bg.addColorStop(0, bodyHex);
   bg.addColorStop(0.5, bodyHex);
@@ -449,15 +485,14 @@ function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style =
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Subtle metallic micro-sheen highlight
+  // Subtle metallic micro-flake sheen
   const sheen = ctx.createLinearGradient(0, 0, 512, 256);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
+  sheen.addColorStop(0, 'rgba(255,255,255,0.14)');
   sheen.addColorStop(0.45, 'rgba(255,255,255,0.0)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.24)');
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Factory diagonal racing slash & secondary panel inlay
   ctx.fillStyle = secHex;
   ctx.globalAlpha = 0.72;
   ctx.beginPath();
@@ -469,7 +504,6 @@ function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style =
   ctx.fill();
   ctx.globalAlpha = 1.0;
 
-  // Crisp factory accent stripe
   ctx.fillStyle = accentHex;
   ctx.beginPath();
   ctx.moveTo(0, 174);
@@ -479,7 +513,6 @@ function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style =
   ctx.closePath();
   ctx.fill();
 
-  // Thin parallel pinstripe
   ctx.fillStyle = fgText;
   ctx.globalAlpha = 0.55;
   ctx.beginPath();
@@ -491,13 +524,11 @@ function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style =
   ctx.fill();
   ctx.globalAlpha = 1.0;
 
-  // Molded louver cooling vents on rear corner
   ctx.fillStyle = 'rgba(0,0,0,0.52)';
   for (let i = 0; i < 4; i++) {
     ctx.fillRect(388 + i * 24, 34 + i * 2, 11, 54);
   }
 
-  // Authentic Brand Wordmark + Model Sub-Badge
   ctx.save();
   ctx.fillStyle = fgText;
   ctx.font = style === 'TUBE' ? '900 54px sans-serif' : '900 58px sans-serif';
@@ -512,8 +543,7 @@ function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style =
   ctx.fillText(info.sub, 36, 212, 430);
   ctx.restore();
 
-  // Subtle hex fastener rivets at corners
-  ctx.fillStyle = 'rgba(220,230,242,0.55)';
+  ctx.fillStyle = 'rgba(220,230,242,0.58)';
   [[22, 22], [490, 22], [22, 234], [490, 234]].forEach(([rx, ry]) => {
     ctx.beginPath();
     ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
@@ -522,44 +552,44 @@ function getLiveryTexture(THREE, info, bodyCol, accentCol, secondaryCol, style =
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  if (_liveryTexCache.size > 48) {
-    const first = _liveryTexCache.keys().next().value;
-    _liveryTexCache.delete(first);
+  tex.anisotropy = Math.max(1, Math.min(16, Number(maxAniso) || 16));
+  if (_liveryTexCache.size > 16) {
+    const firstKey = _liveryTexCache.keys().next().value;
+    const oldTex = _liveryTexCache.get(firstKey);
+    if (oldTex && typeof oldTex.dispose === 'function') oldTex.dispose();
+    _liveryTexCache.delete(firstKey);
   }
   _liveryTexCache.set(key, tex);
   return tex;
 }
 
-// Tire Sidewall Branding Ring Texture (512x512 alpha ring)
-function getTireSidewallTexture(THREE, tireBrand, tireModel) {
+// Tire Sidewall Branding Ring Texture (1024x1024 alpha ring)
+function getTireSidewallTexture(THREE, tireBrand, tireModel, maxAniso = 16) {
   const key = `TIRE|${tireBrand}|${tireModel}`;
   if (_liveryTexCache.has(key)) return _liveryTexCache.get(key);
 
-  const c = makeCanvas(512, 512);
+  const c = makeCanvas(1024, 1024);
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, 512, 512);
-  ctx.translate(256, 256);
+  ctx.clearRect(0, 0, 1024, 1024);
+  ctx.translate(512, 512);
+  ctx.scale(2, 2);
 
-  // Dark matte vulcanized rubber sidewall
-  const rg = ctx.createRadialGradient(0, 0, 145, 0, 0, 250);
-  rg.addColorStop(0, '#141619');
+  const rg = ctx.createRadialGradient(0, 0, 152, 0, 0, 250);
+  rg.addColorStop(0, '#131518');
   rg.addColorStop(0.35, '#1d2025');
   rg.addColorStop(0.75, '#17191d');
-  rg.addColorStop(1, '#101215');
+  rg.addColorStop(1, '#0f1114');
   ctx.beginPath();
   ctx.arc(0, 0, 250, 0, Math.PI * 2);
-  ctx.arc(0, 0, 146, 0, Math.PI * 2, true);
+  ctx.arc(0, 0, 156, 0, Math.PI * 2, true);
   ctx.fillStyle = rg;
   ctx.fill();
 
-  // Subtle molded sidewall rib rings
-  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(0, 0, 165, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 170, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, 232, 0, Math.PI * 2); ctx.stroke();
 
-  // Helper to draw curved white/yellow manufacturer sidewall text
   function drawArcText(text, radius, startAngle, color, font) {
     ctx.save();
     ctx.font = font;
@@ -580,12 +610,12 @@ function getTireSidewallTexture(THREE, tireBrand, tireModel) {
   }
 
   const brandColor = tireBrand === 'MAXXIS' ? '#facc15' : '#e2e8f0';
-  drawArcText(tireBrand, 198, 0, brandColor, '900 22px sans-serif');
-  drawArcText(tireModel, 198, Math.PI, '#cbd5e1', '700 16px sans-serif');
+  drawArcText(tireBrand, 202, 0, brandColor, '900 22px sans-serif');
+  drawArcText(tireModel, 202, Math.PI, '#cbd5e1', '700 16px sans-serif');
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = Math.max(1, Math.min(16, Number(maxAniso) || 16));
   _liveryTexCache.set(key, tex);
   return tex;
 }
@@ -594,7 +624,8 @@ function getTireSidewallTexture(THREE, tireBrand, tireModel) {
 // MATERIAL PALETTE (REAL-WORLD AUTOMOTIVE & CNC PBR)
 // ============================================================================
 function createMaterialSet(THREE, cfg, info) {
-  const tex = getSharedTextures(THREE);
+  const maxAniso = Number(cfg.maxAniso) || 16;
+  const tex = getSharedTextures(THREE, maxAniso);
   const bodyCol = arrColor(THREE, cfg.bodyRgb, 0x252a33);
   const accentCol = arrColor(THREE, cfg.accentRgb, 0xd4af37);
   const caliperCol = arrColor(THREE, cfg.caliperRgb, 0xdc2626);
@@ -604,9 +635,9 @@ function createMaterialSet(THREE, cfg, info) {
   const secCol = arrColor(THREE, cfg.secondaryRgb, 0x3b4252);
   const paintMetal = Math.max(0.28, Math.min(0.92, Number(cfg.paintMetallic) || 0.56));
 
-  const liveryTex = getLiveryTexture(THREE, info, bodyCol, accentCol, secCol, 'SHROUD');
-  const tubeLiveryTex = getLiveryTexture(THREE, info, bodyCol, accentCol, secCol, 'TUBE');
-  const sidewallTex = getTireSidewallTexture(THREE, info.tireBrand, info.tireModel);
+  const liveryTex = getLiveryTexture(THREE, info, bodyCol, accentCol, secCol, 'SHROUD', maxAniso);
+  const tubeLiveryTex = getLiveryTexture(THREE, info, bodyCol, accentCol, secCol, 'TUBE', maxAniso);
+  const sidewallTex = getTireSidewallTexture(THREE, info.tireBrand, info.tireModel, maxAniso);
 
   const m = (name, props) => {
     const mat = new THREE.MeshPhysicalMaterial(props);
@@ -832,6 +863,14 @@ function createMaterialSet(THREE, cfg, info) {
       emissiveIntensity: 0.55,
       roughness: 0.2,
     }),
+    spinBlur: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: tex.spinBlurMap,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
   };
 }
 
@@ -888,19 +927,23 @@ function addRoundedBox(THREE, parent, w, h, d, radius, x, y, z, mat, partKey, ro
     bevelEnabled: true,
     bevelThickness: bevel,
     bevelSize: bevel,
-    bevelSegments: 3,
-    curveSegments: 8,
+    bevelSegments: 5,
+    curveSegments: 14,
   });
   geo.center();
-  // Normalize UVs to [0..1] across width & height so factory livery decals map cleanly!
+  // Normalize UVs to [0..1] across width & height; flip U on -Z faces so left-side decals read L->R!
   geo.computeBoundingBox();
+  geo.computeVertexNormals();
   const bb = geo.boundingBox;
   const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
   const uv = geo.attributes.uv;
   const dx = Math.max(0.001, bb.max.x - bb.min.x);
   const dy = Math.max(0.001, bb.max.y - bb.min.y);
   for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, (pos.getX(i) - bb.min.x) / dx, (pos.getY(i) - bb.min.y) / dy);
+    let u = (pos.getX(i) - bb.min.x) / dx;
+    if (nrm && nrm.getZ(i) < -0.15) u = 1.0 - u;
+    uv.setXY(i, u, (pos.getY(i) - bb.min.y) / dy);
   }
   uv.needsUpdate = true;
 
@@ -912,7 +955,7 @@ function addRoundedBox(THREE, parent, w, h, d, radius, x, y, z, mat, partKey, ro
   return mesh;
 }
 
-// Extruded custom 2D polygon silhouette with smooth bevels & normalized UVs
+// Extruded custom 2D polygon silhouette with smooth bevels & non-mirrored L/R UVs
 function addExtrudedProfile(THREE, parent, pts, depth, bevel, zCenter, mat, partKey) {
   const shape = new THREE.Shape();
   shape.moveTo(pts[0][0], pts[0][1]);
@@ -924,18 +967,23 @@ function addExtrudedProfile(THREE, parent, pts, depth, bevel, zCenter, mat, part
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
     bevelSize: bevel * 0.85,
-    bevelSegments: 3,
-    curveSegments: 8,
+    bevelSegments: 5,
+    curveSegments: 14,
   });
   geo.translate(0, 0, -depth * 0.5);
   geo.computeBoundingBox();
+  geo.computeVertexNormals();
   const bb = geo.boundingBox;
   const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
   const uv = geo.attributes.uv;
   const dx = Math.max(0.001, bb.max.x - bb.min.x);
   const dy = Math.max(0.001, bb.max.y - bb.min.y);
   for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, (pos.getX(i) - bb.min.x) / dx, (pos.getY(i) - bb.min.y) / dy);
+    let u = (pos.getX(i) - bb.min.x) / dx;
+    // Flip U on -Z face (left side of bike) so brand decals like SUR-RON read left-to-right!
+    if (nrm && nrm.getZ(i) < -0.15) u = 1.0 - u;
+    uv.setXY(i, u, (pos.getY(i) - bb.min.y) / dy);
   }
   uv.needsUpdate = true;
 
@@ -946,13 +994,14 @@ function addExtrudedProfile(THREE, parent, pts, depth, bevel, zCenter, mat, part
   return mesh;
 }
 
-function addTube(THREE, parent, p1, p2, r1, r2, mat, partKey, radialSegs = 16) {
+function addTube(THREE, parent, p1, p2, r1, r2, mat, partKey, radialSegs = 28) {
   const v1 = new THREE.Vector3(p1[0], p1[1], p1[2]);
   const v2 = new THREE.Vector3(p2[0], p2[1], p2[2]);
   const dir = new THREE.Vector3().subVectors(v2, v1);
   const len = dir.length();
   if (len < 0.0005) return null;
-  const geo = new THREE.CylinderGeometry(r2, r1, len, radialSegs);
+  const segs = Math.max(16, radialSegs);
+  const geo = new THREE.CylinderGeometry(r2, r1, len, segs);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.copy(v1).addScaledVector(dir, 0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
@@ -961,14 +1010,50 @@ function addTube(THREE, parent, p1, p2, r1, r2, mat, partKey, radialSegs = 16) {
   return mesh;
 }
 
-function addCurvedTube(THREE, parent, points, radius, mat, partKey, tubularSegs = 20, radialSegs = 10) {
+function addCurvedTube(THREE, parent, points, radius, mat, partKey, tubularSegs = 32, radialSegs = 16) {
   const vecs = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   const curve = new THREE.CatmullRomCurve3(vecs);
-  const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false);
+  const geo = new THREE.TubeGeometry(curve, Math.max(24, tubularSegs), radius, Math.max(12, radialSegs), false);
   const mesh = new THREE.Mesh(geo, mat);
   tagMesh(mesh, partKey, mat.name);
   parent.add(mesh);
   return mesh;
+}
+
+// Physical 3D toothed steel rear sprocket (ExtrudeGeometry gear teeth)
+function createToothedSprocketGeometry(THREE, outerR, teeth = 42, thickness = 0.012) {
+  const innerR = outerR * 0.87;
+  const shape = new THREE.Shape();
+  const steps = teeth * 2;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, outerR * 0.36, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 2 });
+  geo.translate(0, 0, -thickness * 0.5);
+  return geo;
+}
+
+// Millimeter OEM dimension helper mapping real-world specs cleanly into normalized scene meters
+function oemDims(cfg, d) {
+  const wbMm = Number(cfg.wheelbaseMm) || d.wbMm;
+  const fwIn = Number(cfg.frontWheelIn) || d.fwIn;
+  const rwIn = Number(cfg.rearWheelIn) || d.rwIn;
+  const twMm = Number(cfg.tireWidthMm) || d.twMm;
+  const barMm = Number(cfg.barWidthMm) || d.barMm || 760;
+  const wbScale = Math.max(0.80, Math.min(1.24, wbMm / d.wbMm));
+  const fwScale = Math.max(0.76, Math.min(1.28, fwIn / d.fwIn));
+  const rwScale = Math.max(0.76, Math.min(1.28, rwIn / d.rwIn));
+  const twScale = Math.max(0.72, Math.min(1.45, twMm / d.twMm));
+  const barW = Math.max(0.58, Math.min(0.88, barMm / 1000));
+  return { wbScale, fwScale, rwScale, twScale, barW };
 }
 
 // Curved arc fender hugging wheel circumference cleanly
@@ -1046,14 +1131,14 @@ function buildWheel(THREE, opts, mats) {
   const tireMajor = Math.max(0.08, radius - tireTube);
   const tireMat = mats.tire;
 
-  // Main rounded tire carcass
-  const tireGeo = new THREE.TorusGeometry(tireMajor, tireTube, 24, 52);
+  // High-poly rounded tire carcass (32x64 segments — zero faceting close-up)
+  const tireGeo = new THREE.TorusGeometry(tireMajor, tireTube, 32, 64);
   tireGeo.scale(1, 1, tireWidthMult);
   const tireMesh = new THREE.Mesh(tireGeo, tireMat);
   tagMesh(tireMesh, partKey, 'tire_rubber', 'tire');
   pivot.add(tireMesh);
 
-  // Branded Tire Sidewall Rings (Left + Right) — immediately gives online-store authenticity!
+  // Branded Tire Sidewall Rings (Left + Right)
   const halfSideZ = tireTube * tireWidthMult * 0.94;
   const swGeo = new THREE.PlaneGeometry(radius * 1.94, radius * 1.94);
   const swL = new THREE.Mesh(swGeo, mats.tireSidewall);
@@ -1068,16 +1153,15 @@ function buildWheel(THREE, opts, mats) {
 
   // Sculpted 3D knobby or deep-siped tread blocks around outer circumference
   if (hasKnobs) {
-    const lugCount = radius > 0.36 ? 34 : 26;
-    const lugW = tireTube * 0.42;
-    const lugH = tireTube * 0.24;
-    const lugD = tireTube * tireWidthMult * 1.52;
-    const centerGeo = new THREE.BoxGeometry(lugW, lugH, lugD * 0.56);
-    const sideGeo = new THREE.BoxGeometry(lugW * 0.85, lugH * 0.95, lugD * 0.32);
+    const lugCount = radius > 0.36 ? 38 : 28;
+    const lugW = tireTube * 0.40;
+    const lugH = tireTube * 0.22;
+    const lugD = tireTube * tireWidthMult * 1.48;
+    const centerGeo = new THREE.BoxGeometry(lugW, lugH, lugD * 0.54);
+    const sideGeo = new THREE.BoxGeometry(lugW * 0.84, lugH * 0.92, lugD * 0.30);
     for (let i = 0; i < lugCount; i++) {
       const a = (i / lugCount) * Math.PI * 2;
-      const rr = radius + lugH * 0.22;
-      // Alternating center block & outer shoulder lugs
+      const rr = radius + lugH * 0.20;
       const cLug = new THREE.Mesh(centerGeo, tireMat);
       cLug.position.set(Math.cos(a) * rr, Math.sin(a) * rr, 0);
       cLug.rotation.z = a + Math.PI * 0.5;
@@ -1096,10 +1180,10 @@ function buildWheel(THREE, opts, mats) {
     }
   }
 
-  // Deep-dish Alloy Rim Hoop + Machined Bead Lip + Valve Stem
-  const rimR = Math.max(0.06, tireMajor - tireTube * 0.48);
+  // Deep-dish Alloy Rim Hoop (64 radial segments) + Machined Bead Lip + Valve Stem
+  const rimR = Math.max(0.06, tireMajor - tireTube * 0.44);
   const rimW = tireTube * tireWidthMult * 1.15;
-  const rimGeo = new THREE.TorusGeometry(rimR, tireTube * 0.22, 16, 44);
+  const rimGeo = new THREE.TorusGeometry(rimR, tireTube * 0.21, 24, 64);
   rimGeo.scale(1, 1, Math.max(0.9, tireWidthMult * 0.85));
   const rimMesh = new THREE.Mesh(rimGeo, mats.rim);
   tagMesh(rimMesh, partKey, 'rim_disc', 'rim');
@@ -1108,7 +1192,7 @@ function buildWheel(THREE, opts, mats) {
   // Subtle rim pinstripe accent ring on sport/racing rims
   if (style === 'MAG_Y' || style === 'HUB_MOTOR') {
     for (const s of [-1, 1]) {
-      const lipGeo = new THREE.TorusGeometry(rimR * 1.03, 0.005, 8, 40);
+      const lipGeo = new THREE.TorusGeometry(rimR * 1.03, 0.005, 12, 56);
       const lip = new THREE.Mesh(lipGeo, mats.fork);
       lip.position.z = s * rimW * 0.34;
       tagMesh(lip, partKey, 'fork_anodized');
@@ -1116,27 +1200,27 @@ function buildWheel(THREE, opts, mats) {
     }
   }
 
-  // Valve stem
-  const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.036, 8), mats.chrome);
+  // Valve stem + anodized cap
+  const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.036, 12), mats.chrome);
   valve.position.set(0, rimR - 0.022, 0);
   tagMesh(valve, partKey, 'chrome');
   pivot.add(valve);
 
-  // Center Wheel Hub / Direct-Drive Motor Drum
+  // Center Wheel Hub / Direct-Drive Motor Drum (48 segments)
   const hubR = style === 'HUB_MOTOR' ? rimR * 0.78 : (style === 'SOLID_DISC' ? rimR * 0.96 : rimR * 0.24);
   const hubW = Math.max(0.095, rimW * 0.90);
   const hubMat = style === 'HUB_MOTOR' ? mats.motor : (style === 'SOLID_DISC' ? mats.rim : mats.frame);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, hubW, 32), hubMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, hubW, 48), hubMat);
   hub.rotation.x = Math.PI / 2;
   tagMesh(hub, style === 'HUB_MOTOR' ? 'motor' : partKey, hubMat.name, 'wheel_hub');
   pivot.add(hub);
 
-  // Hub motor split-rim perimeter bolts & cooling cover detail
+  // Hub motor split-rim perimeter bolts & radial stator cooling ribs
   if (style === 'HUB_MOTOR') {
     const boltRingR = hubR * 0.84;
-    const bGeo = new THREE.CylinderGeometry(0.008, 0.008, hubW + 0.012, 8);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    const bGeo = new THREE.CylinderGeometry(0.008, 0.008, hubW + 0.014, 12);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
       const b = new THREE.Mesh(bGeo, mats.chrome);
       b.rotation.x = Math.PI / 2;
       b.position.set(Math.cos(a) * boltRingR, Math.sin(a) * boltRingR, 0);
@@ -1146,27 +1230,34 @@ function buildWheel(THREE, opts, mats) {
   }
 
   // Axle bolt caps
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, hubW + 0.055, 14), mats.chrome);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, hubW + 0.058, 24), mats.chrome);
   axle.rotation.x = Math.PI / 2;
   tagMesh(axle, partKey, 'chrome');
   pivot.add(axle);
 
-  // Wheel Spokes / Split-Y Forged Cast Spokes / Solid Aero Disc
+  // Wheel Spokes + 3D Brass/Anodized Spoke Nipples / Split-Y Forged Cast Spokes / Solid Aero Disc
   if (style === 'SPOKE' || style === 'FAT_SPOKE') {
-    const spokeCount = style === 'FAT_SPOKE' ? 28 : 32;
-    const spGeo = new THREE.CylinderGeometry(0.0042, 0.0042, rimR - hubR * 0.72, 6);
+    const spokeCount = style === 'FAT_SPOKE' ? 32 : 36;
+    const spGeo = new THREE.CylinderGeometry(0.0038, 0.0038, rimR - hubR * 0.70, 8);
+    const nippleGeo = new THREE.CylinderGeometry(0.0068, 0.0056, 0.022, 8);
     for (let i = 0; i < spokeCount; i++) {
       const a = (i / spokeCount) * Math.PI * 2;
       const s = i % 2 === 0 ? 1 : -1;
       const sp = new THREE.Mesh(spGeo, mats.chrome);
-      const midR = (rimR + hubR * 0.72) * 0.5;
-      // Tangent cross-lace angle for authentic bicycle/MX spoke look
+      const midR = (rimR + hubR * 0.70) * 0.5;
       const lace = a + s * 0.16;
       sp.position.set(Math.cos(lace) * midR, Math.sin(lace) * midR, s * hubW * 0.24);
       sp.rotation.z = lace + Math.PI * 0.5 + s * 0.12;
       sp.rotation.y = s * 0.06;
       tagMesh(sp, partKey, 'chrome');
       pivot.add(sp);
+      // 3D anodized spoke nipple seated at inner rim bed
+      const nip = new THREE.Mesh(nippleGeo, mats.fork);
+      const nipR = rimR - 0.018;
+      nip.position.set(Math.cos(a) * nipR, Math.sin(a) * nipR, s * 0.008);
+      nip.rotation.z = a + Math.PI * 0.5;
+      tagMesh(nip, partKey, 'fork_anodized');
+      pivot.add(nip);
     }
   } else if (style === 'MAG_Y') {
     const arms = 5;
@@ -1182,8 +1273,7 @@ function buildWheel(THREE, opts, mats) {
       }
     }
   } else if (style === 'SOLID_DISC') {
-    // BMW CE 04 machined radial wheel cover bolts
-    const bGeo = new THREE.CylinderGeometry(0.011, 0.011, hubW + 0.018, 10);
+    const bGeo = new THREE.CylinderGeometry(0.011, 0.011, hubW + 0.018, 16);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const b = new THREE.Mesh(bGeo, mats.chrome);
@@ -1194,26 +1284,46 @@ function buildWheel(THREE, opts, mats) {
     }
   }
 
-  // Cross-Drilled Floating Brake Rotor (spins with wheel)
+  // High-RPM spoke/rotor motion blur overlay disc (animated in showroom.html during Dyno Sweep)
+  const blurPlane = new THREE.Mesh(new THREE.PlaneGeometry(rimR * 1.92, rimR * 1.92), mats.spinBlur.clone());
+  blurPlane.userData.isSpinBlur = true;
+  blurPlane.userData.partKey = partKey;
+  blurPlane.userData.matRole = 'spin_blur';
+  blurPlane.castShadow = false;
+  blurPlane.receiveShadow = false;
+  pivot.add(blurPlane);
+
+  // Cross-Drilled Floating Brake Rotor + 3D Carrier Bobbin Bolts (spins with wheel)
   if (hasRotor) {
     const rotorR = Math.min(rimR * 0.82, radius * 0.56);
+    const rotorZ = hubW * 0.54 + 0.008;
     const rotorPlane = new THREE.Mesh(new THREE.PlaneGeometry(rotorR * 2, rotorR * 2), mats.rotor);
-    rotorPlane.position.set(0, 0, hubW * 0.54 + 0.008);
+    rotorPlane.position.set(0, 0, rotorZ);
     tagMesh(rotorPlane, 'brakes', 'rotor', 'brake_rotor');
     pivot.add(rotorPlane);
+    // 6 raised 3D anodized floating rotor bobbins
+    const bobGeo = new THREE.CylinderGeometry(rotorR * 0.055, rotorR * 0.055, 0.010, 12);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const bob = new THREE.Mesh(bobGeo, mats.fork);
+      bob.rotation.x = Math.PI / 2;
+      bob.position.set(Math.cos(a) * rotorR * 0.62, Math.sin(a) * rotorR * 0.62, rotorZ + 0.002);
+      tagMesh(bob, 'brakes', 'fork_anodized');
+      pivot.add(bob);
+    }
   }
 
-  // Rear Sprocket / Multi-Cog Cassette (spins with rear wheel)
+  // 3D Toothed Steel Rear Sprocket / Cassette (spins with rear wheel)
   if (isRear) {
     const sprR = Math.min(rimR * 0.62, radius * 0.42);
-    const spr = new THREE.Mesh(new THREE.CylinderGeometry(sprR, sprR, 0.014, 24), mats.drivetrain);
-    spr.rotation.x = Math.PI / 2;
+    const sprGeo = createToothedSprocketGeometry(THREE, sprR, 38, 0.012);
+    const spr = new THREE.Mesh(sprGeo, mats.drivetrain);
     spr.position.set(0, 0, -(hubW * 0.54 + 0.012));
     tagMesh(spr, 'motor', 'drivetrain_steel', 'rear_sprocket');
     pivot.add(spr);
   }
 
-  // Non-spinning 4-Piston CNC Radial Brake Caliper (returns sibling group)
+  // Non-spinning 4-Piston CNC Radial Brake Caliper + Twin Piston Caps + Bleed Screw
   const staticGroup = new THREE.Group();
   staticGroup.position.set(cx, cy, cz);
   if (hasRotor) {
@@ -1222,9 +1332,17 @@ function buildWheel(THREE, opts, mats) {
     const calX = Math.cos(calAng) * calR;
     const calY = Math.sin(calAng) * calR;
     const calZ = hubW * 0.54 + 0.016;
-    addRoundedBox(THREE, staticGroup, 0.088, 0.056, 0.048, 0.012, calX, calY, calZ, mats.caliper, 'brakes', calAng - 1.57);
-    // Bleed screw & piston caps
-    addBox(THREE, staticGroup, 0.018, 0.018, 0.054, calX, calY, calZ, mats.chrome, 'brakes', calAng - 1.57);
+    addRoundedBox(THREE, staticGroup, 0.092, 0.058, 0.050, 0.012, calX, calY, calZ, mats.caliper, 'brakes', calAng - 1.57);
+    // Twin machined hydraulic piston caps on outer caliper face
+    for (const pOff of [-0.018, 0.018]) {
+      const px = calX + Math.cos(calAng - 1.57) * pOff;
+      const py = calY + Math.sin(calAng - 1.57) * pOff;
+      const pist = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.056, 16), mats.chrome);
+      pist.rotation.x = Math.PI / 2;
+      pist.position.set(px, py, calZ);
+      tagMesh(pist, 'brakes', 'chrome');
+      staticGroup.add(pist);
+    }
   }
 
   return { pivot, staticGroup };
@@ -1412,21 +1530,25 @@ function buildHeadlight(THREE, parent, x, y, z, mats, style = 'RECT', size = 1.0
 //    E-Ride Pro SS, Stark Varg, Altis Sigma, KTM Freeride, Rawrr Mantis
 // ============================================================================
 function buildEmotoMxDirt(THREE, root, cfg, mats, info) {
+  const oem = oemDims(cfg, { wbMm: 1380, fwIn: 19, rwIn: 19, twMm: 90, barMm: 800 });
   const ws = Number(cfg.wheelScale) || 1.0;
   const tw = Number(cfg.tireWidthScale) || 1.0;
-  const ls = Number(cfg.bodyLengthScale) || 1.0;
+  const ls = (Number(cfg.bodyLengthScale) || 1.0) * oem.wbScale;
   const variant = String(cfg.variant || '');
   const isStark = variant.includes('STARK');
 
   const frontX = 0.90 * ls;
   const rearX = -0.88 * ls;
-  const rFront = 0.455 * ws;
-  const rRear = 0.435 * ws;
+  // Millimeter-accurate 21"/18" MX & 19"/19" Enduro wheel radii with authentic slim MX tire sidewalls!
+  const rFront = 0.455 * ws * oem.fwScale;
+  const rRear = 0.435 * ws * oem.rwScale;
   const wheelY = -0.26;
   const groundY = wheelY - Math.max(rFront, rRear);
+  const mxFrontTube = rFront * 0.132;
+  const mxRearTube = rRear * 0.148;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rFront, tireTube: 0.082, tireWidthMult: 0.96 * tw, style: 'SPOKE', hasKnobs: true, hasRotor: true, partKey: 'brakes' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rRear, tireTube: 0.092, tireWidthMult: 1.15 * tw, style: 'SPOKE', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rFront, tireTube: mxFrontTube, tireWidthMult: 0.94 * tw * oem.twScale, style: 'SPOKE', hasKnobs: true, hasRotor: true, partKey: 'brakes' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rRear, tireTube: mxRearTube, tireWidthMult: 1.12 * tw * oem.twScale, style: 'SPOKE', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   // Forged Aluminum Perimeter Cradle Frame (Sculpted Side Spars + Headtube + Gusset)
@@ -1434,39 +1556,36 @@ function buildEmotoMxDirt(THREE, root, cfg, mats, info) {
   const headY = 0.56;
   const pivotX = -0.22;
   const pivotY = -0.15;
-  addTube(THREE, root, [headX, headY + 0.08, 0], [headX + 0.06, headY - 0.12, 0], 0.044, 0.044, mats.frame, 'frame', 16);
+  addTube(THREE, root, [headX, headY + 0.08, 0], [headX + 0.06, headY - 0.12, 0], 0.044, 0.044, mats.frame, 'frame', 24);
   for (const s of [-1, 1]) {
-    // Upper forged perimeter spar
     addCurvedTube(THREE, root, [
       [headX, headY + 0.02, s * 0.055],
       [0.24, 0.34, s * 0.135],
       [-0.08, 0.16, s * 0.132],
       [pivotX, pivotY + 0.03, s * 0.118],
-    ], 0.030, mats.frame, 'frame', 18, 10);
-    // Lower cradle tube protecting motor & battery
+    ], 0.030, mats.frame, 'frame', 28, 16);
     addCurvedTube(THREE, root, [
       [headX + 0.04, headY - 0.10, s * 0.055],
       [0.34, 0.02, s * 0.105],
       [0.12, -0.25, s * 0.110],
       [pivotX, pivotY - 0.04, s * 0.110],
-    ], 0.024, mats.frame, 'frame', 16, 10);
-    // CNC rear subframe + peg hanger
-    addTube(THREE, root, [-0.08, 0.18, s * 0.115], [-0.84, 0.45, s * 0.082], 0.021, 0.017, mats.frame, 'frame', 12);
-    addTube(THREE, root, [pivotX, pivotY + 0.02, s * 0.11], [-0.52, 0.28, s * 0.09], 0.017, 0.015, mats.frame, 'frame', 10);
-    // Cast Aluminum Swingarm (tapered dual arms)
-    addTube(THREE, root, [pivotX, pivotY, s * 0.115], [rearX, wheelY, s * 0.115], 0.034, 0.024, mats.frame, 'suspension', 12);
-    addTube(THREE, root, [pivotX + 0.05, pivotY + 0.04, s * 0.112], [rearX + 0.14, wheelY + 0.04, s * 0.112], 0.018, 0.014, mats.frame, 'suspension', 10);
-    // Serrated MX CNC Footpegs
+    ], 0.024, mats.frame, 'frame', 24, 14);
+    addTube(THREE, root, [-0.08, 0.18, s * 0.115], [-0.84, 0.45, s * 0.082], 0.021, 0.017, mats.frame, 'frame', 18);
+    addTube(THREE, root, [pivotX, pivotY + 0.02, s * 0.11], [-0.52, 0.28, s * 0.09], 0.017, 0.015, mats.frame, 'frame', 16);
+    addTube(THREE, root, [pivotX, pivotY, s * 0.115], [rearX, wheelY, s * 0.115], 0.034, 0.024, mats.frame, 'suspension', 20);
+    addTube(THREE, root, [pivotX + 0.05, pivotY + 0.04, s * 0.112], [rearX + 0.14, wheelY + 0.04, s * 0.112], 0.018, 0.014, mats.frame, 'suspension', 16);
     addRoundedBox(THREE, root, 0.052, 0.020, 0.105, 0.006, pivotX - 0.03, pivotY - 0.09, s * 0.195, mats.chrome, 'frame');
   }
-  // Aluminum Bash / Skid Plate under motor
   addRoundedBox(THREE, root, 0.38, 0.028, 0.18, 0.010, 0.06, -0.28, 0, mats.frame, 'frame', 0.18);
 
   // High-Voltage Removable Battery Pack + Ribbed Top Lid + Latch
   addRoundedBox(THREE, root, 0.30, 0.46, 0.215, 0.026, 0.14, 0.13, 0, mats.battery, 'battery', -0.26);
   addRoundedBox(THREE, root, 0.26, 0.052, 0.222, 0.014, 0.19, 0.38, 0, mats.body, 'battery', -0.26);
-  // Finned Aluminum FOC Controller mounted forward of battery
+  // Finned Aluminum FOC Controller mounted forward of battery with physical 3D heatsink cooling fins
   addRoundedBox(THREE, root, 0.11, 0.22, 0.165, 0.014, 0.41, 0.10, 0, mats.controller, 'controller', -0.34);
+  for (let fi = -3; fi <= 3; fi++) {
+    addBox(THREE, root, 0.022, 0.20, 0.008, 0.455, 0.115, fi * 0.020, mats.chrome, 'controller', -0.34);
+  }
 
   // Mid-Drive PMSM Motor + Gearbox Housing + Drive Chain + Chain Guide
   const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.22, 24), mats.motor);
@@ -1656,20 +1775,21 @@ function buildEmotoStealthMonocoque(THREE, root, cfg, mats, info) {
 // 3. EMOTO_STREET_NAKED — Zero FXE/DSR-X, LiveWire Del Mar, Energica, Sondors, Ryvid
 // ============================================================================
 function buildEmotoStreetNaked(THREE, root, cfg, mats, info) {
+  const oem = oemDims(cfg, { wbMm: 1420, fwIn: 17, rwIn: 17, twMm: 120, barMm: 780 });
   const ws = Number(cfg.wheelScale) || 1.0;
-  const tw = Number(cfg.tireWidthScale) || 1.0;
-  const ls = Number(cfg.bodyLengthScale) || 1.0;
+  const tw = (Number(cfg.tireWidthScale) || 1.0) * oem.twScale;
+  const ls = (Number(cfg.bodyLengthScale) || 1.0) * oem.wbScale;
   const isHollow = !!cfg.hasHollowFrame;
 
   const frontX = 0.88 * ls;
   const rearX = -0.88 * ls;
-  const rFront = 0.415 * ws;
-  const rRear = 0.415 * ws;
+  const rFront = 0.415 * ws * oem.fwScale;
+  const rRear = 0.415 * ws * oem.rwScale;
   const wheelY = -0.28;
   const groundY = wheelY - rFront;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rFront, tireTube: 0.095, tireWidthMult: 1.25 * tw, style: 'MAG_Y', hasKnobs: false, hasRotor: true, partKey: 'brakes' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rRear, tireTube: 0.105, tireWidthMult: 1.55 * tw, style: 'MAG_Y', hasKnobs: false, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rFront, tireTube: rFront * 0.21, tireWidthMult: 1.22 * tw, style: 'MAG_Y', hasKnobs: false, hasRotor: true, partKey: 'brakes' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rRear, tireTube: rRear * 0.23, tireWidthMult: 1.50 * tw, style: 'MAG_Y', hasKnobs: false, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   const headX = frontX - 0.34;
@@ -1821,9 +1941,10 @@ function buildEmotoMaxiScooter(THREE, root, cfg, mats, info) {
 // 5. EBIKE_SCRAMBLER_MOPED — Super73-RX/S2, Onyx RCR, Juiced, Grizzly, Revv 1, Zooz
 // ============================================================================
 function buildEbikeScramblerMoped(THREE, root, cfg, mats, info) {
-  const ws = Number(cfg.wheelScale) || 0.96;
-  const tw = Number(cfg.tireWidthScale) || 1.26;
-  const ls = Number(cfg.bodyLengthScale) || 1.0;
+  const oem = oemDims(cfg, { wbMm: 1210, fwIn: 20, rwIn: 20, twMm: 110, barMm: 740 });
+  const ws = (Number(cfg.wheelScale) || 0.96) * oem.fwScale;
+  const tw = (Number(cfg.tireWidthScale) || 1.26) * oem.twScale;
+  const ls = (Number(cfg.bodyLengthScale) || 1.0) * oem.wbScale;
   const isOnyx = !!cfg.hasWoodTank || String(cfg.variant || '').includes('ONYX');
   const isZooz = String(cfg.variant || '').includes('ZOOZ');
 
@@ -1833,8 +1954,8 @@ function buildEbikeScramblerMoped(THREE, root, cfg, mats, info) {
   const wheelY = -0.30;
   const groundY = wheelY - rWheel;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: 0.105, tireWidthMult: 1.12 * tw, style: 'FAT_SPOKE', hasKnobs: true, hasRotor: true, partKey: 'brakes' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: 0.108, tireWidthMult: 1.15 * tw, style: 'HUB_MOTOR', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.25, tireWidthMult: 1.10 * tw, style: 'FAT_SPOKE', hasKnobs: true, hasRotor: true, partKey: 'brakes' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.26, tireWidthMult: 1.14 * tw, style: 'HUB_MOTOR', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   const headX = frontX - 0.28;
@@ -1994,18 +2115,19 @@ function buildEbikeFatAllTerrain(THREE, root, cfg, mats, info) {
 // 7. EBIKE_MOUNTAIN_FULLSUSP — Specialized Turbo Levo, Santa Cruz Bullit, Trek Rail, Yeti 160E
 // ============================================================================
 function buildEbikeMountainFullSusp(THREE, root, cfg, mats, info) {
+  const oem = oemDims(cfg, { wbMm: 1265, fwIn: 29, rwIn: 27.5, twMm: 64, barMm: 800 });
   const ws = Number(cfg.wheelScale) || 1.06;
-  const tw = Number(cfg.tireWidthScale) || 0.88;
-  const ls = Number(cfg.bodyLengthScale) || 1.03;
+  const tw = (Number(cfg.tireWidthScale) || 0.88) * oem.twScale;
+  const ls = (Number(cfg.bodyLengthScale) || 1.03) * oem.wbScale;
 
   const frontX = 0.88 * ls;
   const rearX = -0.84 * ls;
-  const rFront = 0.44 * ws;
-  const rRear = 0.425 * ws; // Authentic 29/27.5 Mullet geometry!
+  const rFront = 0.44 * ws * oem.fwScale;
+  const rRear = 0.425 * ws * oem.rwScale;
   const wheelY = -0.25;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rFront, tireTube: 0.072, tireWidthMult: 0.96 * tw, style: 'SPOKE', hasKnobs: true, hasRotor: true, partKey: 'brakes' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rRear, tireTube: 0.076, tireWidthMult: 1.02 * tw, style: 'SPOKE', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rFront, tireTube: rFront * 0.155, tireWidthMult: 0.94 * tw, style: 'SPOKE', hasKnobs: true, hasRotor: true, partKey: 'brakes' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rRear, tireTube: rRear * 0.165, tireWidthMult: 1.00 * tw, style: 'SPOKE', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   const headX = frontX - 0.34;
@@ -2140,9 +2262,10 @@ function buildEbikeCompactFolding(THREE, root, cfg, mats, info) {
 // 9. SCOOTER_DUAL_STEM_OFFROAD — Kaabo Wolf King GTR/Pro, Dualtron X Limited/Storm/Thunder 3
 // ============================================================================
 function buildScooterDualStemOffroad(THREE, root, cfg, mats, info) {
-  const ws = Number(cfg.wheelScale) || 1.04;
-  const tw = Number(cfg.tireWidthScale) || 1.18;
-  const ls = Number(cfg.bodyLengthScale) || 1.04;
+  const oem = oemDims(cfg, { wbMm: 1090, fwIn: 11, rwIn: 11, twMm: 100, barMm: 690 });
+  const ws = (Number(cfg.wheelScale) || 1.04) * oem.fwScale;
+  const tw = (Number(cfg.tireWidthScale) || 1.18) * oem.twScale;
+  const ls = (Number(cfg.bodyLengthScale) || 1.04) * oem.wbScale;
   const isDualtron = String(cfg.variant || '').includes('DUALTRON');
 
   const frontX = 0.78 * ls;
@@ -2151,8 +2274,8 @@ function buildScooterDualStemOffroad(THREE, root, cfg, mats, info) {
   const wheelY = -0.44;
   const groundY = wheelY - rWheel;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: 0.084, tireWidthMult: 1.28 * tw, style: 'HUB_MOTOR', hasKnobs: true, hasRotor: true, partKey: 'motor' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: 0.084, tireWidthMult: 1.32 * tw, style: 'HUB_MOTOR', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.31, tireWidthMult: 1.24 * tw, style: 'HUB_MOTOR', hasKnobs: true, hasRotor: true, partKey: 'motor' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.31, tireWidthMult: 1.28 * tw, style: 'HUB_MOTOR', hasKnobs: true, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   // Armored Wide Chamfered Alloy Battery Deck + Branded Rubber Grip Mat + Side Livery
@@ -2216,9 +2339,10 @@ function buildScooterDualStemOffroad(THREE, root, cfg, mats, info) {
 // 10. SCOOTER_TUBULAR_RACING — Nami Burn-E 2 Max, Klima, Teverun 7260R, WEPED, VSETT, Rion
 // ============================================================================
 function buildScooterTubularRacing(THREE, root, cfg, mats, info) {
-  const ws = Number(cfg.wheelScale) || 1.04;
-  const tw = Number(cfg.tireWidthScale) || 1.18;
-  const ls = Number(cfg.bodyLengthScale) || 1.05;
+  const oem = oemDims(cfg, { wbMm: 1080, fwIn: 11, rwIn: 11, twMm: 95, barMm: 690 });
+  const ws = (Number(cfg.wheelScale) || 1.04) * oem.fwScale;
+  const tw = (Number(cfg.tireWidthScale) || 1.18) * oem.twScale;
+  const ls = (Number(cfg.bodyLengthScale) || 1.05) * oem.wbScale;
   const isWeped = String(cfg.variant || '').includes('WEPED');
 
   const frontX = 0.80 * ls;
@@ -2227,8 +2351,8 @@ function buildScooterTubularRacing(THREE, root, cfg, mats, info) {
   const wheelY = -0.44;
   const groundY = wheelY - rWheel;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: 0.082, tireWidthMult: 1.32 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, partKey: 'motor' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: 0.084, tireWidthMult: 1.36 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.31, tireWidthMult: 1.28 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, partKey: 'motor' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.32, tireWidthMult: 1.32 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   const deckY = -0.34;
@@ -2295,9 +2419,10 @@ function buildScooterTubularRacing(THREE, root, cfg, mats, info) {
 // 11. SCOOTER_MONOCOQUE_AERO — Segway GT2/GT1, P100S, InMotion RS, Apollo Pro, NIU KQi
 // ============================================================================
 function buildScooterMonocoqueAero(THREE, root, cfg, mats, info) {
-  const ws = Number(cfg.wheelScale) || 1.02;
-  const tw = Number(cfg.tireWidthScale) || 1.14;
-  const ls = Number(cfg.bodyLengthScale) || 1.04;
+  const oem = oemDims(cfg, { wbMm: 1040, fwIn: 11, rwIn: 11, twMm: 92, barMm: 670 });
+  const ws = (Number(cfg.wheelScale) || 1.02) * oem.fwScale;
+  const tw = (Number(cfg.tireWidthScale) || 1.14) * oem.twScale;
+  const ls = (Number(cfg.bodyLengthScale) || 1.04) * oem.wbScale;
   const isSegwayGT = String(cfg.variant || '').includes('SEGWAY_GT');
 
   const frontX = 0.78 * ls;
@@ -2306,8 +2431,8 @@ function buildScooterMonocoqueAero(THREE, root, cfg, mats, info) {
   const wheelY = -0.45;
   const groundY = wheelY - rWheel;
 
-  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: 0.078, tireWidthMult: 1.24 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, partKey: 'motor' }, mats);
-  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: 0.078, tireWidthMult: 1.28 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
+  const fw = buildWheel(THREE, { cx: frontX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.31, tireWidthMult: 1.22 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, partKey: 'motor' }, mats);
+  const rw = buildWheel(THREE, { cx: rearX, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.31, tireWidthMult: 1.26 * tw, style: 'HUB_MOTOR', hasKnobs: false, hasRotor: true, isRear: true, partKey: 'motor' }, mats);
   root.add(fw.pivot, fw.staticGroup, rw.pivot, rw.staticGroup);
 
   const deckY = -0.35;
@@ -2379,14 +2504,15 @@ function buildScooterMonocoqueAero(THREE, root, cfg, mats, info) {
 //        InMotion V13/V14/V11Y, KingSong S22 Pro/S19/F22, Begode Master/Extreme/Blitz, Nosfet
 // ============================================================================
 function buildEucArchetype(THREE, root, cfg, mats, info, mode) {
-  const ws = Number(cfg.wheelScale) || 1.04;
-  const tw = Number(cfg.tireWidthScale) || 1.10;
+  const oem = oemDims(cfg, { wbMm: 520, fwIn: 20, rwIn: 20, twMm: 80, barMm: 500 });
+  const ws = (Number(cfg.wheelScale) || 1.04) * oem.fwScale;
+  const tw = (Number(cfg.tireWidthScale) || 1.10) * oem.twScale;
   const rWheel = 0.44 * ws;
   const wheelY = -0.24;
 
   // Massive Center Hollow-Bore Hub Motor Wheel with Knobby Tire + Branded Sidewalls
   const w = buildWheel(THREE, {
-    cx: 0, cy: wheelY, radius: rWheel, tireTube: 0.105, tireWidthMult: 1.08 * tw,
+    cx: 0, cy: wheelY, radius: rWheel, tireTube: rWheel * 0.22, tireWidthMult: 1.05 * tw,
     style: 'HUB_MOTOR', hasKnobs: true, hasRotor: false, partKey: 'motor',
   }, mats);
   root.add(w.pivot, w.staticGroup);
@@ -2588,23 +2714,24 @@ export function buildRealWorldPev(THREE, cfg = {}) {
   return root;
 }
 
-export function createPevTextures(THREE) {
-  const shared = getSharedTextures(THREE);
-  // Procedural metallic automotive paint micro-flake bump map (256px)
-  const fc = makeCanvas(256, 256);
+export function createPevTextures(THREE, maxAniso = 16) {
+  const shared = getSharedTextures(THREE, maxAniso);
+  // Procedural metallic automotive paint micro-flake bump map (1024x1024 crisp clearcoat sparkle)
+  const fc = makeCanvas(1024, 1024);
   const fctx = fc.getContext('2d');
   fctx.fillStyle = '#808080';
-  fctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 6000; i++) {
-    const x = (i * 131) % 256;
-    const y = (i * 211 + ((i >> 5) * 19)) % 256;
-    const v = 96 + ((i * 47) % 64);
+  fctx.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 32000; i++) {
+    const x = (i * 523) % 1024;
+    const y = (i * 857 + ((i >> 5) * 37)) % 1024;
+    const v = 92 + ((i * 47) % 72);
     fctx.fillStyle = `rgb(${v},${v},${v})`;
     fctx.fillRect(x, y, 2, 2);
   }
   const metallicFlakeBump = new THREE.CanvasTexture(fc);
   metallicFlakeBump.wrapS = metallicFlakeBump.wrapT = THREE.RepeatWrapping;
-  metallicFlakeBump.repeat.set(6, 6);
+  metallicFlakeBump.repeat.set(8, 8);
+  metallicFlakeBump.anisotropy = Math.max(1, Math.min(16, Number(maxAniso) || 16));
 
   return {
     ...shared,
@@ -2614,4 +2741,5 @@ export function createPevTextures(THREE) {
     },
   };
 }
+
 

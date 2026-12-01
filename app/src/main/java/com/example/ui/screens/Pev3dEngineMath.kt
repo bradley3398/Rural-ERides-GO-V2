@@ -131,6 +131,19 @@ data class Pev3dModelFinish(
   val hasWoodTank: Boolean = false,
   val hasSolidDiscWheels: Boolean = false,
   val hasHollowFrame: Boolean = false,
+  // Millimeter-exact real-world OEM physical dimensions
+  val wheelbaseMm: Int = 1380,
+  val frontWheelIn: Float = 19.0f,
+  val rearWheelIn: Float = 18.0f,
+  val tireWidthMm: Int = 90,
+  val seatHeightMm: Int = 880,
+  val groundClearanceMm: Int = 290,
+  val rakeAngleDeg: Float = 26.0f,
+  val barWidthMm: Int = 780,
+  val deckHeightMm: Int = 0,
+  val pedalHeightMm: Int = 0,
+  val frameStyle: String = "FORGED_PERIMETER",
+  val forkStyle: String = "USD_DUAL_CROWN",
 )
 
 /**
@@ -277,6 +290,12 @@ internal object Pev3dEngine {
       Pev3dArchetype.HYDROFOIL -> "hydrofoil.glb"
     }
 
+  fun modelIdSlug(name: String): String =
+    name.trim().lowercase()
+      .replace(Regex("[^a-z0-9]+"), "_")
+      .trim('_')
+      .ifBlank { "pev_custom" }
+
   fun resolveBlueprint(name: String, category: String): Pev3dBlueprintType =
     Pev3dRealWorldCatalog.specFor(name, category, 72).blueprint
 
@@ -301,6 +320,7 @@ internal object Pev3dEngine {
 
   fun finishForModel(name: String, category: String, voltage: Int): Pev3dModelFinish {
     val spec = Pev3dRealWorldCatalog.specFor(name, category, voltage)
+    val dims = Pev3dRealWorldCatalog.oemDimensionsFor(name, spec)
     return Pev3dModelFinish(
       bodyRgb = spec.bodyRgb,
       accentRgb = spec.accentRgb,
@@ -324,6 +344,18 @@ internal object Pev3dEngine {
       hasWoodTank = spec.hasWoodTank,
       hasSolidDiscWheels = spec.hasSolidDiscWheels,
       hasHollowFrame = spec.hasHollowFrame,
+      wheelbaseMm = dims.wheelbaseMm,
+      frontWheelIn = dims.frontWheelIn,
+      rearWheelIn = dims.rearWheelIn,
+      tireWidthMm = dims.tireWidthMm,
+      seatHeightMm = dims.seatHeightMm,
+      groundClearanceMm = dims.groundClearanceMm,
+      rakeAngleDeg = dims.rakeAngleDeg,
+      barWidthMm = dims.barWidthMm,
+      deckHeightMm = dims.deckHeightMm,
+      pedalHeightMm = dims.pedalHeightMm,
+      frameStyle = dims.frameStyle,
+      forkStyle = dims.forkStyle,
     )
   }
 

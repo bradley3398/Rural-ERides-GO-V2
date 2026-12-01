@@ -82,7 +82,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -1337,8 +1339,12 @@ fun CockpitScreen(
           items(vehicles, key = { it.id }) { veh ->
             val selected = activeVehicle?.id == veh.id
             val chrome = LocalTacticalChrome.current
+            val rigHaptics = LocalHapticFeedback.current
             Surface(
               onClick = {
+                if (settings.hapticFeedback) {
+                  rigHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
                 cockpitVm.selectActiveVehicle(effectiveUid, veh.id) { selectedId ->
                   sessionVm.setActiveVehicleId(selectedId)
                 }
@@ -1461,11 +1467,17 @@ fun CockpitScreen(
           val orderedHuds = remember {
             HudStyle.entries.filter { it.isHardwareDisplay } + HudStyle.entries.filterNot { it.isHardwareDisplay }
           }
+          val hudHaptics = LocalHapticFeedback.current
           LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
               TacticalFilterChip(
                 selected = settings.showAhrsTelemetryCard,
-                onClick = { sessionVm.updateSettings { it.copy(showAhrsTelemetryCard = !it.showAhrsTelemetryCard) } },
+                onClick = {
+                  if (settings.hapticFeedback) {
+                    hudHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  }
+                  sessionVm.updateSettings { it.copy(showAhrsTelemetryCard = !it.showAhrsTelemetryCard) }
+                },
                 label = "Tilt & Lean",
                 leadingIcon = Icons.Default.CompassCalibration,
                 modifier = Modifier.testTag("toggle_ahrs_dashboard_chip"),
@@ -1474,7 +1486,12 @@ fun CockpitScreen(
             items(orderedHuds) { style ->
               TacticalFilterChip(
                 selected = settings.hudStyle == style,
-                onClick = { sessionVm.updateSettings { it.copy(hudStyle = style) } },
+                onClick = {
+                  if (settings.hapticFeedback) {
+                    hudHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  }
+                  sessionVm.updateSettings { it.copy(hudStyle = style) }
+                },
                 label = style.label,
               )
             }

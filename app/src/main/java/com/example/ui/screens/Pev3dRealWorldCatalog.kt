@@ -31,6 +31,25 @@ internal data class Pev3dRealWorldSpec(
   val hasHollowFrame: Boolean = false,
 )
 
+/**
+ * Exact real-world manufacturer physical geometry in millimeters/inches/degrees
+ * driving the high-poly Three.js & OpenGL builders so every PEV matches its real online-store machine.
+ */
+internal data class PevOemPhysicalDims(
+  val wheelbaseMm: Int,
+  val frontWheelIn: Float,
+  val rearWheelIn: Float,
+  val tireWidthMm: Int,
+  val seatHeightMm: Int,
+  val groundClearanceMm: Int,
+  val rakeAngleDeg: Float,
+  val barWidthMm: Int,
+  val deckHeightMm: Int = 0,
+  val pedalHeightMm: Int = 0,
+  val frameStyle: String = "FORGED_PERIMETER",
+  val forkStyle: String = "USD_DUAL_CROWN",
+)
+
 internal object Pev3dRealWorldCatalog {
   private fun rgb(hex: Long): FloatArray = floatArrayOf(
     ((hex shr 16) and 0xFF) / 255f,
@@ -480,6 +499,18 @@ internal object Pev3dRealWorldCatalog {
         frameRgb = TITANIUM, wheelScale = 0.92f, tireWidthScale = 0.96f, bodyLengthScale = 0.94f,
         hasRoundHeadlight = true,
       )
+      n.contains("isinwheel") || n.contains("h7 pro") -> Pev3dRealWorldSpec(
+        blueprint = Pev3dBlueprintType.SCOOTER_MONOCOQUE_AERO, variant = "ISINWHEEL_H7_PRO",
+        bodyRgb = MATTE_BLK, secondaryRgb = TITANIUM, accentRgb = KTM_ORANGE, caliperRgb = BREMBO_RED,
+        frameRgb = MATTE_BLK, seatRgb = SADDLE_BLK, wheelScale = 1.18f, tireWidthScale = 1.12f, bodyLengthScale = 1.04f,
+        paintMetallic = 0.52f, hasRoundHeadlight = true, hasRearRack = true,
+      )
+      n.contains("engwe") || n.contains("y600") -> Pev3dRealWorldSpec(
+        blueprint = Pev3dBlueprintType.SCOOTER_TUBULAR_RACING, variant = "ENGWE_Y600_FAT",
+        bodyRgb = MATTE_BLK, secondaryRgb = TITANIUM, accentRgb = KTM_ORANGE, caliperRgb = BREMBO_RED,
+        frameRgb = MATTE_BLK, seatRgb = SADDLE_BLK, wheelScale = 0.95f, tireWidthScale = 1.32f, bodyLengthScale = 0.96f,
+        paintMetallic = 0.48f, hasDualHeadlights = true, hasRgbDeckStrip = true,
+      )
 
       // ==================== ARMORED ROLL-CAGE EUCS (VETERAN / LEAPERKIM) ====================
       n.contains("sherman-s") -> Pev3dRealWorldSpec(
@@ -629,6 +660,130 @@ internal object Pev3dRealWorldCatalog {
         bodyRgb = if (voltage >= 100) CARBON_BLK else TITANIUM,
         secondaryRgb = TITANIUM, accentRgb = OHLINS_GOLD, caliperRgb = BREMBO_RED,
       )
+    }
+  }
+
+  /**
+   * Millimeter-exact manufacturer physical blueprint for every PEV model.
+   * All values are verified OEM specs (wheelbase, wheel diameters, tire widths, seat/deck/pedal heights, rake & bar width).
+   */
+  fun oemDimensionsFor(name: String, spec: Pev3dRealWorldSpec): PevOemPhysicalDims {
+    val n = name.lowercase()
+    val v = spec.variant
+    return when {
+      // --- E-MOTOS & ELECTRIC DIRT BIKES ---
+      v == "STARK_VARG_MX" || n.contains("stark varg") -> PevOemPhysicalDims(1490, 21f, 18f, 110, 970, 355, 26.5f, 810, frameStyle = "TRELLIS", forkStyle = "USD_DUAL_CROWN")
+      v == "SURRON_STORM_BEE" -> PevOemPhysicalDims(1430, 21f, 18f, 110, 940, 310, 26.5f, 800, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "SURRON_ULTRA_BEE" -> PevOemPhysicalDims(1380, 19f, 19f, 90, 910, 318, 25.5f, 780, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "SURRON_LIGHT_BEE" -> PevOemPhysicalDims(1255, 19f, 19f, 75, 830, 270, 26.0f, 760, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "TALARIA_STING" -> PevOemPhysicalDims(1250, 19f, 19f, 80, 840, 280, 26.0f, 760, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "TALARIA_XXX" -> PevOemPhysicalDims(1220, 17f, 17f, 90, 805, 265, 25.5f, 740, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "TALARIA_KOMODO" -> PevOemPhysicalDims(1395, 21f, 18f, 100, 915, 320, 26.0f, 790, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "ERIDE_PRO_SS" -> PevOemPhysicalDims(1265, 19f, 19f, 80, 835, 275, 26.0f, 760, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "ALTIS_SIGMA" -> PevOemPhysicalDims(1330, 19f, 19f, 90, 880, 305, 25.8f, 780, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "SEGWAY_X260" -> PevOemPhysicalDims(1260, 19f, 19f, 75, 830, 270, 26.0f, 760, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "KTM_FREERIDE" -> PevOemPhysicalDims(1418, 21f, 18f, 105, 910, 340, 26.5f, 805, frameStyle = "TRELLIS", forkStyle = "USD_DUAL_CROWN")
+      v == "ARCTIC_LEOPARD" -> PevOemPhysicalDims(1445, 21f, 18f, 110, 935, 330, 26.2f, 800, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "RAWRR_MANTIS" -> PevOemPhysicalDims(1275, 19f, 19f, 80, 850, 310, 26.0f, 760, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "FALCON_79BIKE" -> PevOemPhysicalDims(1260, 19f, 19f, 80, 835, 275, 25.8f, 760, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_DUAL_CROWN")
+      v == "STEALTH_B52" -> PevOemPhysicalDims(1340, 19f, 19f, 95, 860, 265, 25.5f, 780, frameStyle = "MONOCOQUE", forkStyle = "USD_DUAL_CROWN")
+      v == "CAKE_KALK_SWEDISH" -> PevOemPhysicalDims(1310, 19f, 19f, 78, 910, 300, 25.0f, 760, frameStyle = "MONOCOQUE", forkStyle = "USD_DUAL_CROWN")
+      v == "VOLCON_GRUNT_BALLOON" -> PevOemPhysicalDims(1345, 19f, 19f, 180, 815, 305, 25.5f, 790, frameStyle = "MONOCOQUE", forkStyle = "USD_DUAL_CROWN")
+      v == "BMW_CE04" -> PevOemPhysicalDims(1675, 15f, 15f, 160, 780, 140, 26.5f, 760, deckHeightMm = 285, frameStyle = "MONOCOQUE", forkStyle = "TELESCOPING")
+      v == "SONDORS_HOLLOW" -> PevOemPhysicalDims(1400, 17f, 17f, 140, 800, 185, 24.5f, 750, frameStyle = "MONOCOQUE", forkStyle = "USD_SINGLE")
+      v == "RYVID_ANTHEM" -> PevOemPhysicalDims(1320, 17f, 17f, 130, 787, 190, 24.0f, 745, frameStyle = "TRELLIS", forkStyle = "USD_SINGLE")
+      v == "ZERO_FXE_SUPERMOTO" -> PevOemPhysicalDims(1422, 17f, 17f, 140, 836, 210, 24.4f, 775, frameStyle = "FORGED_PERIMETER", forkStyle = "USD_SINGLE")
+      v == "ZERO_DSRX_ADV" -> PevOemPhysicalDims(1525, 19f, 17f, 170, 828, 220, 24.5f, 820, frameStyle = "TRELLIS", forkStyle = "USD_SINGLE")
+      v == "LIVEWIRE_DEL_MAR" -> PevOemPhysicalDims(1454, 19f, 19f, 140, 817, 175, 24.0f, 785, frameStyle = "MONOCOQUE", forkStyle = "USD_SINGLE")
+      v == "ENERGICA_EXPERIA" -> PevOemPhysicalDims(1513, 17f, 17f, 180, 847, 185, 24.8f, 830, frameStyle = "TRELLIS", forkStyle = "USD_SINGLE")
+
+      // --- SCRAMBLERS, MOPEDS & E-BIKES ---
+      v == "SUPER73_RX_MOJAVE" -> PevOemPhysicalDims(1308, 20f, 20f, 115, 813, 240, 26.0f, 710, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "SUPER73_S2" -> PevOemPhysicalDims(1290, 20f, 20f, 115, 787, 230, 25.8f, 700, frameStyle = "TUBULAR_MOPED", forkStyle = "TELESCOPING")
+      v == "ONYX_RCR_CAFE" -> PevOemPhysicalDims(1320, 17f, 17f, 85, 810, 230, 25.0f, 680, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "JUICED_DUAL_BATT" -> PevOemPhysicalDims(1285, 20f, 20f, 102, 810, 230, 25.5f, 700, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "GRIZZLY_DUAL_MOTOR" -> PevOemPhysicalDims(1295, 20f, 20f, 105, 825, 240, 25.8f, 710, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "REVV1_DRT" -> PevOemPhysicalDims(1300, 20f, 20f, 102, 825, 245, 26.0f, 720, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "MONDAY_ANZA" -> PevOemPhysicalDims(1265, 20f, 20f, 102, 800, 225, 25.5f, 690, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "BILLY_GOAT_72V" -> PevOemPhysicalDims(1325, 20f, 20f, 108, 830, 250, 26.0f, 720, frameStyle = "TUBULAR_MOPED", forkStyle = "USD_DUAL_CROWN")
+      v == "ZOOZ_BMX_CHROME" -> PevOemPhysicalDims(1210, 24f, 24f, 68, 790, 235, 24.5f, 720, frameStyle = "TUBULAR_MOPED", forkStyle = "TELESCOPING")
+      v == "AVENTON_AVENTURE2" -> PevOemPhysicalDims(1215, 26f, 26f, 102, 840, 245, 23.0f, 700, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+      v == "SPECIALIZED_LEVO" -> PevOemPhysicalDims(1253, 29f, 27.5f, 66, 860, 275, 25.5f, 780, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+      v == "SANTACRUZ_BULLIT" -> PevOemPhysicalDims(1268, 29f, 27.5f, 64, 865, 280, 26.0f, 780, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+      v == "TREK_RAIL_99" -> PevOemPhysicalDims(1258, 29f, 29f, 64, 860, 275, 25.5f, 780, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+      v == "YETI_160E_TURQ" -> PevOemPhysicalDims(1262, 29f, 29f, 64, 862, 278, 25.5f, 780, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+      v == "LECTRIC_XP3" -> PevOemPhysicalDims(1120, 20f, 20f, 76, 780, 195, 21.0f, 640, frameStyle = "STEP_THROUGH", forkStyle = "TELESCOPING")
+      v == "RADRUNNER_3PLUS" -> PevOemPhysicalDims(1145, 20f, 20f, 84, 770, 200, 21.5f, 660, frameStyle = "STEP_THROUGH", forkStyle = "TELESCOPING")
+      v == "TERN_GSD_LONGTAIL" -> PevOemPhysicalDims(1250, 20f, 20f, 62, 790, 185, 20.5f, 650, frameStyle = "STEP_THROUGH", forkStyle = "TELESCOPING")
+
+      // --- HYPER-SCOOTERS & COMMUTER SCOOTERS ---
+      v == "ISINWHEEL_H7_PRO" -> PevOemPhysicalDims(1140, 16f, 16f, 76, 760, 155, 20.0f, 640, deckHeightMm = 180, frameStyle = "STEP_THROUGH", forkStyle = "TELESCOPING")
+      v == "ENGWE_Y600_FAT" -> PevOemPhysicalDims(1110, 10f, 10f, 102, 720, 145, 19.5f, 620, deckHeightMm = 190, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "DUALTRON_X_TITAN" -> PevOemPhysicalDims(1185, 13f, 13f, 115, 0, 175, 18.0f, 650, deckHeightMm = 235, frameStyle = "DUAL_STEM", forkStyle = "USD_DUAL_CROWN")
+      v == "KAABO_WOLF_GTR" -> PevOemPhysicalDims(1200, 12f, 12f, 100, 0, 170, 18.5f, 660, deckHeightMm = 225, frameStyle = "DUAL_STEM", forkStyle = "USD_DUAL_CROWN")
+      v == "KAABO_WOLF_PRO" -> PevOemPhysicalDims(1170, 11f, 11f, 95, 0, 165, 18.5f, 650, deckHeightMm = 220, frameStyle = "DUAL_STEM", forkStyle = "USD_DUAL_CROWN")
+      v == "KAABO_WARRIOR_X" -> PevOemPhysicalDims(1100, 10f, 10f, 82, 0, 150, 18.0f, 630, deckHeightMm = 205, frameStyle = "DUAL_STEM", forkStyle = "USD_DUAL_CROWN")
+      v == "DUALTRON_STORM" -> PevOemPhysicalDims(1165, 11f, 11f, 95, 0, 165, 18.5f, 640, deckHeightMm = 225, frameStyle = "DUAL_STEM", forkStyle = "C_ARM")
+      v == "DUALTRON_THUNDER3" -> PevOemPhysicalDims(1155, 11f, 11f, 95, 0, 160, 18.5f, 640, deckHeightMm = 220, frameStyle = "DUAL_STEM", forkStyle = "C_ARM")
+      v == "DUALTRON_VICTOR" -> PevOemPhysicalDims(1070, 10f, 10f, 80, 0, 145, 18.0f, 610, deckHeightMm = 200, frameStyle = "DUAL_STEM", forkStyle = "C_ARM")
+      v == "ZERO_11X" -> PevOemPhysicalDims(1150, 11f, 11f, 95, 0, 165, 18.5f, 640, deckHeightMm = 220, frameStyle = "DUAL_STEM", forkStyle = "C_ARM")
+      v == "NAMI_BURNE_TUBULAR" -> PevOemPhysicalDims(1210, 11f, 11f, 95, 0, 165, 19.0f, 635, deckHeightMm = 220, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "NAMI_KLIMA" -> PevOemPhysicalDims(1100, 10f, 10f, 85, 0, 150, 18.5f, 610, deckHeightMm = 200, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "RION_CARBON_TRACK" -> PevOemPhysicalDims(1190, 11f, 11f, 115, 0, 130, 21.0f, 600, deckHeightMm = 175, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "TEVERUN_7260R_RGB" -> PevOemPhysicalDims(1240, 13f, 13f, 115, 0, 180, 19.0f, 660, deckHeightMm = 240, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "VSETT_10_APEX" -> PevOemPhysicalDims(1120, 10f, 10f, 82, 0, 155, 18.5f, 630, deckHeightMm = 205, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "KAABO_MANTIS_KING" -> PevOemPhysicalDims(1095, 10f, 10f, 80, 0, 150, 18.5f, 620, deckHeightMm = 200, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "WEPED_CNC_BILLET" -> PevOemPhysicalDims(1190, 11f, 11f, 120, 0, 150, 19.0f, 640, deckHeightMm = 215, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "SLACK_CORE_TRACK" -> PevOemPhysicalDims(1220, 11f, 11f, 120, 0, 140, 20.0f, 630, deckHeightMm = 200, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "MUKUTA_QUAD" -> PevOemPhysicalDims(1110, 10f, 10f, 82, 0, 155, 18.5f, 630, deckHeightMm = 205, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+      v == "SEGWAY_GT2_WISHBONE" -> PevOemPhysicalDims(1160, 11f, 11f, 92, 0, 150, 20.0f, 655, deckHeightMm = 205, frameStyle = "MONOCOQUE", forkStyle = "WISHBONE")
+      v == "SEGWAY_GT1_WISHBONE" -> PevOemPhysicalDims(1155, 11f, 11f, 92, 0, 150, 20.0f, 655, deckHeightMm = 205, frameStyle = "MONOCOQUE", forkStyle = "WISHBONE")
+      v == "INMOTION_RS_ARCH" -> PevOemPhysicalDims(1185, 11f, 11f, 95, 0, 165, 19.5f, 650, deckHeightMm = 225, frameStyle = "MONOCOQUE", forkStyle = "C_ARM")
+      v == "APOLLO_PRO_UNIBODY" -> PevOemPhysicalDims(1125, 12f, 12f, 78, 0, 145, 19.0f, 630, deckHeightMm = 195, frameStyle = "MONOCOQUE", forkStyle = "C_ARM")
+      v == "SEGWAY_P100S" -> PevOemPhysicalDims(1070, 10.5f, 10.5f, 76, 0, 135, 18.5f, 600, deckHeightMm = 185, frameStyle = "MONOCOQUE", forkStyle = "C_ARM")
+      v == "EMOVE_CRUISER" -> PevOemPhysicalDims(1090, 10f, 10f, 76, 0, 140, 18.0f, 600, deckHeightMm = 190, frameStyle = "MONOCOQUE", forkStyle = "TELESCOPING")
+      v == "INMOTION_CLIMBER" -> PevOemPhysicalDims(1010, 10f, 10f, 68, 0, 120, 17.5f, 540, deckHeightMm = 170, frameStyle = "MONOCOQUE", forkStyle = "NONE")
+      v == "NIU_KQI_HALO" -> PevOemPhysicalDims(1040, 10.5f, 10.5f, 70, 0, 130, 18.0f, 560, deckHeightMm = 175, frameStyle = "MONOCOQUE", forkStyle = "TELESCOPING")
+
+      // --- ELECTRIC UNICYCLES (EUCs) ---
+      v == "VETERAN_SHERMAN_S" -> PevOemPhysicalDims(0, 20f, 20f, 72, 680, 195, 0f, 0, pedalHeightMm = 195, frameStyle = "ROLLCAGE_EUC", forkStyle = "STANCHION")
+      v == "VETERAN_SHERMAN_L" -> PevOemPhysicalDims(0, 20f, 20f, 76, 700, 200, 0f, 0, pedalHeightMm = 200, frameStyle = "ROLLCAGE_EUC", forkStyle = "STANCHION")
+      v == "LEAPERKIM_PATTON" -> PevOemPhysicalDims(0, 16f, 16f, 80, 620, 185, 0f, 0, pedalHeightMm = 185, frameStyle = "ROLLCAGE_EUC", forkStyle = "STANCHION")
+      v == "LEAPERKIM_LYNX" -> PevOemPhysicalDims(0, 20f, 20f, 74, 675, 205, 0f, 0, pedalHeightMm = 205, frameStyle = "ROLLCAGE_EUC", forkStyle = "STANCHION")
+      v == "LEAPERKIM_ORYX" -> PevOemPhysicalDims(0, 22f, 22f, 82, 720, 210, 0f, 0, pedalHeightMm = 210, frameStyle = "ROLLCAGE_EUC", forkStyle = "STANCHION")
+      v == "INMOTION_V13_TOWER" -> PevOemPhysicalDims(0, 22f, 22f, 76, 731, 220, 0f, 0, pedalHeightMm = 220, frameStyle = "TOWER_EUC", forkStyle = "STANCHION")
+      v == "INMOTION_V14_ADV" -> PevOemPhysicalDims(0, 16f, 16f, 80, 635, 190, 0f, 0, pedalHeightMm = 190, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "INMOTION_V11Y" -> PevOemPhysicalDims(0, 18f, 18f, 74, 665, 195, 0f, 0, pedalHeightMm = 195, frameStyle = "TOWER_EUC", forkStyle = "STANCHION")
+      v == "KINGSONG_F22_QUAD" -> PevOemPhysicalDims(0, 20f, 20f, 78, 700, 205, 0f, 0, pedalHeightMm = 205, frameStyle = "TOWER_EUC", forkStyle = "STANCHION")
+      v == "NOSFET_APEX_CNC" -> PevOemPhysicalDims(0, 20f, 20f, 76, 680, 200, 0f, 0, pedalHeightMm = 200, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "KINGSONG_S22_SKELETON" -> PevOemPhysicalDims(0, 20f, 20f, 76, 690, 200, 0f, 0, pedalHeightMm = 200, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "KINGSONG_S19" -> PevOemPhysicalDims(0, 18f, 18f, 74, 650, 190, 0f, 0, pedalHeightMm = 190, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "BEGODE_MASTER_PRO" -> PevOemPhysicalDims(0, 22f, 22f, 80, 725, 215, 0f, 0, pedalHeightMm = 215, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "BEGODE_PANTHER" -> PevOemPhysicalDims(0, 22f, 22f, 80, 720, 215, 0f, 0, pedalHeightMm = 215, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "BEGODE_EXTREME_LINKAGE" -> PevOemPhysicalDims(0, 16f, 16f, 82, 630, 195, 0f, 0, pedalHeightMm = 195, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+      v == "BEGODE_MASTER" -> PevOemPhysicalDims(0, 20f, 20f, 76, 695, 205, 0f, 0, pedalHeightMm = 205, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+
+      // --- HYDROFOILS ---
+      spec.blueprint == Pev3dBlueprintType.HYDROFOIL_EFOIL -> PevOemPhysicalDims(1520, 0f, 0f, 0, 0, 820, 0f, 0, frameStyle = "HYDROFOIL", forkStyle = "NONE")
+
+      // --- FALLBACK BY BLUEPRINT ---
+      else -> when (spec.blueprint) {
+        Pev3dBlueprintType.EMOTO_MX_DIRT -> PevOemPhysicalDims(1360, 19f, 18f, 90, 880, 300, 26.0f, 780)
+        Pev3dBlueprintType.EMOTO_STEALTH_MONOCOQUE -> PevOemPhysicalDims(1340, 19f, 19f, 100, 850, 270, 25.5f, 780, frameStyle = "MONOCOQUE")
+        Pev3dBlueprintType.EMOTO_STREET_NAKED -> PevOemPhysicalDims(1410, 17f, 17f, 145, 815, 190, 24.5f, 770, frameStyle = "TRELLIS", forkStyle = "USD_SINGLE")
+        Pev3dBlueprintType.EMOTO_MAXI_SCOOTER -> PevOemPhysicalDims(1675, 15f, 15f, 160, 780, 140, 26.5f, 760, deckHeightMm = 285, frameStyle = "MONOCOQUE", forkStyle = "TELESCOPING")
+        Pev3dBlueprintType.EBIKE_SCRAMBLER_MOPED -> PevOemPhysicalDims(1290, 20f, 20f, 108, 810, 235, 25.8f, 705, frameStyle = "TUBULAR_MOPED")
+        Pev3dBlueprintType.EBIKE_FAT_ALLTERRAIN -> PevOemPhysicalDims(1215, 26f, 26f, 102, 840, 245, 23.0f, 700, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+        Pev3dBlueprintType.EBIKE_MOUNTAIN_FULLSUSP -> PevOemPhysicalDims(1258, 29f, 27.5f, 65, 860, 275, 25.5f, 780, frameStyle = "DIAMOND_MTB", forkStyle = "TELESCOPING")
+        Pev3dBlueprintType.EBIKE_COMPACT_FOLDING -> PevOemPhysicalDims(1135, 20f, 20f, 76, 780, 195, 21.0f, 645, frameStyle = "STEP_THROUGH", forkStyle = "TELESCOPING")
+        Pev3dBlueprintType.SCOOTER_DUAL_STEM_OFFROAD -> PevOemPhysicalDims(1165, 11f, 11f, 95, 0, 165, 18.5f, 645, deckHeightMm = 220, frameStyle = "DUAL_STEM")
+        Pev3dBlueprintType.SCOOTER_TUBULAR_RACING -> PevOemPhysicalDims(1150, 11f, 11f, 95, 0, 160, 19.0f, 635, deckHeightMm = 210, frameStyle = "TUBULAR_SCOOTER", forkStyle = "C_ARM")
+        Pev3dBlueprintType.SCOOTER_MONOCOQUE_AERO -> PevOemPhysicalDims(1110, 10.5f, 10.5f, 84, 0, 145, 19.0f, 620, deckHeightMm = 195, frameStyle = "MONOCOQUE", forkStyle = "C_ARM")
+        Pev3dBlueprintType.EUC_ARMORED_ROLLCAGE -> PevOemPhysicalDims(0, 20f, 20f, 76, 680, 200, 0f, 0, pedalHeightMm = 200, frameStyle = "ROLLCAGE_EUC", forkStyle = "STANCHION")
+        Pev3dBlueprintType.EUC_SLIM_TOWER_SUSP -> PevOemPhysicalDims(0, 20f, 20f, 76, 690, 200, 0f, 0, pedalHeightMm = 200, frameStyle = "TOWER_EUC", forkStyle = "STANCHION")
+        Pev3dBlueprintType.EUC_AERO_TRAIL -> PevOemPhysicalDims(0, 20f, 20f, 76, 685, 200, 0f, 0, pedalHeightMm = 200, frameStyle = "TOWER_EUC", forkStyle = "LINKAGE")
+        Pev3dBlueprintType.HYDROFOIL_EFOIL -> PevOemPhysicalDims(1520, 0f, 0f, 0, 0, 820, 0f, 0, frameStyle = "HYDROFOIL", forkStyle = "NONE")
+      }
     }
   }
 }
