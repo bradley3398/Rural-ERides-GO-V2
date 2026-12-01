@@ -1339,6 +1339,7 @@ fun BoardScreen(
                   post = post,
                   authorPilot = pilotsByUid[post.userId],
                   myUid = myUid,
+                  isAdmin = activeUser?.email?.equals("bcbradley12@gmail.com", ignoreCase = true) == true,
                   cloudSyncReady = cloudSyncReady,
                   isSaved = bookmarkedIds.contains(post.id),
                   isFollowing = followedPilotIds.contains(post.userId),

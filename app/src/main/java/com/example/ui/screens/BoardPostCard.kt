@@ -102,6 +102,7 @@ fun BoardPostFeedCard(
   post: BoardPost,
   authorPilot: PublicPilotProfile?,
   myUid: String,
+  isAdmin: Boolean = false,
   cloudSyncReady: Boolean,
   isSaved: Boolean,
   isFollowing: Boolean,
@@ -369,7 +370,7 @@ fun BoardPostFeedCard(
               },
             )
           }
-          if (post.userId == myUid) {
+          if (post.userId == myUid || isAdmin) {
             DropdownMenuItem(
               text = { Text("Delete Post", color = MaterialTheme.colorScheme.error) },
               leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },

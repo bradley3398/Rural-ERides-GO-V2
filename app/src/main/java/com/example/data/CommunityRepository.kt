@@ -18,17 +18,22 @@ import kotlinx.coroutines.tasks.await
 class CommunityRepository(
   private val db: FirebaseFirestore,
   private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+  private val appContext: Context? = null,
 ) {
   constructor(context: Context) : this(
-    FirebaseFirestore.getInstance(
+    db = FirebaseFirestore.getInstance(
       context.applicationContext.getString(R.string.firestore_database_id)
-    )
+    ),
+    appContext = context.applicationContext,
   )
 
   private fun requireUid(): String =
     auth.currentUser?.uid ?: error("User must sign in with Google first.")
 
   private fun requireVerifiedEmailUid(): String {
+    check(!PilotAuthenticityGuard.isAutomatedTestLabEnvironment(appContext)) {
+      "Automated test lab accounts cannot publish to community feeds."
+    }
     val user = auth.currentUser ?: error("User must sign in with Google first.")
     check(!user.isAnonymous) { "Anonymous accounts are blocked. Link a verified email address." }
     check(user.isEmailVerified && PilotAuthenticityGuard.isValidLinkedEmail(user.email)) {
@@ -141,7 +146,14 @@ class CommunityRepository(
         .toObjects(BoardPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
         .filter { p ->
           p.userId.isNotBlank() &&
-            (p.userId == currentUid || isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign))
+            (p.userId == currentUid ||
+              (isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign) &&
+                !PilotAuthenticityGuard.isLikelyPreLaunchCrawlerPost(
+                  authorCallsign = p.authorCallsign,
+                  title = p.title,
+                  body = p.body,
+                  telemetrySummary = p.telemetrySummary,
+                )))
         }
         .sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
@@ -160,7 +172,14 @@ class CommunityRepository(
           .toObjects(BoardPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
           .filter { p ->
             p.userId.isNotBlank() &&
-              (p.userId == currentUid || isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign))
+              (p.userId == currentUid ||
+                (isAuthenticPilot(userId = p.userId, callsign = p.authorCallsign) &&
+                  !PilotAuthenticityGuard.isLikelyPreLaunchCrawlerPost(
+                    authorCallsign = p.authorCallsign,
+                    title = p.title,
+                    body = p.body,
+                    telemetrySummary = p.telemetrySummary,
+                  )))
           }
           .sortedByDescending { it.createdAt?.seconds ?: 0L }
       Result.success(posts)
