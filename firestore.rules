@@ -1088,5 +1088,30 @@ service cloud.firestore {
         allow delete: if hasVerifiedEmail() && isValidId(videoId) && isValidId(commentId) && (existing().userId == request.auth.uid || isAdmin());
       }
     }
+
+    // --- VOLT TOWN LIVE ONLINE MULTIPLAYER PRESENCE ---
+    match /volt_town_players/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId);
+      allow list: if isSignedIn();
+
+      allow create, update: if isVerifiedOwner(playerId) &&
+                               isValidId(playerId) &&
+                               incoming().userId == request.auth.uid &&
+                               incoming().keys().hasAll(['userId', 'callsign', 'roomId', 'x', 'z', 'headingDeg', 'speedMph', 'blueprintType', 'rigName', 'active', 'lastSeenMs', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['userId', 'callsign', 'roomId', 'x', 'z', 'headingDeg', 'speedMph', 'blueprintType', 'rigName', 'active', 'lastSeenMs', 'createdAt', 'updatedAt']) &&
+                               isValidCallsignString(incoming().callsign) &&
+                               incoming().roomId is string && incoming().roomId.size() >= 1 && incoming().roomId.size() <= 24 &&
+                               incoming().x is number && incoming().x >= -300.0 && incoming().x <= 300.0 &&
+                               incoming().z is number && incoming().z >= -300.0 && incoming().z <= 300.0 &&
+                               incoming().headingDeg is number && incoming().headingDeg >= 0.0 && incoming().headingDeg <= 360.0 &&
+                               incoming().speedMph is number && incoming().speedMph >= 0.0 && incoming().speedMph <= 160.0 &&
+                               incoming().blueprintType is string && incoming().blueprintType.size() <= 48 &&
+                               incoming().rigName is string && incoming().rigName.size() <= 60 &&
+                               incoming().active is bool &&
+                               incoming().lastSeenMs is int &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow delete: if (isVerifiedOwner(playerId) || isAdmin()) && isValidId(playerId);
+    }
   }
 }

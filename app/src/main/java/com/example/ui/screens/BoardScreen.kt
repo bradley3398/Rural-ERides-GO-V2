@@ -457,6 +457,14 @@ fun BoardScreen(
         }
         item {
           BoardTabPill(
+            label = "Friends (${followedPilotIds.size})",
+            icon = Icons.Default.Group,
+            selected = activeSubTab == 5,
+            onClick = { playCue(VoiceAudioManager.TouchCue.TAB_SWITCH); activeSubTab = 5 },
+          )
+        }
+        item {
+          BoardTabPill(
             label = "Trail Crew ($followingPostCount)",
             icon = Icons.Default.Group,
             selected = activeSubTab == 1,
@@ -745,6 +753,52 @@ fun BoardScreen(
                     "#GroupRide #RuralERidesGO",
                 attachTel = true,
               )
+            },
+          )
+        }
+
+        5 -> {
+          BoardFriendsFinderTab(
+            pilots = pilots,
+            followedPilotIds = followedPilotIds,
+            mutedPeerIds = mutedPeerIds,
+            myUid = myUid,
+            myCallsign = callsign,
+            cloudSyncReady = cloudSyncReady,
+            settings = settings,
+            bottomPad = if (activeVideo != null) 156.dp else 96.dp,
+            onToggleFollow = { p ->
+              socialVm.toggleFollowPilot(myUid, p.userId, callsign, p.callsign)
+            },
+            onToggleMute = { p ->
+              socialVm.toggleMutePeer(myUid, p.userId)
+              localNotice = "Blocked & hid @${p.callsign}."
+            },
+            onOpenDm = { p ->
+              dmInitialPeer = p
+              showDms = true
+            },
+            onStartAudioCall = { p ->
+              socialVm.startOutgoingCall(myUid, callsign, p.userId, p.callsign, "AUDIO")
+            },
+            onStartVideoCall = { p ->
+              socialVm.startOutgoingCall(myUid, callsign, p.userId, p.callsign, "VIDEO")
+            },
+            onInspectPilot = { inspectedPilot = it },
+            onInviteFriends = {
+              val msg =
+                RiderMatchEngine.buildLocalRiderInviteMessage(
+                  callsign = callsign,
+                  sectorOrZip = settings.matchHomeZipOrTown.ifBlank { settings.customWeatherCity },
+                  vehicleName = activeVehicle?.name ?: "PEV Rig",
+                  pace = settings.matchPaceTier,
+                  terrain = settings.matchTerrainPref,
+                  usableRangeMi = settings.matchMinRangeMi,
+                  vibe = settings.matchScheduleVibe,
+                  lat = telemetry.lat,
+                  lng = telemetry.lng,
+                )
+              RiderMatchEngine.launchShareInvite(ctx, "Add @$callsign on Rural ERides GO", msg)
             },
           )
         }

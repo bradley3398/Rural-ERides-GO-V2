@@ -143,6 +143,7 @@ fun DirectMessagesSheet(
   val threads by socialVm.dmThreads.collectAsStateWithLifecycle()
   val messages by socialVm.dmMessages.collectAsStateWithLifecycle()
   val mutedPeerIds by socialVm.mutedPeerIds.collectAsStateWithLifecycle()
+  val followedPilotIds by socialVm.followedPilotIds.collectAsStateWithLifecycle()
   val pinnedThreadIds by socialVm.pinnedDmThreadIds.collectAsStateWithLifecycle()
   val callHistory by socialVm.callHistory.collectAsStateWithLifecycle()
   val dmModerationNotice by socialVm.socialNotice.collectAsStateWithLifecycle()
@@ -553,11 +554,48 @@ fun DirectMessagesSheet(
                 IconButton(onClick = { inboxQuery = "" }) { Icon(Icons.Default.Close, "Clear search") }
               }
             },
-            placeholder = { Text("Search real callsigns, rigs, or messages...") },
+            placeholder = { Text("Search real callsigns, friends, rigs, or messages...") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("dm_inbox_search"),
           )
+          // LIVE FRIENDS QUICK-JUMP RAIL (TAP ANY FRIEND TO OPEN ENCRYPTED DM INSTANTLY)
+          val myFriendsRail = remember(authenticRiders, followedPilotIds) {
+            authenticRiders
+              .filter { followedPilotIds.contains(it.userId) }
+              .sortedByDescending { it.isLiveOnline() }
+          }
+          if (myFriendsRail.isNotEmpty()) {
+            LazyRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+              items(myFriendsRail, key = { "dm_friend_${it.userId}" }) { friend ->
+                Surface(
+                  onClick = { selectedPeer = friend },
+                  shape = RoundedCornerShape(14.dp),
+                  color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                  border = BorderStroke(1.dp, if (friend.isLiveOnline()) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("dm_quick_friend_${friend.userId}"),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    PilotAvatarThumb(avatarSource = friend.avatarBase64, callsign = friend.callsign, size = 28.dp)
+                    Text(
+                      "${if (friend.isLiveOnline()) "● " else ""}${friend.callsign}",
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                }
+              }
+            }
+          }
         }
 
         when (inboxTab) {
@@ -871,6 +909,12 @@ fun DirectMessagesSheet(
                   }
                 }
               }
+              item(key = "dms_comms_pro_deck_26") {
+                com.example.ui.components.TabDistributedProDeck(
+                  domain = com.example.data.DistributedProDomain.DMS_COMMS,
+                  settings = settings,
+                )
+              }
             }
           }
         }
@@ -938,6 +982,43 @@ fun DirectMessagesSheet(
                   )
                 }
               }
+              if (cloudSyncReady) {
+                item {
+                  AssistChip(
+                    onClick = {
+                      val peer = selectedPeer ?: return@AssistChip
+                      val loc = if (telemetryLat != 0.0) "https://maps.google.com/?q=$telemetryLat,$telemetryLng" else "main trailhead"
+                      socialVm.sendDm(
+                        myCallsign,
+                        peer.userId,
+                        peer.callsign,
+                        "RIDE MEETUP INVITE from @$myCallsign • Rig: ${activeVehicleSummary.ifBlank { "PEV" }} • Staging: $loc • Rolling out in 15 min!",
+                        null,
+                        "",
+                        selfDestructSec,
+                      ) { tid -> activeThreadId = tid }
+                    },
+                    leadingIcon = { Icon(Icons.Default.DirectionsBike, null, Modifier.size(16.dp)) },
+                    label = { Text("Meetup Invite") },
+                  )
+                }
+              }
+              if (visibleMessages.isNotEmpty()) {
+                item {
+                  AssistChip(
+                    onClick = {
+                      val transcript = visibleMessages.joinToString("\n") { m ->
+                        "[${m.senderCallsign}] ${m.text}"
+                      }
+                      val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                      cm.setPrimaryClip(ClipData.newPlainText("Rural ERides DM Transcript", transcript))
+                      statusToast = "Copied ${visibleMessages.size} message transcript to clipboard."
+                    },
+                    leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)) },
+                    label = { Text("Copy Transcript") },
+                  )
+                }
+              }
             }
           }
           "Safety & Burn" -> {
@@ -962,6 +1043,16 @@ fun DirectMessagesSheet(
                     },
                     leadingIcon = { Icon(Icons.Default.Sos, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error) },
                     label = { Text("SOS Ping") },
+                  )
+                }
+                item {
+                  AssistChip(
+                    onClick = {
+                      val peer = selectedPeer ?: return@AssistChip
+                      socialVm.sendDm(myCallsign, peer.userId, peer.callsign, "SAFE CHECK-IN from @$myCallsign • ${liveTelemetrySummary.ifBlank { "All systems nominal, riding safe." }}", null, "", selfDestructSec) { tid -> activeThreadId = tid }
+                    },
+                    leadingIcon = { Icon(Icons.Default.Shield, null, Modifier.size(16.dp)) },
+                    label = { Text("Safe Check-In") },
                   )
                 }
               }

@@ -66,6 +66,10 @@ internal fun Pev3dWebGlViewport(
     accentRgb = accentRgb,
     caliperRgb = caliperRgb,
   ),
+  paintRoughness: Float = 0.17f,
+  paintClearcoat: Float = 1.0f,
+  suspensionBounceSeq: Int = 0,
+  brakeTestActive: Boolean = false,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -101,6 +105,10 @@ internal fun Pev3dWebGlViewport(
     selectedPartKey,
     ambientTempC,
     finish,
+    paintRoughness,
+    paintClearcoat,
+    suspensionBounceSeq,
+    brakeTestActive,
   ) {
     JSONObject().apply {
       put("glbFile", glbFile)
@@ -123,6 +131,10 @@ internal fun Pev3dWebGlViewport(
       put("tireWidthScale", finish.tireWidthScale.toDouble())
       put("bodyLengthScale", finish.bodyLengthScale.toDouble())
       put("paintMetallic", finish.paintMetallic.toDouble())
+      put("paintRoughness", paintRoughness.toDouble())
+      put("paintClearcoat", paintClearcoat.toDouble())
+      put("suspensionBounceSeq", suspensionBounceSeq)
+      put("brakeTestActive", brakeTestActive)
       put("bodyRgb", JSONArray(finish.bodyRgb.map { it.toDouble() }))
       put("accentRgb", JSONArray(finish.accentRgb.map { it.toDouble() }))
       put("caliperRgb", JSONArray(finish.caliperRgb.map { it.toDouble() }))

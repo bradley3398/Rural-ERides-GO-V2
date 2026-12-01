@@ -1321,6 +1321,16 @@ fun CockpitScreen(
         )
       }
 
+      // 2C. COCKPIT TELEMETRY PRO TOOLKIT (26 LIVE TOOLS)
+      item(key = "cockpit_pro_deck_26") {
+        com.example.ui.components.TabDistributedProDeck(
+          domain = com.example.data.DistributedProDomain.COCKPIT,
+          telemetry = telemetry,
+          activeVehicle = activeVehicle,
+          settings = settings,
+        )
+      }
+
       // 3. GARAGE SWITCHER & ACTIVE RIG SPEC STRIP
       item {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

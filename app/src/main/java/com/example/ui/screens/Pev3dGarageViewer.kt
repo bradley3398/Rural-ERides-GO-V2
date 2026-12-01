@@ -390,8 +390,15 @@ fun Pev3dGarageViewer(
   var dynoWeather by remember { mutableStateOf<WeatherMatrixData?>(null) }
   var weatherStatusMsg by remember { mutableStateOf("") }
 
-  // Interactive Part Selection
+  // Interactive Part Selection + Custom Paint & Live Physics Bench States
   var selectedPart by remember { mutableStateOf<PevComponentPart?>(PEV_COMPONENT_PARTS[0]) }
+  var customBodyColorIdx by remember { mutableIntStateOf(0) } // 0 = Factory OEM
+  var customAccentColorIdx by remember { mutableIntStateOf(0) } // 0 = Factory OEM
+  var paintCoatMode by remember { mutableIntStateOf(0) } // 0 = Gloss Candy, 1 = Satin Matte, 2 = Raw Anodized
+  var suspensionBounceSeq by remember { mutableIntStateOf(0) }
+  var brakeTestActive by remember { mutableStateOf(false) }
+  var riderHeightIn by remember { mutableFloatStateOf(70f) } // 5'10"
+  var riderWeightLb by remember { mutableFloatStateOf(185f) }
 
   val filteredModelIndices = remember(selectedCategory) {
     AAA_PEV_MODELS.indices.filter { idx ->
@@ -415,8 +422,57 @@ fun Pev3dGarageViewer(
     Pev3dEngine.archetypeForCategory("${currentModel.name} ${currentModel.category}")
   }
   val packSpec = remember(currentModel.voltage) { PevBatteryPhysics.packProfile(currentModel.voltage.toDouble(), "NMC") }
-  val finish = remember(currentModel) {
+  val baseFinish = remember(currentModel) {
     Pev3dEngine.finishForModel(currentModel.name, currentModel.category, currentModel.voltage)
+  }
+  val bodyPaintPalette = remember {
+    listOf(
+      "Factory OEM" to floatArrayOf(-1f, -1f, -1f),
+      "Stealth Carbon" to floatArrayOf(0.11f, 0.12f, 0.14f),
+      "Racing Red" to floatArrayOf(0.84f, 0.11f, 0.13f),
+      "Electric Lime" to floatArrayOf(0.22f, 0.85f, 0.18f),
+      "Desert Sand" to floatArrayOf(0.76f, 0.67f, 0.50f),
+      "Cobalt Blue" to floatArrayOf(0.10f, 0.36f, 0.86f),
+      "Burnt Copper" to floatArrayOf(0.78f, 0.36f, 0.12f),
+      "Alpine White" to floatArrayOf(0.92f, 0.94f, 0.96f),
+      "Forest Olive" to floatArrayOf(0.24f, 0.34f, 0.22f),
+      "Titanium Gray" to floatArrayOf(0.50f, 0.54f, 0.59f),
+    )
+  }
+  val accentAnodizePalette = remember {
+    listOf(
+      "Factory" to floatArrayOf(-1f, -1f, -1f),
+      "Kashima Gold" to floatArrayOf(0.88f, 0.68f, 0.18f),
+      "Brembo Red" to floatArrayOf(0.88f, 0.14f, 0.16f),
+      "Volt Cyan" to floatArrayOf(0.08f, 0.78f, 0.96f),
+      "Acid Lime" to floatArrayOf(0.24f, 0.92f, 0.16f),
+      "Stealth Black" to floatArrayOf(0.14f, 0.15f, 0.18f),
+    )
+  }
+  val paintRoughness = when (paintCoatMode) {
+    1 -> 0.54f
+    2 -> 0.28f
+    else -> 0.15f
+  }
+  val paintClearcoat = when (paintCoatMode) {
+    1 -> 0.12f
+    2 -> 0.45f
+    else -> 1.0f
+  }
+  val paintMetallicOverride = when (paintCoatMode) {
+    1 -> 0.24f
+    2 -> 0.90f
+    else -> baseFinish.paintMetallic
+  }
+  val finish = remember(baseFinish, customBodyColorIdx, customAccentColorIdx, paintCoatMode) {
+    val bodySel = bodyPaintPalette[customBodyColorIdx.coerceIn(0, bodyPaintPalette.lastIndex)].second
+    val accSel = accentAnodizePalette[customAccentColorIdx.coerceIn(0, accentAnodizePalette.lastIndex)].second
+    baseFinish.copy(
+      bodyRgb = if (customBodyColorIdx == 0) baseFinish.bodyRgb else bodySel,
+      accentRgb = if (customAccentColorIdx == 0) baseFinish.accentRgb else accSel,
+      caliperRgb = if (customAccentColorIdx == 0) baseFinish.caliperRgb else accSel,
+      paintMetallic = paintMetallicOverride,
+    )
   }
 
   // Real Android Hardware SensorManager for GYRO_TILT Inspection Method
@@ -952,6 +1008,10 @@ fun Pev3dGarageViewer(
               onBackendChanged = { gpuBackendLabel = it },
               modifier = Modifier.fillMaxSize().testTag("pev_3d_interactive_canvas"),
               finish = finish,
+              paintRoughness = paintRoughness,
+              paintClearcoat = paintClearcoat,
+              suspensionBounceSeq = suspensionBounceSeq,
+              brakeTestActive = brakeTestActive,
             )
           }
         }
@@ -1146,7 +1206,19 @@ fun Pev3dGarageViewer(
             items(PEV_COMPONENT_PARTS, key = { it.key }) { part ->
               val isSelected = selectedPart?.key == part.key
               Surface(
-                onClick = { selectedPart = part },
+                onClick = {
+                  selectedPart = part
+                  autoSpin = false
+                  targetCameraPreset = when (part.key) {
+                    "battery" -> -18f to 22f
+                    "motor" -> 148f to 10f
+                    "brakes" -> 58f to 6f
+                    "suspension" -> 76f to 14f
+                    "controller" -> -140f to 16f
+                    "cockpit" -> 42f to 36f
+                    else -> -28f to 16f
+                  }
+                },
                 shape = RoundedCornerShape(8.dp),
                 color = if (isSelected) part.accent.copy(alpha = 0.25f) else Color(0xFF1E293B),
                 border = BorderStroke(1.dp, if (isSelected) part.accent else Color.White.copy(alpha = 0.2f)),
@@ -1248,6 +1320,128 @@ fun Pev3dGarageViewer(
         fontWeight = FontWeight.Bold,
       )
       TacticalSlider(value = motorThrottlePct, onValueChange = { motorThrottlePct = it }, valueRange = 0f..1f)
+
+      Spacer(Modifier.height(6.dp))
+      // LIVE SHOP BENCH PHYSICS TESTS + CUSTOM PAINT & ANODIZE STUDIO
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+          onClick = { suspensionBounceSeq++ },
+          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9), contentColor = Color.Black),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("3d_suspension_drop_btn"),
+        ) {
+          Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(5.dp))
+          Text("Drop Test Shocks", fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+        Button(
+          onClick = { brakeTestActive = !brakeTestActive },
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (brakeTestActive) Color(0xFFEF4444) else Color(0xFF1E293B),
+            contentColor = Color.White,
+          ),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("3d_brake_heat_btn"),
+        ) {
+          Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(5.dp))
+          Text(if (brakeTestActive) "Release Brake" else "Brake Rotor Heat", fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+      }
+
+      Spacer(Modifier.height(8.dp))
+      Text("CUSTOM PAINT & ANODIZE FINISH STUDIO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = primaryCol)
+      Spacer(Modifier.height(4.dp))
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(bodyPaintPalette.indices.toList()) { idx ->
+          val (name, rgb) = bodyPaintPalette[idx]
+          val swatch = if (idx == 0) Color(baseFinish.bodyRgb[0], baseFinish.bodyRgb[1], baseFinish.bodyRgb[2]) else Color(rgb[0], rgb[1], rgb[2])
+          FilterChip(
+            selected = customBodyColorIdx == idx,
+            onClick = { customBodyColorIdx = idx },
+            leadingIcon = {
+              Box(Modifier.size(14.dp).clip(CircleShape).background(swatch))
+            },
+            label = { Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+            modifier = Modifier.heightIn(min = 44.dp).testTag("3d_paint_$idx"),
+          )
+        }
+      }
+      Spacer(Modifier.height(4.dp))
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(listOf("Gloss Candy", "Satin Matte", "Raw Anodized").withIndex().toList()) { (idx, lbl) ->
+          FilterChip(
+            selected = paintCoatMode == idx,
+            onClick = { paintCoatMode = idx },
+            label = { Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+          )
+        }
+        items(accentAnodizePalette.indices.toList()) { idx ->
+          val (name, rgb) = accentAnodizePalette[idx]
+          val swatch = if (idx == 0) Color(baseFinish.accentRgb[0], baseFinish.accentRgb[1], baseFinish.accentRgb[2]) else Color(rgb[0], rgb[1], rgb[2])
+          FilterChip(
+            selected = customAccentColorIdx == idx,
+            onClick = { customAccentColorIdx = idx },
+            leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(swatch)) },
+            label = { Text("Fork: $name", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+          )
+        }
+      }
+    }
+
+    // RIDER ERGONOMICS, FIT & REAL RURAL POWER-TO-WEIGHT SIMULATOR
+    TacticalCard(highlight = false, title = "RIDER ERGONOMICS & POWER-TO-WEIGHT FIT") {
+      val feet = (riderHeightIn.toInt() / 12)
+      val inches = (riderHeightIn.toInt() % 12)
+      val inseamIn = riderHeightIn * 0.45f
+      val estSeatHeightIn = when (currentModel.groupCategory) {
+        "e-Moto & Dirt" -> 33.2f
+        "e-Bike & Moped" -> 31.0f
+        "Hyper-Scooter" -> 0f
+        "EUC" -> 0f
+        else -> 30.5f
+      }
+      val estPeakWatts = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*kW", RegexOption.IGNORE_CASE)
+        .find(currentModel.powerKw)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.times(1000.0)
+        ?: Regex("([0-9]+)\\s*W", RegexOption.IGNORE_CASE).find(currentModel.powerKw)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        ?: (currentModel.voltage * 45.0)
+      val estRigWeightLb = when (currentModel.groupCategory) {
+        "e-Moto & Dirt" -> 148.0
+        "Hyper-Scooter" -> 108.0
+        "EUC" -> 86.0
+        else -> 78.0
+      }
+      val totalWeightLb = estRigWeightLb + riderWeightLb.toDouble()
+      val wattsPerLb = estPeakWatts / totalWeightLb.coerceAtLeast(100.0)
+      val maxHillGradePct = ((estPeakWatts / (totalWeightLb * 0.4536 * 9.81 * 5.2)) * 100.0).coerceIn(8.0, 48.0)
+      val fitVerdict = when {
+        estSeatHeightIn == 0f -> "Standing stance: Deck-to-bar ergonomic match ${(riderHeightIn * 0.62f).roundToInt()}\" bar height ideal"
+        inseamIn >= estSeatHeightIn -> "Flat-foot standover (+${"%.1f".format(inseamIn - estSeatHeightIn)}\" clearance) • Confident rural stops"
+        else -> "Tip-toe standover (${"%.1f".format(estSeatHeightIn - inseamIn)}\" tall) • Lower preload 2 turns or add lowering link"
+      }
+      val springRec = when {
+        riderWeightLb < 155f -> "Soft 350–400 lb/in rear coil • 18% sag"
+        riderWeightLb < 215f -> "Stock 450–500 lb/in rear coil • 25% sag"
+        else -> "Heavy-Duty 550–650 lb/in coil + 15 PSI extra fork air"
+      }
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(Modifier.weight(1f)) {
+            Text("Height: $feet'$inches\" (${(riderHeightIn * 2.54f).roundToInt()} cm)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            TacticalSlider(value = riderHeightIn, onValueChange = { riderHeightIn = it }, valueRange = 58f..78f)
+          }
+          Column(Modifier.weight(1f)) {
+            Text("Rider + Gear: ${riderWeightLb.roundToInt()} lb", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            TacticalSlider(value = riderWeightLb, onValueChange = { riderWeightLb = it }, valueRange = 110f..310f)
+          }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          item { PevSpecPills("W / LB", "${"%.1f".format(wattsPerLb)} W/lb", Color(0xFF39FF14)) }
+          item { PevSpecPills("MAX CLIMB", "${maxHillGradePct.roundToInt()}% Grade", Color(0xFF38BDF8)) }
+          item { PevSpecPills("RIG + RIDER", "${totalWeightLb.roundToInt()} lb", Color(0xFFF59E0B)) }
+          item { PevSpecPills("PEAK EST", "${(estPeakWatts / 1000.0).let { "%.1f".format(it) }} kW", Color(0xFFA855F7)) }
+        }
+        Text(fitVerdict, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E8F0))
+        Text("Suspension Tune: $springRec", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+      }
     }
 
     // 3. LIVE CLOUD & AI SERVICES MATRIX FOR 3D LAB (ZERO MOCKS)
@@ -1409,6 +1603,10 @@ fun Pev3dGarageViewer(
         }
       }
     }
+    com.example.ui.components.TabDistributedProDeck(
+      domain = com.example.data.DistributedProDomain.LAB_3D,
+      settings = settings,
+    )
     Spacer(Modifier.height(24.dp))
   }
 }

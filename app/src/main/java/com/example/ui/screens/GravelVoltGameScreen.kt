@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -15,6 +16,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -46,7 +48,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ElectricBike
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -57,9 +61,12 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +74,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,16 +96,22 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewAssetLoader
+import com.example.R
 import com.example.core.PevBatteryPhysics
+import com.example.data.VoltOnlinePlayer
+import com.example.data.VoltTownMultiplayerClient
 import com.example.hardware.VoiceAudioManager
 import com.example.ui.components.distUnitLabel
 import com.example.ui.components.formatDistValue
@@ -107,6 +121,7 @@ import com.example.ui.theme.LocalTacticalSettings
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import org.json.JSONArray
 import org.json.JSONObject
 
 private data class TownPoi(
@@ -140,6 +155,7 @@ private data class DealershipRig(
 )
 
 private val TOWN_POIS = listOf(
+  // Downtown Volt Town Core
   TownPoi("store_general", "STORE", "Mill Creek General Store", -30f, -12.2f),
   TownPoi("store_coffee", "STORE", "Oak Ridge Coffee & Bakery", 30f, -12.2f),
   TownPoi("store_hardware", "STORE", "Country Hardware & Feed", -30f, 47.8f),
@@ -154,17 +170,35 @@ private val TOWN_POIS = listOf(
   TownPoi("house_millpond", "HOUSE", "Millpond Homestead", -28f, -76.7f),
   TownPoi("house_sunset", "HOUSE", "Sunset Bungalow", 32f, -76.7f),
   TownPoi("house_meadow", "HOUSE", "Meadowbrook Cabin", 32f, 74.7f),
+  // East Riverfront District (Across Mill Creek Steel Bridge)
+  TownPoi("store_riverbend", "STORE", "Riverbend General & Bait", 224f, -12.2f),
+  TownPoi("charge_river", "CHARGE", "Creekside Solar Fast Charge", 224f, 16.4f),
+  TownPoi("house_river", "HOUSE", "Riverside Timber Cabin", 224f, -69.3f),
+  TownPoi("house_bluff", "HOUSE", "Bluffview River Estate", 224f, 69.3f),
+  // West Farmland & Trailhead District
+  TownPoi("store_farm", "STORE", "Valley Farm & Feed Market", -224f, -12.2f),
+  TownPoi("repair_west", "REPAIR", "Trailhead Wrench Garage", -224f, 11.7f),
+  TownPoi("house_orchard", "HOUSE", "Orchard Farmhouse", -224f, -69.3f),
+  TownPoi("house_barn", "HOUSE", "Red Barn Homestead", -224f, 69.3f),
+  // North Ridge Highway District
+  TownPoi("store_lumber", "STORE", "Pine Valley Lumber & Supply", -34f, -172.2f),
+  TownPoi("charge_summit", "CHARGE", "Summit Overlook Super-Hub", 34f, -177.6f),
+  TownPoi("house_eagle", "HOUSE", "Eagle Creek Lodge", -102f, -174.3f),
+  // South Route 9 Highway District
+  TownPoi("bike_shop_south", "BIKE_SHOP", "Route 9 Moto Outfitter", -34f, 172.2f),
+  TownPoi("charge_south", "CHARGE", "Route 9 Travel Charge Plaza", 34f, 176.4f),
+  TownPoi("house_willow", "HOUSE", "Willow Creek Manor", -102f, 174.3f),
 )
 
 private val DEALERSHIP_RIGS = listOf(
   DealershipRig(
     id = "ebike_fat",
-    name = "Aventon Aventure Fat eBike",
+    name = "Aventon Aventure.2 Fat eBike",
     blueprintType = "EBIKE_FAT_ALLTERRAIN",
     topMph = 32,
     price = 0,
-    bodyRgb = "[34, 84, 61]",
-    accentRgb = "[250, 204, 21]",
+    bodyRgb = "[45, 79, 56]",
+    accentRgb = "[184, 192, 204]",
     specs = "48V 15Ah • 32 MPH • All-Terrain Town Cruiser",
   ),
   DealershipRig(
@@ -173,8 +207,8 @@ private val DEALERSHIP_RIGS = listOf(
     blueprintType = "EMOTO_MX_DIRT",
     topMph = 46,
     price = 0,
-    bodyRgb = "[30, 41, 59]",
-    accentRgb = "[57, 255, 20]",
+    bodyRgb = "[28, 31, 38]",
+    accentRgb = "[234, 179, 8]",
     specs = "74V 55Ah • 46 MPH • Trail & Street Dual-Sport",
   ),
   DealershipRig(
@@ -183,18 +217,18 @@ private val DEALERSHIP_RIGS = listOf(
     blueprintType = "SCOOTER_DUAL_STEM_OFFROAD",
     topMph = 56,
     price = 180,
-    bodyRgb = "[24, 24, 27]",
-    accentRgb = "[56, 189, 248]",
+    bodyRgb = "[28, 31, 38]",
+    accentRgb = "[185, 28, 28]",
     specs = "84V 60Ah • 56 MPH • Dual-Motor Street Rocket",
   ),
   DealershipRig(
     id = "scrambler_onyx",
-    name = "Onyx RCR Scrambler Cafe",
+    name = "Onyx RCR 72V Cafe Racer",
     blueprintType = "EBIKE_SCRAMBLER_MOPED",
     topMph = 54,
     price = 240,
-    bodyRgb = "[124, 45, 18]",
-    accentRgb = "[245, 158, 11]",
+    bodyRgb = "[71, 78, 89]",
+    accentRgb = "[212, 175, 55]",
     specs = "72V 41Ah • 54 MPH • Classic Town Cafe Racer",
   ),
   DealershipRig(
@@ -203,8 +237,8 @@ private val DEALERSHIP_RIGS = listOf(
     blueprintType = "EUC_ARMORED_ROLLCAGE",
     topMph = 52,
     price = 320,
-    bodyRgb = "[38, 38, 46]",
-    accentRgb = "[239, 68, 68]",
+    bodyRgb = "[71, 78, 89]",
+    accentRgb = "[212, 175, 55]",
     specs = "151V 4000Wh • 52 MPH • Long-Range Self-Balancing",
   ),
   DealershipRig(
@@ -213,8 +247,8 @@ private val DEALERSHIP_RIGS = listOf(
     blueprintType = "EMOTO_STEALTH_MONOCOQUE",
     topMph = 64,
     price = 450,
-    bodyRgb = "[15, 23, 42]",
-    accentRgb = "[34, 197, 94]",
+    bodyRgb = "[28, 31, 38]",
+    accentRgb = "[185, 28, 28]",
     specs = "72V 12kW • 64 MPH • Apex Delivery Champion",
   ),
 )
@@ -293,7 +327,28 @@ fun GravelVoltGameScreen(
   var showDealership by remember { mutableStateOf(false) }
   var showTownDirectory by remember { mutableStateOf(false) }
   var showKnowledgeTest by remember { mutableStateOf(false) }
+  var showMultiplayerLobby by remember { mutableStateOf(false) }
+  var multiplayerEnabled by remember { mutableStateOf(true) }
+  var activeRoomCode by remember { mutableStateOf("VOLT_PUBLIC") }
+  var roomCodeDraft by remember { mutableStateOf("VOLT_PUBLIC") }
+  val multiplayerClient = remember(ctx) { VoltTownMultiplayerClient(ctx) }
+  val remotePlayers by multiplayerClient.remotePlayers.collectAsStateWithLifecycle()
+  val mpStatusLabel by multiplayerClient.statusLabel.collectAsStateWithLifecycle()
+  val mpOnlineReady by multiplayerClient.isOnlineReady.collectAsStateWithLifecycle()
   var timeOfDay by remember { mutableStateOf("DAY") }
+  var weatherMode by remember { mutableStateOf("CLEAR") }
+  var camModeIdx by remember { mutableIntStateOf(0) } // 0=CHASE, 1=FPV 1ST-PERSON, 2=FORK, 3=DRONE
+  var highBeamOn by remember { mutableStateOf(false) }
+  var cruiseOn by remember { mutableStateOf(false) }
+  var liveWatts by remember { mutableIntStateOf(0) }
+  var bestTrapMph by remember { mutableIntStateOf(0) }
+  var lastTrapSeq by remember { mutableIntStateOf(0) }
+
+  // Purchasable hardware performance upgrades wired into 3D physics
+  var batteryPackTier by remember { mutableIntStateOf(0) } // +40% range per tier
+  var ceramicBrakeTier by remember { mutableIntStateOf(0) } // +30% stopping power
+  var knobbyTireTier by remember { mutableIntStateOf(0) } // +20% grip & accel
+  var regenInverterTier by remember { mutableIntStateOf(0) } // +55% regen brake recovery
 
   // Live telemetry bridged from 3D town engine
   var playerX by remember { mutableFloatStateOf(0f) }
@@ -325,7 +380,7 @@ fun GravelVoltGameScreen(
   }
   var nextContractId by remember { mutableIntStateOf(1) }
   var activeMission by remember { mutableStateOf<DeliveryContract?>(makeNextDelivery(0)) }
-  var toastBanner by remember { mutableStateOf("Welcome to Volt Town! Ride to ${makeNextDelivery(0).storeName} for your first delivery.") }
+  var toastBanner by remember { mutableStateOf("Welcome to Volt County! Tap CAM for 1st-Person FPV • Pickup at ${makeNextDelivery(0).storeName}.") }
 
   // Multi-touch press-and-hold controls
   var throttleHeld by remember { mutableStateOf(false) }
@@ -347,8 +402,30 @@ fun GravelVoltGameScreen(
   }
 
   fun equipRigInEngine(rig: DealershipRig, bonusMph: Int) {
-    val cfg = """{"blueprintType":"${rig.blueprintType}","bodyRgb":${rig.bodyRgb},"accentRgb":${rig.accentRgb},"caliperRgb":[239,68,68],"secondaryRgb":[51,65,85],"frameRgb":[28,32,40],"seatRgb":[22,24,30],"rimRgb":[30,34,42],"paintMetallic":0.64}"""
+    val variant = when (rig.id) {
+      "ebike_fat" -> "AVENTON_AVENTURE2"
+      "emoto_surron" -> "SURRON_ULTRA_BEE"
+      "scooter_hyper" -> "DUALTRON_X_TITAN"
+      "scrambler_onyx" -> "ONYX_RCR_CAFE"
+      "euc_sherman" -> "VETERAN_SHERMAN_L"
+      else -> "STEALTH_B52"
+    }
+    val hasWood = rig.id == "scrambler_onyx"
+    val hasRollCage = rig.id == "euc_sherman"
+    val hasDualHl = rig.id == "scooter_hyper"
+    val hasRgb = rig.id == "scooter_hyper"
+    val seatRgb = if (rig.id == "scrambler_onyx") "[92, 58, 33]" else "[24, 26, 32]"
+    val safeName = rig.name.replace("'", "")
+    val cfg = """{"modelName":"$safeName","variant":"$variant","blueprintType":"${rig.blueprintType}","bodyRgb":${rig.bodyRgb},"accentRgb":${rig.accentRgb},"caliperRgb":[220,38,38],"secondaryRgb":[55,62,74],"frameRgb":[32,36,44],"seatRgb":$seatRgb,"rimRgb":[30,34,42],"paintMetallic":0.58,"hasWoodTank":$hasWood,"hasRollCage":$hasRollCage,"hasDualHeadlights":$hasDualHl,"hasRgbDeckStrip":$hasRgb,"hasRearRack":${rig.id == "ebike_fat"}}"""
     pushJs("window.VoltTown && window.VoltTown.setVehicle('$cfg', ${rig.topMph + bonusMph});")
+  }
+
+  fun syncUpgradesToEngine() {
+    val batMult = 1.0 + batteryPackTier * 0.40
+    val brkMult = 1.0 + ceramicBrakeTier * 0.30
+    val gripMult = 1.0 + knobbyTireTier * 0.20
+    val regenMult = 1.0 + regenInverterTier * 0.55
+    pushJs("window.VoltTown && window.VoltTown.setUpgrades($batMult,$brkMult,$gripMult,$regenMult);")
   }
 
   fun syncMissionBeacon(mission: DeliveryContract?) {
@@ -365,9 +442,42 @@ fun GravelVoltGameScreen(
     syncControlsToEngine()
   }
 
-  LaunchedEffect(paused, showDealership, showTownDirectory, showKnowledgeTest) {
-    val freeze = paused || showDealership || showTownDirectory || showKnowledgeTest
+  LaunchedEffect(paused, showDealership, showTownDirectory, showKnowledgeTest, showMultiplayerLobby) {
+    val freeze = paused || showDealership || showTownDirectory || showKnowledgeTest || showMultiplayerLobby
     pushJs("window.VoltTown && window.VoltTown.setPaused(${if (freeze) "true" else "false"});")
+  }
+
+  // Live Firestore Multiplayer lifecycle
+  DisposableEffect(multiplayerEnabled, activeRoomCode) {
+    if (multiplayerEnabled) {
+      multiplayerClient.startListening(activeRoomCode)
+    } else {
+      multiplayerClient.leaveRoomAndStop()
+    }
+    onDispose {
+      multiplayerClient.leaveRoomAndStop()
+    }
+  }
+
+  // Push remote live players into the 3D WebGL engine whenever they move
+  LaunchedEffect(remotePlayers, webViewRef) {
+    val arr = JSONArray()
+    remotePlayers.forEach { rp ->
+      arr.put(
+        JSONObject().apply {
+          put("uid", rp.uid)
+          put("callsign", rp.callsign)
+          put("x", rp.x.toDouble())
+          put("z", rp.z.toDouble())
+          put("headingDeg", rp.headingDeg.toDouble())
+          put("speedMph", rp.speedMph.toDouble())
+          put("blueprintType", rp.blueprintType)
+          put("rigName", rp.rigName)
+        }
+      )
+    }
+    val quoted = JSONObject.quote(arr.toString())
+    pushJs("window.VoltTown && window.VoltTown.syncRemotePlayers($quoted);")
   }
 
   LaunchedEffect(activeMission) {
@@ -376,6 +486,7 @@ fun GravelVoltGameScreen(
 
   BackHandler {
     when {
+      showMultiplayerLobby -> showMultiplayerLobby = false
       showKnowledgeTest -> showKnowledgeTest = false
       showDealership -> showDealership = false
       showTownDirectory -> showTownDirectory = false
@@ -494,6 +605,33 @@ fun GravelVoltGameScreen(
                     nearPoiType = o.optString("nearType", "")
                     nearPoiName = o.optString("nearName", "")
                     distToTargetM = o.optInt("distToTargetM", -1)
+                    camModeIdx = o.optInt("camMode", camModeIdx)
+                    liveWatts = o.optInt("watts", 0)
+                    cruiseOn = o.optBoolean("cruiseOn", false)
+                    highBeamOn = o.optBoolean("highBeam", highBeamOn)
+                    if (multiplayerEnabled) {
+                      multiplayerClient.publishStateThrottled(
+                        callsign = callsign,
+                        x = playerX,
+                        z = playerZ,
+                        headingDeg = headingDeg,
+                        speedMph = speedMph.toFloat(),
+                        blueprintType = activeRig.blueprintType,
+                        rigName = activeRig.name,
+                      )
+                    }
+                    val tSeq = o.optInt("trapSeq", 0)
+                    if (tSeq > lastTrapSeq) {
+                      lastTrapSeq = tSeq
+                      val tMph = o.optInt("trapMph", 0)
+                      val tName = o.optString("trapName", "Speed Trap")
+                      val bonus = (tMph / 2).coerceIn(10, 60)
+                      voltCash += bonus
+                      totalScore += tMph * 5
+                      if (tMph > bestTrapMph) bestTrapMph = tMph
+                      toastBanner = "RADAR TRAP: $tMph MPH at $tName! +$$bonus Speed Bonus!"
+                      voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.SUCCESS_CHIME, settings.globalVolume)
+                    }
                   }
                 } catch (_: Throwable) {}
               }
@@ -509,6 +647,7 @@ fun GravelVoltGameScreen(
             override fun onPageFinished(view: WebView?, url: String?) {
               super.onPageFinished(view, url)
               equipRigInEngine(activeRig, speedUpgradeMph)
+              syncUpgradesToEngine()
               syncMissionBeacon(activeMission)
             }
           }
@@ -551,6 +690,7 @@ fun GravelVoltGameScreen(
             playerZ = playerZ,
             headingDeg = headingDeg,
             targetPoiId = activeMission?.let { if (it.pickedUp) it.houseId else it.storeId },
+            remotePlayers = remotePlayers,
           )
         }
         Surface(
@@ -558,14 +698,25 @@ fun GravelVoltGameScreen(
           color = Color(0xCC0B1324),
           border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
         ) {
-          Text(
-            text = currentStreet,
-            color = Color(0xFF38BDF8),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.rural_erides_icon),
+              contentDescription = "Rural ERides GO Logo",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.size(16.dp).clip(CircleShape),
+            )
+            Text(
+              text = currentStreet,
+              color = Color(0xFF38BDF8),
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+            )
+          }
         }
       }
 
@@ -604,6 +755,12 @@ fun GravelVoltGameScreen(
               fontSize = 12.sp,
             )
             Text(
+              if (liveWatts < 0) "REGEN ${-liveWatts}W" else "${liveWatts}W",
+              color = if (liveWatts < 0) Color(0xFF22C55E) else Color(0xFF38BDF8),
+              fontWeight = FontWeight.Bold,
+              fontSize = 11.sp,
+            )
+            Text(
               "$$voltCash",
               color = Color(0xFFFACC15),
               fontWeight = FontWeight.Black,
@@ -616,7 +773,7 @@ fun GravelVoltGameScreen(
               fontSize = 11.sp,
             )
             Text(
-              "DELIVERIES: $deliveriesDone",
+              "DEL: $deliveriesDone${if (bestTrapMph > 0) " • TRAP ${bestTrapMph}MPH" else ""}",
               color = Color(0xFFA855F7),
               fontWeight = FontWeight.Bold,
               fontSize = 11.sp,
@@ -676,56 +833,137 @@ fun GravelVoltGameScreen(
         }
       }
 
-      // TOP-RIGHT: TIME OF DAY, CAMERA, TOWN MAP, PEV QUIZ, PAUSE
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        HudCircleBtn(
-          icon = when (timeOfDay) {
-            "SUNSET" -> Icons.Default.WbTwilight
-            "NIGHT" -> Icons.Default.NightsStay
-            else -> Icons.Default.WbSunny
-          },
-          contentDesc = "Cycle Day/Sunset/Night",
-          tint = Color(0xFFFACC15),
-          tag = "volt_town_time_btn",
-        ) {
-          timeOfDay = when (timeOfDay) {
-            "DAY" -> "SUNSET"
-            "SUNSET" -> "NIGHT"
-            else -> "DAY"
+      // TOP-RIGHT: FPV/CAM PILL, TIME OF DAY, RAIN, HIGH-BEAM, CRUISE, HORN, MAP, PAUSE
+      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+          val camLabel = when (camModeIdx) {
+            1 -> "1ST PERSON"
+            2 -> "FORK CAM"
+            3 -> "DRONE"
+            else -> "CHASE"
           }
-          pushJs("window.VoltTown && window.VoltTown.setTimeOfDay('$timeOfDay');")
+          Surface(
+            onClick = {
+              camModeIdx = (camModeIdx + 1) % 4
+              pushJs("window.VoltTown && window.VoltTown.setCameraMode($camModeIdx);")
+              toastBanner = "Camera View: $camLabel"
+            },
+            shape = RoundedCornerShape(12.dp),
+            color = if (camModeIdx == 1) Color(0xFF0EA5E9) else Color(0xCC0B1324),
+            border = BorderStroke(1.2.dp, Color(0xFF38BDF8)),
+            modifier = Modifier.heightIn(min = 38.dp).testTag("volt_town_cam_btn"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(Icons.Default.Videocam, contentDescription = "Switch Camera Mode", tint = if (camModeIdx == 1) Color.Black else Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
+              Text(camLabel, color = if (camModeIdx == 1) Color.Black else Color.White, fontWeight = FontWeight.Black, fontSize = 10.sp)
+            }
+          }
+          HudCircleBtn(
+            icon = when (timeOfDay) {
+              "SUNSET" -> Icons.Default.WbTwilight
+              "NIGHT" -> Icons.Default.NightsStay
+              else -> Icons.Default.WbSunny
+            },
+            contentDesc = "Cycle Day/Sunset/Night",
+            tint = Color(0xFFFACC15),
+            tag = "volt_town_time_btn",
+          ) {
+            timeOfDay = when (timeOfDay) {
+              "DAY" -> "SUNSET"
+              "SUNSET" -> "NIGHT"
+              else -> "DAY"
+            }
+            pushJs("window.VoltTown && window.VoltTown.setTimeOfDay('$timeOfDay');")
+          }
+          HudCircleBtn(
+            icon = Icons.Default.WaterDrop,
+            contentDesc = "Toggle Rain Weather",
+            tint = if (weatherMode == "RAIN") Color(0xFF38BDF8) else Color(0xFF94A3B8),
+            tag = "volt_town_rain_btn",
+          ) {
+            weatherMode = if (weatherMode == "RAIN") "CLEAR" else "RAIN"
+            pushJs("window.VoltTown && window.VoltTown.setWeather('$weatherMode');")
+            toastBanner = if (weatherMode == "RAIN") "Rain storm rolling in — slick wet asphalt!" else "Skies cleared over Volt County."
+          }
+          HudCircleBtn(
+            icon = Icons.Default.Map,
+            contentDesc = "Town Locations Directory",
+            tint = Color(0xFF39FF14),
+            tag = "volt_town_map_btn",
+          ) {
+            showTownDirectory = true
+          }
+          HudCircleBtn(
+            icon = Icons.Default.Pause,
+            contentDesc = "Pause or Exit",
+            tint = Color.White,
+            tag = "volt_town_pause_btn",
+          ) {
+            paused = true
+          }
         }
-        HudCircleBtn(
-          icon = Icons.Default.Videocam,
-          contentDesc = "Switch Camera Angle",
-          tint = Color(0xFF38BDF8),
-          tag = "volt_town_cam_btn",
-        ) {
-          pushJs("window.VoltTown && window.VoltTown.cycleCamera();")
-        }
-        HudCircleBtn(
-          icon = Icons.Default.Map,
-          contentDesc = "Town Locations Directory",
-          tint = Color(0xFF39FF14),
-          tag = "volt_town_map_btn",
-        ) {
-          showTownDirectory = true
-        }
-        HudCircleBtn(
-          icon = Icons.Default.Quiz,
-          contentDesc = "PEV Knowledge Test",
-          tint = Color(0xFFE879F9),
-          tag = "volt_town_quiz_btn",
-        ) {
-          showKnowledgeTest = true
-        }
-        HudCircleBtn(
-          icon = Icons.Default.Pause,
-          contentDesc = "Pause or Exit",
-          tint = Color.White,
-          tag = "volt_town_pause_btn",
-        ) {
-          paused = true
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+          HudCircleBtn(
+            icon = Icons.Default.FlashlightOn,
+            contentDesc = "Toggle High Beam Headlight",
+            tint = if (highBeamOn) Color(0xFFFACC15) else Color(0xFF94A3B8),
+            tag = "volt_town_beam_btn",
+          ) {
+            highBeamOn = !highBeamOn
+            pushJs("window.VoltTown && window.VoltTown.setHighBeam(${if (highBeamOn) "true" else "false"});")
+            toastBanner = if (highBeamOn) "High-Beam LED Headlight ON" else "Headlight Auto"
+          }
+          HudCircleBtn(
+            icon = Icons.Default.Speed,
+            contentDesc = "Toggle Cruise Control",
+            tint = if (cruiseOn) Color(0xFF39FF14) else Color(0xFF94A3B8),
+            tag = "volt_town_cruise_btn",
+          ) {
+            pushJs("window.VoltTown && window.VoltTown.toggleCruise();")
+          }
+          HudCircleBtn(
+            icon = Icons.Default.Campaign,
+            contentDesc = "Honk PEV Horn",
+            tint = Color(0xFFF59E0B),
+            tag = "volt_town_horn_btn",
+          ) {
+            pushJs("window.VoltTown && window.VoltTown.honkHorn();")
+            voiceAudio.playTouchSound(settings.touchSoundsEnabled, settings.touchSoundPack, VoiceAudioManager.TouchCue.ACTION_CONFIRM, settings.globalVolume)
+            toastBanner = "BEEP-BEEP! Nearby traffic yielded."
+          }
+          Surface(
+            onClick = { showMultiplayerLobby = true },
+            shape = RoundedCornerShape(12.dp),
+            color = if (mpOnlineReady && multiplayerEnabled) Color(0xD9052E16) else Color(0xCC0B1324),
+            border = BorderStroke(1.2.dp, if (mpOnlineReady && multiplayerEnabled) Color(0xFF39FF14) else Color(0xFF94A3B8)),
+            modifier = Modifier.heightIn(min = 38.dp).testTag("volt_town_online_btn"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(Icons.Default.Groups, contentDescription = "Online Multiplayer Lobby", tint = Color(0xFF39FF14), modifier = Modifier.size(16.dp))
+              Text(
+                if (multiplayerEnabled) "ONLINE (${remotePlayers.size + 1})" else "SOLO",
+                color = Color.White,
+                fontWeight = FontWeight.Black,
+                fontSize = 10.sp,
+              )
+            }
+          }
+          HudCircleBtn(
+            icon = Icons.Default.Quiz,
+            contentDesc = "PEV Knowledge Test",
+            tint = Color(0xFFE879F9),
+            tag = "volt_town_quiz_btn",
+          ) {
+            showKnowledgeTest = true
+          }
         }
       }
     }
@@ -924,6 +1162,52 @@ fun GravelVoltGameScreen(
                   }
                 }
               }
+              item {
+                Spacer(Modifier.height(6.dp))
+                Text("PERFORMANCE HARDWARE UPGRADES (APPLIES LIVE TO PHYSICS)", color = Color(0xFF38BDF8), fontWeight = FontWeight.Black, fontSize = 12.sp)
+              }
+              item {
+                val upgrades = listOf(
+                  Triple("21700 Long-Range Battery Pack (Lv $batteryPackTier/3)", "+40% real range per tier • $90", Pair(90, batteryPackTier < 3)),
+                  Triple("4-Piston Ceramic Hydraulic Brakes (Lv $ceramicBrakeTier/3)", "+30% stopping force & wet control • $75", Pair(75, ceramicBrakeTier < 3)),
+                  Triple("Knobby Trail Tires & Suspension (Lv $knobbyTireTier/3)", "+20% cornering grip & launch accel • $85", Pair(85, knobbyTireTier < 3)),
+                  Triple("Pro Sine-Wave Regen Inverter (Lv $regenInverterTier/3)", "+55% battery recovery on braking • $95", Pair(95, regenInverterTier < 3)),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  upgrades.forEachIndexed { idx, (title, sub, costAvail) ->
+                    val (cost, canBuy) = costAvail
+                    Surface(
+                      shape = RoundedCornerShape(10.dp),
+                      color = Color(0xFF1E293B),
+                      border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.25f)),
+                    ) {
+                      Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                          Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                          Text(sub, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                        }
+                        Button(
+                          enabled = canBuy && voltCash >= cost,
+                          onClick = {
+                            voltCash -= cost
+                            when (idx) {
+                              0 -> batteryPackTier++
+                              1 -> ceramicBrakeTier++
+                              2 -> knobbyTireTier++
+                              3 -> regenInverterTier++
+                            }
+                            syncUpgradesToEngine()
+                            toastBanner = "Installed $title (-$$cost)!"
+                          },
+                          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color.Black),
+                        ) {
+                          Text(if (!canBuy) "MAX" else "INSTALL $$cost", fontWeight = FontWeight.Black, fontSize = 10.sp)
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -1032,6 +1316,134 @@ fun GravelVoltGameScreen(
     }
 
     // =========================================================================
+    // MODAL 3B: LIVE ONLINE MULTIPLAYER LOBBY (REAL FIRESTORE CO-OP RIDE TOGETHER)
+    // =========================================================================
+    if (showMultiplayerLobby) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(Color(0xC0050914))
+          .clickable(enabled = false) {},
+        contentAlignment = Alignment.Center,
+      ) {
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = Color(0xF50F172A),
+          border = BorderStroke(1.5.dp, Color(0xFF39FF14)),
+          modifier = Modifier
+            .fillMaxWidth(0.80f)
+            .fillMaxHeight(0.86f)
+            .padding(10.dp),
+        ) {
+          Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(
+                  painter = painterResource(id = R.drawable.rural_erides_icon),
+                  contentDescription = "Rural ERides GO",
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier.size(38.dp).clip(CircleShape),
+                )
+                Column {
+                  Text("VOLT COUNTY ONLINE MULTIPLAYER", color = Color(0xFF39FF14), fontWeight = FontWeight.Black, fontSize = 15.sp)
+                  Text("$mpStatusLabel • ${remotePlayers.size + 1} rider(s) in room", color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+              }
+              OutlinedButton(onClick = { showMultiplayerLobby = false }) { Text("Close") }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+              OutlinedTextField(
+                value = roomCodeDraft,
+                onValueChange = { roomCodeDraft = it.uppercase().take(18) },
+                label = { Text("Lobby / Crew Room Code", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+              )
+              Button(
+                onClick = {
+                  activeRoomCode = VoltTownMultiplayerClient.sanitizeRoomCode(roomCodeDraft)
+                  roomCodeDraft = activeRoomCode
+                  multiplayerEnabled = true
+                  toastBanner = "Joined live online room: $activeRoomCode"
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF39FF14), contentColor = Color.Black),
+              ) { Text("JOIN ROOM", fontWeight = FontWeight.Black, fontSize = 11.sp) }
+              OutlinedButton(
+                onClick = {
+                  val invite = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(
+                      Intent.EXTRA_TEXT,
+                      "Join me online in Rural ERides GO — Volt County! Open Volt Game -> Online Lobby -> Enter Room Code: $activeRoomCode (Pilot @$callsign)",
+                    )
+                  }
+                  ctx.startActivity(Intent.createChooser(invite, "Invite Friends to Volt County"))
+                },
+              ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Invite", fontSize = 11.sp)
+              }
+            }
+
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              if (!mpOnlineReady) {
+                item {
+                  Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF1E293B)) {
+                    Text(
+                      "Sign in with Google / verified email in Settings to broadcast your live PEV position and ride together with other real players in real time.",
+                      color = Color(0xFFE2E8F0),
+                      fontSize = 12.sp,
+                      modifier = Modifier.padding(12.dp),
+                    )
+                  }
+                }
+              } else if (remotePlayers.isEmpty()) {
+                item {
+                  Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF1E293B)) {
+                    Text(
+                      "You are live in room $activeRoomCode! Tap Invite above to send your room code to friends — as soon as they join, their real 3D PEV & callsign appear on the roads and minimap.",
+                      color = Color(0xFFE2E8F0),
+                      fontSize = 12.sp,
+                      modifier = Modifier.padding(12.dp),
+                    )
+                  }
+                }
+              }
+              items(remotePlayers, key = { it.uid }) { rp ->
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = Color(0xFF1E293B),
+                  border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
+                ) {
+                  Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(Modifier.weight(1f)) {
+                      Text("@${rp.callsign} • ONLINE", color = Color(0xFF39FF14), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                      Text("${rp.rigName} • ${rp.speedMph.toInt()} MPH", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                    }
+                    Button(
+                      onClick = {
+                        pushJs("window.VoltTown && window.VoltTown.teleportToCoords(${rp.x + 3.5f}, ${rp.z + 3.5f});")
+                        toastBanner = "Joined @${rp.callsign} on the road!"
+                        showMultiplayerLobby = false
+                      },
+                      colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color.Black),
+                    ) { Text("RIDE TO FRIEND", fontWeight = FontWeight.Black, fontSize = 10.sp) }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // =========================================================================
     // MODAL 4: PAUSE & SHARE OVERLAY
     // =========================================================================
     if (paused) {
@@ -1050,7 +1462,13 @@ fun GravelVoltGameScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Text("VOLT TOWN SANDBOX — PAUSED", color = Color(0xFF39FF14), fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Image(
+              painter = painterResource(id = R.drawable.rural_erides_icon),
+              contentDescription = "Rural ERides GO Logo",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.size(56.dp).clip(CircleShape),
+            )
+            Text("RURAL ERIDES GO • VOLT COUNTY", color = Color(0xFF39FF14), fontWeight = FontWeight.Black, fontSize = 16.sp)
             Text(
               "Pilot $callsign • ${activeRig.name}\nCash: $$voltCash • Deliveries: $deliveriesDone • ${"%.2f".format(distDisplay)} $distLbl",
               color = Color.White,
@@ -1171,21 +1589,31 @@ private fun TownMinimapCanvas(
   playerZ: Float,
   headingDeg: Float,
   targetPoiId: String?,
+  remotePlayers: List<VoltOnlinePlayer> = emptyList(),
 ) {
   Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
     val w = size.width
     val h = size.height
-    fun mapX(wx: Float): Float = ((wx + 125f) / 250f).coerceIn(0f, 1f) * w
-    fun mapY(wz: Float): Float = ((wz + 125f) / 250f).coerceIn(0f, 1f) * h
+    fun mapX(wx: Float): Float = ((wx + 275f) / 550f).coerceIn(0f, 1f) * w
+    fun mapY(wz: Float): Float = ((wz + 255f) / 510f).coerceIn(0f, 1f) * h
 
-    // Draw town roads grid
+    // Draw Mill Creek River flowing North-South on the east side
+    drawLine(Color(0xFF1D4ED8), Offset(mapX(135f), 0f), Offset(mapX(135f), h), strokeWidth = 6f)
+
+    // Draw expanded Volt County highway & town road grid
     val roadCol = Color(0xFF475569)
-    for (r in listOf(-60f, 0f, 60f)) {
-      drawLine(roadCol, Offset(0f, mapY(r)), Offset(w, mapY(r)), strokeWidth = 5f)
-      drawLine(roadCol, Offset(mapX(r), 0f), Offset(mapX(r), h), strokeWidth = 5f)
+    for (rz in listOf(-160f, 0f, 160f)) {
+      drawLine(roadCol, Offset(0f, mapY(rz)), Offset(w, mapY(rz)), strokeWidth = 3.5f)
+    }
+    for (rx in listOf(-195f, 0f, 195f)) {
+      drawLine(roadCol, Offset(mapX(rx), 0f), Offset(mapX(rx), h), strokeWidth = 3.5f)
+    }
+    for (r in listOf(-60f, 60f)) {
+      drawLine(roadCol, Offset(mapX(-105f), mapY(r)), Offset(mapX(105f), mapY(r)), strokeWidth = 2.5f)
+      drawLine(roadCol, Offset(mapX(r), mapY(-105f)), Offset(mapX(r), mapY(105f)), strokeWidth = 2.5f)
     }
 
-    // Draw all Town POIs
+    // Draw all County POIs
     for (poi in TOWN_POIS) {
       val c = when (poi.type) {
         "CHARGE" -> Color(0xFF39FF14)
@@ -1196,10 +1624,18 @@ private fun TownMinimapCanvas(
       }
       val px = mapX(poi.x)
       val py = mapY(poi.z)
-      drawCircle(c, radius = if (poi.id == targetPoiId) 4.8f else 3.0f, center = Offset(px, py))
+      drawCircle(c, radius = if (poi.id == targetPoiId) 4.4f else 2.2f, center = Offset(px, py))
       if (poi.id == targetPoiId) {
-        drawCircle(Color.White, radius = 7.5f, center = Offset(px, py), style = Stroke(width = 1.6f))
+        drawCircle(Color.White, radius = 7.0f, center = Offset(px, py), style = Stroke(width = 1.6f))
       }
+    }
+
+    // Draw live online multiplayer riders on the minimap
+    for (rp in remotePlayers) {
+      val rpx = mapX(rp.x)
+      val rpy = mapY(rp.z)
+      drawCircle(Color(0xFF38BDF8), radius = 3.6f, center = Offset(rpx, rpy))
+      drawCircle(Color.White, radius = 5.4f, center = Offset(rpx, rpy), style = Stroke(width = 1.2f))
     }
 
     // Draw player heading arrow

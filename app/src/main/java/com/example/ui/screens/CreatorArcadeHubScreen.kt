@@ -172,6 +172,7 @@ fun CreatorArcadeHubScreen(
   // 1) AI Image Studio State
   var imgPrompt by remember { mutableStateOf("") }
   var imgAspect by remember { mutableStateOf("16:9") }
+  var imgStylePreset by remember { mutableStateOf("Photorealistic DSLR") }
   var sourceEditBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var imgBusy by remember { mutableStateOf(false) }
   var imgError by remember { mutableStateOf("") }
@@ -395,6 +396,26 @@ fun CreatorArcadeHubScreen(
                   }
                 }
                 Spacer(Modifier.height(8.dp))
+                Text("RENDERING STYLE PRESET", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  val styles = listOf(
+                    "Photorealistic DSLR",
+                    "Studio Product Photo",
+                    "Technical CAD Blueprint",
+                    "Trail Documentary",
+                    "Golden Hour Cinematic",
+                    "Vintage Moto Poster",
+                  )
+                  items(styles) { st ->
+                    FilterChip(
+                      selected = imgStylePreset == st,
+                      onClick = { imgStylePreset = st },
+                      label = { Text(st, maxLines = 1, softWrap = false) },
+                    )
+                  }
+                }
+                Spacer(Modifier.height(8.dp))
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -446,7 +467,8 @@ fun CreatorArcadeHubScreen(
                     imgBusy = true
                     imgError = ""
                     scope.launch {
-                      val res = studioAi.generateOrEditImage(p, sourceEditBitmap, imgAspect)
+                      val styledPrompt = "$p — Style: $imgStylePreset, crisp authentic detail, natural lighting"
+                      val res = studioAi.generateOrEditImage(styledPrompt, sourceEditBitmap, imgAspect)
                       res.fold(
                         onSuccess = { imgResult = it },
                         onFailure = { e -> imgError = e.localizedMessage ?: "Image generation failed." },
@@ -515,6 +537,33 @@ fun CreatorArcadeHubScreen(
                       Spacer(Modifier.width(4.dp))
                       Text("Share Image", maxLines = 1, softWrap = false)
                     }
+                  }
+                  Spacer(Modifier.height(6.dp))
+                  OutlinedButton(
+                    onClick = {
+                      socialVm.createPost(
+                        callsign = profile?.callsign?.ifBlank { "PILOT" } ?: "PILOT",
+                        badge = settings.pilotRankBadge,
+                        category = "GARAGE",
+                        title = "AI Studio Rig Render ($imgStylePreset)",
+                        body = imgPrompt.trim().ifBlank { "Custom PEV render created in Rural ERides AI Studio." },
+                        bitmap = generated.bitmap,
+                        pollQuestion = "",
+                        pollOptions = emptyList(),
+                        priceUsd = 0.0,
+                        location = liveLocationLabel,
+                        telemetrySummary = vehicleSummary,
+                        helpNeeded = false,
+                        speedTrap = false,
+                        stolenAlert = false,
+                        onDone = { Toast.makeText(ctx, "Posted AI artwork to Porch Talk!", Toast.LENGTH_SHORT).show() },
+                      )
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("studio_img_post_board_btn"),
+                  ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Post Artwork to Porch Talk Board")
                   }
                 }
               }
@@ -764,6 +813,26 @@ fun CreatorArcadeHubScreen(
                   modifier = Modifier.fillMaxWidth().testTag("studio_search_input"),
                 )
                 Spacer(Modifier.height(6.dp))
+                Text("1-TAP RURAL PEV SCOUT QUERIES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  val scouts = listOf(
+                    "Local E-Bike Laws" to "State & county e-bike and electric dirt bike road and trail laws near $liveLocationLabel",
+                    "120V/EV Chargers" to "Public EV charging stations and 120V/240V RV park outlets near $liveLocationLabel",
+                    "Bike Repair Shops" to "Electric bike, motorcycle, and tire repair shops open near $liveLocationLabel",
+                    "Gravel Rail-Trails" to "Best scenic rural rail-trails, forest service roads, and gravel routes near $liveLocationLabel",
+                    "Tire & Brake Parts" to "Hardware and powersports stores carrying brake fluid, tubes, and tires near $liveLocationLabel",
+                    "Campgrounds w/ Power" to "Rural campgrounds with 30A/50A electrical hookups for PEV touring near $liveLocationLabel",
+                  )
+                  items(scouts) { (lbl, qText) ->
+                    FilterChip(
+                      selected = exploreQuery == qText,
+                      onClick = { exploreQuery = qText },
+                      label = { Text(lbl, maxLines = 1, softWrap = false) },
+                    )
+                  }
+                }
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   FilterChip(
                     selected = useGoogleSearch,
@@ -987,9 +1056,9 @@ fun CreatorArcadeHubScreen(
 
           StudioHubTab.ARCADE_GAME -> {
             item {
-              TacticalCard(highlight = true, title = "GRAVEL VOLT RUNNER • 60FPS PEV ARCADE") {
+              TacticalCard(highlight = true, title = "VOLT COUNTY 3D • OPEN-WORLD SANDBOX & ONLINE PLAY") {
                 Text(
-                  "Take your rig down a sunset rural gravel backroad! Weave past crossing tractors, bunny-hop hay bales & creek washouts, fire 72V Volt Boost to smash obstacles, and collect 21700 cells to keep your pack alive.",
+                  "Ride your rig across the expanded Volt County open world in 1st-Person POV, Chase, Fork, or Drone camera! Play online live with friends, deliver rural cargo, upgrade at the Bike & Repair Shops, charge at Volt Superchargers, and pass Speed Trap gates.",
                   style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -999,9 +1068,17 @@ fun CreatorArcadeHubScreen(
                 ) {
                   Icon(Icons.Default.SportsEsports, contentDescription = null, modifier = Modifier.size(22.dp))
                   Spacer(Modifier.width(8.dp))
-                  Text("LAUNCH FULL-SCREEN ARCADE GAME", fontWeight = FontWeight.Black)
+                  Text("LAUNCH VOLT COUNTY ONLINE", fontWeight = FontWeight.Black)
                 }
               }
+            }
+            item(key = "volt_game_pro_deck_26") {
+              com.example.ui.components.TabDistributedProDeck(
+                domain = com.example.data.DistributedProDomain.VOLT_GAME,
+                telemetry = telemetry,
+                activeVehicle = activeVehicle,
+                settings = settings,
+              )
             }
           }
 
@@ -1031,6 +1108,16 @@ fun CreatorArcadeHubScreen(
                 },
               )
             }
+          }
+        }
+        if (activeTab != StudioHubTab.ARCADE_GAME) {
+          item(key = "ai_labs_pro_deck_26") {
+            com.example.ui.components.TabDistributedProDeck(
+              domain = com.example.data.DistributedProDomain.AI_LABS,
+              telemetry = telemetry,
+              activeVehicle = activeVehicle,
+              settings = settings,
+            )
           }
         }
       }

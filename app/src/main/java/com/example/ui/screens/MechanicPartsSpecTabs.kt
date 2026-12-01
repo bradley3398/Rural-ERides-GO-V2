@@ -438,6 +438,12 @@ fun SpecEngineTab(
               } else 0.0
             val wLbs = PevCatalogData.extractFirstInt(s.weight).toDouble()
             val whLb = if (wh > 0 && wLbs > 0) "${"%.1f".format(wh / wLbs)} Wh/lb" else ""
+            val priceNum = PevCatalogData.extractPriceDouble(s.price)
+            val dPerWh = if (priceNum > 0 && wh > 0) "$${"%.2f".format(priceNum / wh)}/Wh" else ""
+            val peakW = PevCatalogData.extractFirstInt(s.motorPower).toDouble().let { if (it in 1.0..90.0) it * 1000.0 else it }.coerceAtLeast(750.0)
+            val totalKg = ((wLbs.takeIf { it > 10 } ?: 95.0) + wt) * 0.4536
+            val zeroTo30Sec = ((0.5 * totalKg * 13.41 * 13.41) / (peakW * 0.72)).coerceIn(1.9, 14.5)
+            val costPer100MiCents = ((if (estRangeMi > 1.0) (wh / estRangeMi) else 35.0) * 100.0 / 1000.0) * 15.0
             Surface(
               color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
               shape = RoundedCornerShape(8.dp),
@@ -446,14 +452,16 @@ fun SpecEngineTab(
               Column(Modifier.padding(8.dp)) {
                 Text("${s.brand} ${s.name} (${s.price})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(
-                  "${prof.seriesCount}S (${"%.1f".format(prof.fullChargeV)}V Full) • ${s.topSpeed} • Sim $ruralSurface ~${"%.1f".format(estRangeMi)} mi",
+                  "${prof.seriesCount}S (${"%.1f".format(prof.fullChargeV)}V Full) • ${s.topSpeed} • 0-30 ~${"%.1f".format(zeroTo30Sec)}s • Sim $ruralSurface ~${"%.1f".format(estRangeMi)} mi",
                   style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
                   buildString {
                     append("${s.motorPower} • ${s.battery}")
                     if (whLb.isNotBlank()) append(" • $whLb")
+                    if (dPerWh.isNotBlank()) append(" • $dPerWh")
                     if (chgHrs > 0) append(" • ~${"%.1f".format(chgHrs)}h @ ${chargerAmps}A")
+                    append(" • ~${costPer100MiCents.roundToInt()}¢/100mi")
                   },
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -869,6 +877,12 @@ fun SpecEngineTab(
         }
       }
     }
+    item(key = "spec_engine_pro_deck_26") {
+      com.example.ui.components.TabDistributedProDeck(
+        domain = com.example.data.DistributedProDomain.PARTS_SPEC,
+        activeVehicle = myActiveGarageRig,
+      )
+    }
   }
 
   expandedSpec?.let { spec ->
@@ -1065,6 +1079,27 @@ fun PartsFinderTab(
                 }
               }
             }
+          }
+          Spacer(Modifier.height(6.dp))
+          val prof = PevBatteryPhysics.packProfile(activeVehicle.voltage.coerceAtLeast(36.0), activeVehicle.batteryChemistry)
+          val recPlug = when {
+            activeVehicle.voltage >= 72.0 -> "QS8-S / XT90-S Anti-Spark"
+            activeVehicle.voltage >= 60.0 -> "XT90-S Anti-Spark"
+            else -> "XT60 / Anderson PP45"
+          }
+          val recRotor = if (activeVehicle.voltage >= 72.0) "203–220mm Floating" else "160–180mm 6-Bolt"
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              "COMPATIBILITY GUARD: ${prof.seriesCount}S (${"%.1f".format(prof.fullChargeV)}V Full) • Plug: $recPlug • Rotor: $recRotor • Tire: ${activeVehicle.tireSize.ifBlank { "Check Sidewall" }}",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            )
           }
         }
       }
@@ -1669,6 +1704,12 @@ fun PartsFinderTab(
           }
         }
       }
+    }
+    item(key = "parts_spec_pro_deck_26") {
+      com.example.ui.components.TabDistributedProDeck(
+        domain = com.example.data.DistributedProDomain.PARTS_SPEC,
+        activeVehicle = activeVehicle,
+      )
     }
   }
 

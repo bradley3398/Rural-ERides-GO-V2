@@ -1363,6 +1363,15 @@ fun RiderRadarScreen(
         )
       }
 
+      // RADAR & TRAIL NAV PRO TOOLKIT (26 LIVE TOOLS)
+      item(key = "radar_pro_deck_26") {
+        com.example.ui.components.TabDistributedProDeck(
+          domain = com.example.data.DistributedProDomain.RADAR_TRAILS,
+          telemetry = telemetry,
+          settings = settings,
+        )
+      }
+
       // RADAR LIST TABS
       item {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

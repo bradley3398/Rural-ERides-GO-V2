@@ -1843,6 +1843,14 @@ fun SafetyCommunitySettingsContent(
       )
     }
   }
+
+  Spacer(Modifier.height(12.dp))
+  com.example.ui.components.PlayComplianceCenterCard()
+  Spacer(Modifier.height(12.dp))
+  com.example.ui.components.TabDistributedProDeck(
+    domain = com.example.data.DistributedProDomain.SETTINGS_PLAY,
+    settings = settings,
+  )
 }
 
 @Composable
@@ -1957,6 +1965,13 @@ fun AboutDeveloperSettingsContent(
       Text("Full Release Changelog (v7–v${BuildConfig.VERSION_NAME}) & Diagnostics")
     }
   }
+
+  Spacer(Modifier.height(12.dp))
+  com.example.ui.components.PlayComplianceCenterCard()
+  Spacer(Modifier.height(12.dp))
+  com.example.ui.components.TabDistributedProDeck(
+    domain = com.example.data.DistributedProDomain.SETTINGS_PLAY,
+  )
 
   if (showEasterEgg) {
     TacticalDialog(

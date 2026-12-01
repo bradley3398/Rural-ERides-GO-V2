@@ -88,6 +88,11 @@ fun EngineeringLabTab(
         EngBayEntry(13, "Connectors & AWG", "Wiring & Legal"),
         EngBayEntry(14, "Legal Class", "Wiring & Legal"),
         EngBayEntry(18, "Maintenance", "Diagnostics & AI"),
+        EngBayEntry(19, "BMS Balance", "Battery & Power"),
+        EngBayEntry(20, "Solar Trailer", "Battery & Power"),
+        EngBayEntry(21, "Spoke Tension", "Chassis & Aero"),
+        EngBayEntry(22, "Rotor Thermal", "Chassis & Aero"),
+        EngBayEntry(23, "Cost & Savings", "Wiring & Legal"),
       )
     }
   val categories = remember { listOf("All", "Diagnostics & AI", "Battery & Power", "Drivetrain & Speed", "Chassis & Aero", "Wiring & Legal") }
@@ -156,6 +161,16 @@ fun EngineeringLabTab(
         16 -> item { RegenDownhillRecoveryBay() }
         17 -> item { UpgradeCompatibilityAdvisorCard(mechanicVm, activeRigSummary, aiModelId) }
         18 -> item { MaintenanceScheduleBay(mechanicVm, currentOdomKm = currentOdomKm, distanceUnit = distanceUnit) }
+        19 -> item { BmsCellBalanceAnalyzerBay() }
+        20 -> item { SolarOffGridTrailerBay() }
+        21 -> item { SpokeTensionLabBay() }
+        22 -> item { HydraulicRotorSizerBay() }
+        23 -> item { RuralCostAndSavingsBay() }
+      }
+      item(key = "mech_bench_pro_deck_26") {
+        com.example.ui.components.TabDistributedProDeck(
+          domain = com.example.data.DistributedProDomain.MECHANIC_BENCH,
+        )
       }
     }
   }
@@ -925,6 +940,158 @@ private fun MaintenanceScheduleBay(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun BmsCellBalanceAnalyzerBay() {
+  var highCellV by rememberSaveable { mutableStateOf("4.16") }
+  var lowCellV by rememberSaveable { mutableStateOf("4.09") }
+  var balanceMa by rememberSaveable { mutableStateOf("60") }
+  var packAh by rememberSaveable { mutableStateOf("40") }
+  val hi = highCellV.toDoubleOrNull() ?: 4.16
+  val lo = lowCellV.toDoubleOrNull() ?: 4.09
+  val deltaMv = ((hi - lo).coerceAtLeast(0.0) * 1000.0)
+  val bMa = (balanceMa.toDoubleOrNull() ?: 60.0).coerceAtLeast(10.0)
+  val ah = (packAh.toDoubleOrNull() ?: 40.0).coerceAtLeast(5.0)
+  val estAhDrift = (deltaMv / 1000.0) * ah * 0.45
+  val estBalHours = (estAhDrift * 1000.0) / bMa
+  val verdict = when {
+    deltaMv <= 20.0 -> "HEALTHY PACK — Safe for normal & fast charging."
+    deltaMv <= 60.0 -> "MILD DRIFT — Leave on charger 2–4 hrs after green light to balance."
+    deltaMv <= 120.0 -> "MODERATE IMBALANCE — Slow charge only; inspect weak parallel group."
+    else -> "CRITICAL IMBALANCE (>120mV) — Do NOT fast-charge! Bench-check cell group."
+  }
+  TacticalCard(highlight = true, title = "BMS CELL GROUP BALANCE ANALYZER") {
+    val tfColors = tacticalOutlinedTextFieldColors()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = highCellV, onValueChange = { highCellV = it }, label = { Text("Max Cell (V)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = lowCellV, onValueChange = { lowCellV = it }, label = { Text("Min Cell (V)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = balanceMa, onValueChange = { balanceMa = it }, label = { Text("BMS Bleed (mA)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = packAh, onValueChange = { packAh = it }, label = { Text("Pack Capacity (Ah)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Cell Delta: ${deltaMv.toInt()} mV • Est Passive Balance Time: ${"%.1f".format(estBalHours)} hrs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+    Text(verdict, style = MaterialTheme.typography.bodySmall, color = if (deltaMv > 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+  }
+}
+
+@Composable
+private fun SolarOffGridTrailerBay() {
+  var panelW by rememberSaveable { mutableStateOf("400") }
+  var sunHrs by rememberSaveable { mutableStateOf("5.5") }
+  var packWh by rememberSaveable { mutableStateOf("2880") }
+  var whPerMi by rememberSaveable { mutableStateOf("38") }
+  val pw = (panelW.toDoubleOrNull() ?: 400.0).coerceAtLeast(50.0)
+  val sh = (sunHrs.toDoubleOrNull() ?: 5.5).coerceIn(1.0, 12.0)
+  val pWh = (packWh.toDoubleOrNull() ?: 2880.0).coerceAtLeast(250.0)
+  val eff = (whPerMi.toDoubleOrNull() ?: 38.0).coerceAtLeast(10.0)
+  val dailyNetWh = pw * sh * 0.74 // MPPT + inverter + charger losses
+  val milesPerDay = dailyNetWh / eff
+  val fullChargeDays = pWh / dailyNetWh.coerceAtLeast(1.0)
+  TacticalCard(highlight = true, title = "SOLAR OFF-GRID & CAMPING TRAILER SIZER") {
+    val tfColors = tacticalOutlinedTextFieldColors()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = panelW, onValueChange = { panelW = it }, label = { Text("Solar Array (W)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = sunHrs, onValueChange = { sunHrs = it }, label = { Text("Peak Sun Hrs") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = packWh, onValueChange = { packWh = it }, label = { Text("PEV Pack (Wh)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = whPerMi, onValueChange = { whPerMi = it }, label = { Text("Ride Wh/mi") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Daily Harvest: ${dailyNetWh.toInt()} Wh (~${"%.1f".format(milesPerDay)} free trail miles/day)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+    Text("Full 0–100% Solar Recharge: ${"%.2f".format(fullChargeDays)} sunny days • Min Buffer Station: ${(pWh * 1.25).toInt()} Wh LiFePO4", style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+@Composable
+private fun SpokeTensionLabBay() {
+  var torqueNm by rememberSaveable { mutableStateOf("140") }
+  var wheelIn by rememberSaveable { mutableStateOf("19") }
+  var spokeCount by rememberSaveable { mutableStateOf("36") }
+  val tq = (torqueNm.toDoubleOrNull() ?: 140.0).coerceAtLeast(20.0)
+  val wIn = (wheelIn.toDoubleOrNull() ?: 19.0).coerceIn(10.0, 29.0)
+  val spk = (spokeCount.toDoubleOrNull() ?: 36.0).coerceIn(16.0, 48.0)
+  val recKgf = (95.0 + (tq * 0.22)).coerceIn(95.0, 145.0)
+  val recGauge = when {
+    tq >= 160 -> "9G–10G Moto Heavy-Duty Spokes (3.2–3.5mm)"
+    tq >= 90 -> "11G–12G Stainless Hub Spokes (2.6–2.9mm)"
+    else -> "13G–14G Double-Butted Spokes (2.0–2.3mm)"
+  }
+  val lacing = if (wIn <= 17.0) "1-Cross (short stiff hub angle)" else "2-Cross or 3-Cross tangential lacing"
+  TacticalCard(highlight = true, title = "SPOKE TENSION & WHEEL BUILD MATRIX") {
+    val tfColors = tacticalOutlinedTextFieldColors()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = torqueNm, onValueChange = { torqueNm = it }, label = { Text("Peak Torque Nm") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = wheelIn, onValueChange = { wheelIn = it }, label = { Text("Rim Size (in)") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = spokeCount, onValueChange = { spokeCount = it }, label = { Text("Spokes") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Target Tension: ${recKgf.toInt()} kgf (±8% uniformity across ${spk.toInt()} spokes)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+    Text("Recommended Spec: $recGauge • Pattern: $lacing", style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+@Composable
+private fun HydraulicRotorSizerBay() {
+  var totalLb by rememberSaveable { mutableStateOf("310") }
+  var speedMph by rememberSaveable { mutableStateOf("42") }
+  var gradePct by rememberSaveable { mutableStateOf("10") }
+  val kg = (totalLb.toDoubleOrNull() ?: 310.0) * 0.4536
+  val ms = (speedMph.toDoubleOrNull() ?: 42.0) * 0.44704
+  val grade = (gradePct.toDoubleOrNull() ?: 10.0).coerceIn(0.0, 35.0) / 100.0
+  val continuousBrakeW = kg * 9.81 * sin(atan(grade)) * ms
+  val kineticJ = 0.5 * kg * ms * ms
+  val rotorRec = when {
+    continuousBrakeW > 3800 || kineticJ > 28000 -> "220mm–240mm Moto Floating Rotor (2.3mm thick) + 4-Piston Sintered Metallic Pads"
+    continuousBrakeW > 2000 || kineticJ > 16000 -> "203mm Floating Rotor (2.0mm thick) + 4-Piston Semi-Metallic Pads"
+    else -> "180mm Stainless Rotor + Ceramic / Resin Pads"
+  }
+  TacticalCard(highlight = true, title = "HYDRAULIC ROTOR & DOWNHILL THERMAL SIZER") {
+    val tfColors = tacticalOutlinedTextFieldColors()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = totalLb, onValueChange = { totalLb = it }, label = { Text("Rider+Rig lb") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = speedMph, onValueChange = { speedMph = it }, label = { Text("Speed MPH") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = gradePct, onValueChange = { gradePct = it }, label = { Text("Hill %") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Descent Heat Load: ${continuousBrakeW.toInt()} W • Stop Energy: ${"%.1f".format(kineticJ / 1000.0)} kJ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+    Text("Spec Verdict: $rotorRec", style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+@Composable
+private fun RuralCostAndSavingsBay() {
+  var kwhRate by rememberSaveable { mutableStateOf("0.14") }
+  var whPerMi by rememberSaveable { mutableStateOf("35") }
+  var gasPrice by rememberSaveable { mutableStateOf("3.55") }
+  var annualMi by rememberSaveable { mutableStateOf("3000") }
+  val rate = (kwhRate.toDoubleOrNull() ?: 0.14).coerceAtLeast(0.01)
+  val eff = (whPerMi.toDoubleOrNull() ?: 35.0).coerceAtLeast(5.0)
+  val gas = (gasPrice.toDoubleOrNull() ?: 3.55).coerceAtLeast(1.0)
+  val mi = (annualMi.toDoubleOrNull() ?: 3000.0).coerceAtLeast(100.0)
+  val pevCostPerMi = (eff / 1000.0) * rate * 1.12
+  val truckCostPerMi = gas / 22.0
+  val annualSavings = (truckCostPerMi - pevCostPerMi).coerceAtLeast(0.0) * mi
+  TacticalCard(highlight = true, title = "RURAL COST-PER-MILE & FUEL SAVINGS LAB") {
+    val tfColors = tacticalOutlinedTextFieldColors()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = kwhRate, onValueChange = { kwhRate = it }, label = { Text("$/kWh") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = whPerMi, onValueChange = { whPerMi = it }, label = { Text("Wh/mi") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedTextField(value = gasPrice, onValueChange = { gasPrice = it }, label = { Text("Gas $/gal") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+      OutlinedTextField(value = annualMi, onValueChange = { annualMi = it }, label = { Text("Miles / Yr") }, colors = tfColors, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("PEV Cost: ${"%.2f".format(pevCostPerMi * 100.0)}¢ / mile (vs ${"%.1f".format(truckCostPerMi * 100.0)}¢ gas truck)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+    Text("Annual Fuel Savings: $${"%.0f".format(annualSavings)} / yr • 100-Mile Trip Cost: $${"%.2f".format(pevCostPerMi * 100.0)}", style = MaterialTheme.typography.bodySmall)
   }
 }
 

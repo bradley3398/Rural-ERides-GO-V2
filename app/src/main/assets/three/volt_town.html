@@ -3,24 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Rural ERides — Open-World Volt Town 3D Sandbox</title>
+  <title>Volt County — Photorealistic Open-World Rural PEV Sandbox</title>
   <style>
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #0d1624;
-      touch-action: none;
-      user-select: none;
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #141923; touch-action: none;
     }
-    #glCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-      outline: none;
-    }
+    #voltCanvas { width: 100%; height: 100%; display: block; outline: none; }
   </style>
   <script type="importmap">
     {
@@ -31,1127 +20,1782 @@
   </script>
 </head>
 <body>
-  <canvas id="glCanvas"></canvas>
+  <canvas id="voltCanvas"></canvas>
   <script type="module">
     import * as THREE from 'three';
-    import { RoomEnvironment } from 'https://appassets.androidplatform.net/assets/three/examples/jsm/environments/RoomEnvironment.js';
-    import { buildRealWorldPev, createPevTextures } from 'https://appassets.androidplatform.net/assets/three/pev_builder.js';
+    import { buildRealWorldPev } from 'https://appassets.androidplatform.net/assets/three/pev_builder.js';
 
-    const canvas = document.getElementById('glCanvas');
-    const context = canvas.getContext('webgl2', {
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
+    const TEX_BASE = 'https://appassets.androidplatform.net/assets/three/textures/';
 
+    const canvas = document.getElementById('voltCanvas');
     const renderer = new THREE.WebGLRenderer({
       canvas,
-      context: context || undefined,
       antialias: true,
-      alpha: false,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x9ec6e8, 0.0042);
-
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.85;
-    roomEnv.dispose();
+    scene.fog = new THREE.FogExp2(0x9fb5c9, 0.0028);
 
     const camera = new THREE.PerspectiveCamera(
       54,
       Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
       0.15,
-      460
+      680
     );
 
     // =========================================================================
-    // ATMOSPHERIC REAL-WORLD SKY DOME & LIGHTING
+    // PHOTOREALISTIC ATMOSPHERIC SKY DOME + DRIFTING CLOUDS + OUTDOOR IBL
     // =========================================================================
     const skyUniforms = {
-      uTop: { value: new THREE.Color(0x2d6cb4) },
-      uMid: { value: new THREE.Color(0x7eb8e8) },
-      uHor: { value: new THREE.Color(0xdceeff) },
-      uSunDir: { value: new THREE.Vector3(0.55, 0.45, -0.45).normalize() },
-      uSunCol: { value: new THREE.Color(0xfff4d6) },
+      uZenith: { value: new THREE.Color(0x285280) },
+      uMid: { value: new THREE.Color(0x6b92b8) },
+      uHorizon: { value: new THREE.Color(0xcdd9e2) },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.42, 0.58).normalize() },
+      uSunColor: { value: new THREE.Color(0xfff1d6) },
+      uSunPower: { value: 1.0 },
+      uCloudTint: { value: new THREE.Color(0xf6f8fa) },
+      uCloudOpacity: { value: 0.58 },
+      uTime: { value: 0 },
+      uNightStars: { value: 0.0 },
     };
-    const skyGeo = new THREE.SphereGeometry(320, 32, 20);
+
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: skyUniforms,
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vWorldDir;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
+          vWorldDir = normalize(position);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: `
-        uniform vec3 uTop;
-        uniform vec3 uMid;
-        uniform vec3 uHor;
-        uniform vec3 uSunDir;
-        uniform vec3 uSunCol;
-        varying vec3 vWorldPos;
+        uniform vec3 uZenith, uMid, uHorizon, uSunDir, uSunColor, uCloudTint;
+        uniform float uSunPower, uCloudOpacity, uTime, uNightStars;
+        varying vec3 vWorldDir;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p), u = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y);
+        }
+        float fbm(vec2 p){
+          float v = 0.0, a = 0.5;
+          for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.04; a *= 0.5; }
+          return v;
+        }
         void main() {
-          vec3 d = normalize(vWorldPos);
+          vec3 d = normalize(vWorldDir);
           float h = clamp(d.y, 0.0, 1.0);
-          vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.25, h));
-          col = mix(col, uTop, smoothstep(0.22, 0.85, h));
-          float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-          col += uSunCol * pow(sunDot, 22.0) * 0.48;
-          col += uSunCol * pow(sunDot, 220.0) * 1.1;
+          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.22, h));
+          col = mix(col, uZenith, smoothstep(0.20, 0.85, h));
+          float sDot = max(dot(d, normalize(uSunDir)), 0.0);
+          col += uSunColor * pow(sDot, 12.0) * 0.28 * uSunPower;
+          col += uSunColor * pow(sDot, 180.0) * 1.0 * uSunPower;
+          if (d.y > 0.03) {
+            vec2 cuv = d.xz / (d.y + 0.18) * 1.35 + vec2(uTime * 0.0035, uTime * 0.0014);
+            float c = fbm(cuv);
+            float mask = smoothstep(0.46, 0.78, c) * smoothstep(0.03, 0.22, d.y) * uCloudOpacity;
+            float lit = mix(0.75, 1.1, smoothstep(0.45, 0.82, c) + pow(sDot, 6.0) * 0.26 * uSunPower);
+            col = mix(col, uCloudTint * lit, mask);
+          }
+          if (uNightStars > 0.05 && d.y > 0.08) {
+            vec2 suv = floor(d.xz / (d.y + 0.15) * 170.0);
+            float st = step(0.9965, hash(suv)) * smoothstep(0.08, 0.35, d.y);
+            col += vec3(0.86, 0.92, 1.0) * st * uNightStars;
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
-    const skyDome = new THREE.Mesh(skyGeo, skyMat);
-    scene.add(skyDome);
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(580, 32, 20), skyMat));
 
-    const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x3b4e34, 1.15);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    function rebuildOutdoorEnv(topHex, horizHex, groundHex) {
+      const envScene = new THREE.Scene();
+      envScene.add(new THREE.Mesh(
+        new THREE.SphereGeometry(20, 24, 16),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          uniforms: {
+            uT: { value: new THREE.Color(topHex) },
+            uH: { value: new THREE.Color(horizHex) },
+            uG: { value: new THREE.Color(groundHex) },
+          },
+          vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+          fragmentShader: `uniform vec3 uT, uH, uG; varying vec3 vP; void main(){ vec3 c = vP.y >= 0.0 ? mix(uH, uT, pow(vP.y, 0.65)) : mix(uH, uG, pow(-vP.y, 0.55)); gl_FragColor = vec4(c, 1.0); }`,
+        })
+      ));
+      const rt = pmrem.fromScene(envScene, 0.04);
+      if (scene.environment) scene.environment.dispose();
+      scene.environment = rt.texture;
+      scene.environmentIntensity = 1.18;
+    }
+    rebuildOutdoorEnv(0x3a6494, 0xcad6e0, 0x3b3d35);
+
+    const hemiLight = new THREE.HemisphereLight(0xdcebf9, 0x3e4236, 0.95);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff7e2, 2.35);
-    sunLight.position.set(60, 72, -45);
+    const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.75);
+    sunLight.position.set(85, 110, 75);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 220;
-    const sd = 58;
-    sunLight.shadow.camera.left = -sd;
-    sunLight.shadow.camera.right = sd;
-    sunLight.shadow.camera.top = sd;
-    sunLight.shadow.camera.bottom = -sd;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.camera.far = 290;
+    const sc = 68;
+    sunLight.shadow.camera.left = -sc;
+    sunLight.shadow.camera.right = sc;
+    sunLight.shadow.camera.top = sc;
+    sunLight.shadow.camera.bottom = -sc;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.032;
     scene.add(sunLight);
     scene.add(sunLight.target);
 
     // =========================================================================
-    // PROCEDURAL REAL-WORLD TOWN TEXTURES
+    // REAL DSLR PHOTOGRAPHIC PBR TEXTURES (LOADED FROM BUNDLED HD ASSETS!)
     // =========================================================================
-    function makeTex(size, drawFn, rx = 1, ry = 1) {
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const g = c.getContext('2d');
-      drawFn(g, size);
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(rx, ry);
+    const texLoader = new THREE.TextureLoader();
+    function loadRealTex(fileName, repX = 1, repY = 1) {
+      const t = texLoader.load(TEX_BASE + fileName);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repX, repY);
+      t.anisotropy = maxAniso;
       t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
       return t;
     }
 
-    const grassTex = makeTex(256, (g, s) => {
-      g.fillStyle = '#3f6a34';
-      g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 4200; i++) {
-        const x = Math.random() * s;
-        const y = Math.random() * s;
-        const shades = ['#345a2b', '#4b7a3d', '#558742', '#2e4e25', '#618f47'];
-        g.fillStyle = shades[i % shades.length];
-        g.fillRect(x, y, 2, 3);
-      }
-    }, 46, 46);
+    const terrainRealTex = loadRealTex('rural_terrain.jpg', 96, 96);
+    const asphaltBaseTex = loadRealTex('road_asphalt.jpg', 1, 1);
+    const concreteRealTex = loadRealTex('workshop_concrete.jpg', 10, 10);
+    const brickRealTex = loadRealTex('building_brick.jpg', 3.5, 2.0);
 
-    const roadTex = makeTex(256, (g, s) => {
-      g.fillStyle = '#2d3138';
-      g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 3600; i++) {
-        const x = Math.random() * s;
-        const y = Math.random() * s;
-        const v = 35 + Math.floor(Math.random() * 28);
-        g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-        g.fillRect(x, y, 2, 2);
-      }
-      // Subtle tire wear tracks
-      g.fillStyle = 'rgba(18,20,24,0.22)';
-      g.fillRect(s * 0.18, 0, s * 0.22, s);
-      g.fillRect(s * 0.60, 0, s * 0.22, s);
-      // White edge lines
-      g.fillStyle = 'rgba(235,240,245,0.85)';
-      g.fillRect(6, 0, 5, s);
-      g.fillRect(s - 11, 0, 5, s);
-      // Double yellow center line
-      g.fillStyle = '#eab308';
-      g.fillRect(s * 0.5 - 5, 0, 3.5, s);
-      g.fillRect(s * 0.5 + 1.5, 0, 3.5, s);
-    }, 1, 24);
+    function mkCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      return c;
+    }
 
-    const sidewalkTex = makeTex(128, (g, s) => {
-      g.fillStyle = '#a3a8ae';
-      g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 800; i++) {
-        const v = 148 + Math.floor(Math.random() * 24);
-        g.fillStyle = `rgb(${v},${v},${v - 2})`;
-        g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+    function makeSidingTex(baseHex) {
+      const c = mkCanvas(512, 512);
+      const b = mkCanvas(512, 512);
+      const g = c.getContext('2d'), bg = b.getContext('2d');
+      g.fillStyle = baseHex; g.fillRect(0, 0, 512, 512);
+      const planks = 18, ph = 512 / planks;
+      for (let i = 0; i < planks; i++) {
+        const y = i * ph;
+        const grd = g.createLinearGradient(0, y, 0, y + ph);
+        grd.addColorStop(0, 'rgba(0,0,0,0.22)');
+        grd.addColorStop(0.14, 'rgba(255,255,255,0.06)');
+        grd.addColorStop(1, 'rgba(0,0,0,0.28)');
+        g.fillStyle = grd; g.fillRect(0, y, 512, ph);
+        const bgrd = bg.createLinearGradient(0, y, 0, y + ph);
+        bgrd.addColorStop(0, '#363636'); bgrd.addColorStop(0.2, '#b8b8b8'); bgrd.addColorStop(1, '#e0e0e0');
+        bg.fillStyle = bgrd; bg.fillRect(0, y, 512, ph);
       }
-      g.strokeStyle = 'rgba(70,74,80,0.45)';
-      g.lineWidth = 2;
-      g.strokeRect(1, 1, s - 2, s - 2);
-    }, 1, 44);
+      const map = new THREE.CanvasTexture(c);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(2.5, 1.5); map.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(b);
+      bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(2.5, 1.5);
+      return { map, bump };
+    }
 
-    const brickTex = makeTex(128, (g, s) => {
-      g.fillStyle = '#8d4c3b';
-      g.fillRect(0, 0, s, s);
-      g.strokeStyle = '#c9c2b8';
-      g.lineWidth = 2;
-      for (let y = 0; y < s; y += 16) {
-        g.beginPath();
-        g.moveTo(0, y);
-        g.lineTo(s, y);
-        g.stroke();
-        const off = ((y / 16) % 2) * 16;
-        for (let x = off; x < s; x += 32) {
-          g.beginPath();
-          g.moveTo(x, y);
-          g.lineTo(x, y + 16);
-          g.stroke();
+    function makeShingleTex(baseHex = '#32363d') {
+      const c = mkCanvas(512, 512), b = mkCanvas(512, 512);
+      const g = c.getContext('2d'), bg = b.getContext('2d');
+      const base = new THREE.Color(baseHex);
+      g.fillStyle = baseHex; g.fillRect(0, 0, 512, 512);
+      bg.fillStyle = '#505050'; bg.fillRect(0, 0, 512, 512);
+      const rows = 14, cols = 10, rh = 512 / rows, cw = 512 / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw * 0.5);
+        for (let k = -1; k <= cols; k++) {
+          const j = ((r * 13 + k * 29) % 15) / 15 - 0.5;
+          const col = base.clone().offsetHSL(0, 0, j * 0.08);
+          g.fillStyle = '#' + col.getHexString();
+          g.fillRect(k * cw + off + 1.5, r * rh + 2, cw - 3, rh - 3);
+          bg.fillStyle = '#c8c8c8';
+          bg.fillRect(k * cw + off + 1.5, r * rh + 2, cw - 3, rh - 3);
         }
+        g.fillStyle = 'rgba(0,0,0,0.36)'; g.fillRect(0, r * rh, 512, 3);
       }
-    }, 2, 2);
-
-    const sidingTex = makeTex(128, (g, s) => {
-      g.fillStyle = '#e5e0d5';
-      g.fillRect(0, 0, s, s);
-      for (let y = 0; y < s; y += 14) {
-        g.fillStyle = 'rgba(0,0,0,0.09)';
-        g.fillRect(0, y, s, 2);
-      }
-    }, 2, 2);
-
-    function makeSignTexture(title, subtitle, bgHex, accentHex) {
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 128;
-      const g = c.getContext('2d');
-      g.fillStyle = bgHex;
-      g.fillRect(0, 0, 512, 128);
-      g.strokeStyle = accentHex;
-      g.lineWidth = 8;
-      g.strokeRect(6, 6, 500, 116);
-      g.fillStyle = '#ffffff';
-      g.font = 'bold 38px sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(title, 256, 48);
-      g.fillStyle = accentHex;
-      g.font = 'bold 22px sans-serif';
-      g.fillText(subtitle, 256, 92);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
+      const map = new THREE.CanvasTexture(c);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(3, 2); map.colorSpace = THREE.SRGBColorSpace;
+      const bump = new THREE.CanvasTexture(b);
+      bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(3, 2);
+      return { map, bump };
     }
 
+    function makeSolarTex() {
+      const c = mkCanvas(512, 512), g = c.getContext('2d');
+      g.fillStyle = '#111d32'; g.fillRect(0, 0, 512, 512);
+      g.strokeStyle = '#94a3b8'; g.lineWidth = 5;
+      for (let x = 0; x <= 512; x += 128) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke(); }
+      for (let y = 0; y <= 512; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
+      g.strokeStyle = 'rgba(148,163,184,0.35)'; g.lineWidth = 1.5;
+      for (let x = 0; x <= 512; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke(); }
+      for (let y = 0; y <= 512; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 2); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeSignTex(title, subtitle, bgHex, textHex = '#f8fafc', borderHex = '#d4af37') {
+      const c = mkCanvas(512, 128), g = c.getContext('2d');
+      g.fillStyle = bgHex; g.fillRect(0, 0, 512, 128);
+      const gr = g.createLinearGradient(0, 0, 0, 128);
+      gr.addColorStop(0, 'rgba(255,255,255,0.10)'); gr.addColorStop(1, 'rgba(0,0,0,0.24)');
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 128);
+      g.strokeStyle = borderHex; g.lineWidth = 5; g.strokeRect(8, 8, 496, 112);
+      g.fillStyle = textHex; g.font = '800 32px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(title, 256, 50, 472);
+      g.fillStyle = borderHex; g.font = '700 17px sans-serif';
+      g.fillText(subtitle, 256, 94, 464);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function makeGarageDoorTex() {
+      const c = mkCanvas(256, 256), g = c.getContext('2d');
+      g.fillStyle = '#cbd2d9'; g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 32) {
+        g.fillStyle = '#9aa3ae'; g.fillRect(0, y, 256, 4);
+        g.strokeStyle = '#7b8490'; g.lineWidth = 2; g.strokeRect(10, y + 6, 236, 20);
+      }
+      g.fillStyle = '#1e293b';
+      for (let x = 20; x < 230; x += 56) g.fillRect(x, 38, 44, 20);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const solarTex = makeSolarTex();
+    const garageDoorTex = makeGarageDoorTex();
+    const roofDark = makeShingleTex('#32363d');
+    const roofCedar = makeShingleTex('#5a3d2e');
+    const roofSlate = makeShingleTex('#3c4550');
+
+    // Shared World PBR Materials (backed by real DSLR textures!)
+    const concreteMat = new THREE.MeshStandardMaterial({ map: concreteRealTex, bumpMap: concreteRealTex, bumpScale: 0.025, roughness: 0.85, metalness: 0.04 });
+    const trimWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe6e4de, roughness: 0.62 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x262a31, roughness: 0.40, metalness: 0.74 });
+    const steelTrussMat = new THREE.MeshStandardMaterial({ color: 0x454d59, roughness: 0.46, metalness: 0.72 });
+    const stoneFoundMat = new THREE.MeshStandardMaterial({ color: 0x67655e, roughness: 0.94 });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x47392d, roughness: 0.96 });
+    const cedarWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b4f39, roughness: 0.88 });
+    const barnRedMat = new THREE.MeshStandardMaterial({ color: 0x7c261d, roughness: 0.86 });
+    const siloMetalMat = new THREE.MeshStandardMaterial({ color: 0xb0b8c2, roughness: 0.34, metalness: 0.82 });
+    const hayMat = new THREE.MeshStandardMaterial({ color: 0xb89b5e, roughness: 0.96 });
+
+    const windowGlassMats = [];
+    function makeGlassMat(isStore = false) {
+      const m = new THREE.MeshPhysicalMaterial({
+        color: isStore ? 0x182534 : 0x1d2938, roughness: 0.07, metalness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.04,
+        emissive: 0xffc87c, emissiveIntensity: 0.06,
+      });
+      windowGlassMats.push(m);
+      return m;
+    }
+    const houseWindowMat = makeGlassMat(false);
+    const storeWindowMat = makeGlassMat(true);
+    const lampBulbMats = [];
+    const streetPointLights = [];
+
     // =========================================================================
-    // WORLD TERRAIN, ROADS, INTERSECTIONS & SURROUNDING RURAL HILLS
+    // HUGE 1100m x 1100m RURAL VALLEY TERRAIN + MOUNTAIN RING + MILL CREEK RIVER
     // =========================================================================
-    const WORLD_HALF = 132;
-    const groundMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0.0 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 2.8, WORLD_HALF * 2.8), groundMat);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(1100, 1100),
+      new THREE.MeshStandardMaterial({
+        map: terrainRealTex,
+        bumpMap: terrainRealTex,
+        bumpScale: 0.18,
+        roughness: 0.95,
+        metalness: 0.0,
+      })
+    );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // Surrounding rolling green hills ring
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x3b6333, roughness: 0.96, metalness: 0.0 });
-    for (let i = 0; i < 24; i++) {
-      const ang = (i / 24) * Math.PI * 2;
-      const dist = 165 + (i % 3) * 28;
-      const rad = 36 + (i % 4) * 14;
-      const hMesh = new THREE.Mesh(new THREE.SphereGeometry(rad, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hillMat);
-      hMesh.scale.set(1.5, 0.42 + (i % 3) * 0.14, 1.2);
-      hMesh.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist);
-      scene.add(hMesh);
+    // Distant Layered Mountain Ridges encircling the huge Volt County valley
+    const ridgeMat1 = new THREE.MeshStandardMaterial({ color: 0x3b4a3d, roughness: 0.98 });
+    const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x4b5b58, roughness: 0.98 });
+    for (let i = 0; i < 42; i++) {
+      const a = (i / 42) * Math.PI * 2;
+      const dist = 370 + (i % 5) * 32;
+      const rad = 68 + (i % 4) * 26;
+      const h = 28 + (i % 5) * 14;
+      const hill = new THREE.Mesh(
+        new THREE.SphereGeometry(rad, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        i % 2 === 0 ? ridgeMat1 : ridgeMat2
+      );
+      hill.scale.set(1.5, h / rad, 1.0);
+      hill.position.set(Math.cos(a) * dist, -4, Math.sin(a) * dist);
+      scene.add(hill);
     }
 
-    // Road Network: E-W at z = -60, 0, 60; N-S at x = -60, 0, 60
-    const ROAD_LINES = [-60, 0, 60];
-    const ROAD_W = 12;
-    const ROAD_LEN = 250;
-    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.78, metalness: 0.06 });
-    const interMat = new THREE.MeshStandardMaterial({ color: 0x2c3037, roughness: 0.80, metalness: 0.05 });
-    const walkMat = new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.88, metalness: 0.02 });
-    const crossMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.75 });
+    // Animated Realistic Reflective Mill Creek River flowing North-to-South at x = 135!
+    const riverUniforms = {
+      uTime: { value: 0 },
+      uShallow: { value: new THREE.Color(0x2d4e59) },
+      uDeep: { value: new THREE.Color(0x162b38) },
+      uSkyReflect: { value: new THREE.Color(0x88aec9) },
+    };
+    const riverMat = new THREE.ShaderMaterial({
+      uniforms: riverUniforms,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `
+        uniform float uTime; uniform vec3 uShallow, uDeep, uSkyReflect;
+        varying vec2 vUv;
+        void main() {
+          float bank = abs(vUv.x - 0.5) * 2.0;
+          float wave1 = sin(vUv.y * 190.0 - uTime * 2.2 + sin(vUv.x * 24.0) * 1.5);
+          float wave2 = cos(vUv.y * 110.0 - uTime * 1.5 - vUv.x * 18.0);
+          float ripple = (wave1 * 0.5 + wave2 * 0.5) * 0.5 + 0.5;
+          vec3 col = mix(uDeep, uShallow, smoothstep(0.55, 0.98, bank));
+          col = mix(col, uSkyReflect, 0.22 + ripple * 0.20);
+          col += vec3(0.95, 0.98, 1.0) * pow(ripple, 7.0) * 0.24;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(24, 620), riverMat);
+    riverMesh.rotation.x = -Math.PI / 2;
+    riverMesh.position.set(135, 0.018, 0);
+    scene.add(riverMesh);
+    // Rocky gravel riverbanks on both shores
+    const bankMat = new THREE.MeshStandardMaterial({ color: 0x6e685c, roughness: 0.96 });
+    for (const bx of [121.5, 148.5]) {
+      const bank = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 620), bankMat);
+      bank.rotation.x = -Math.PI / 2;
+      bank.position.set(bx, 0.012, 0);
+      bank.receiveShadow = true;
+      scene.add(bank);
+    }
 
-    for (const zLine of ROAD_LINES) {
-      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, ROAD_LEN), roadMat);
-      roadEW.rotation.x = -Math.PI / 2;
-      roadEW.rotation.z = Math.PI / 2;
-      roadEW.position.set(0, 0.02, zLine);
-      roadEW.receiveShadow = true;
-      scene.add(roadEW);
+    // =========================================================================
+    // EXPANDED REAL-ASPHALT COUNTY HIGHWAY & TOWN ROAD NETWORK
+    // =========================================================================
+    const lineWhiteMat = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.84 });
+    const lineYellowMat = new THREE.MeshStandardMaterial({ color: 0xcfa030, roughness: 0.84 });
 
-      // Sidewalks along E-W avenues
+    function addRoadStrip(x, z, w, l, horizontal) {
+      const tMap = asphaltBaseTex.clone();
+      tMap.needsUpdate = true;
+      const len = horizontal ? w : l;
+      tMap.repeat.set(1, Math.max(1, len / 14));
+      if (horizontal) { tMap.center.set(0.5, 0.5); tMap.rotation = Math.PI / 2; }
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, l),
+        new THREE.MeshStandardMaterial({
+          map: tMap, bumpMap: tMap, bumpScale: 0.045, roughness: 0.82, metalness: 0.06,
+        })
+      );
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(x, 0.028, z);
+      road.receiveShadow = true;
+      scene.add(road);
+
+      // Authentic highway double-yellow centerlines & white shoulder lines
+      const span = horizontal ? w : l;
+      const width = horizontal ? l : w;
+      const mkLine = (mat, lw, ll, ox, oz) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(horizontal ? ll : lw, horizontal ? lw : ll), mat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x + (horizontal ? ox : oz), 0.036, z + (horizontal ? oz : ox));
+        scene.add(m);
+      };
+      mkLine(lineYellowMat, 0.16, span, 0, -0.18);
+      mkLine(lineYellowMat, 0.16, span, 0, 0.18);
+      mkLine(lineWhiteMat, 0.22, span, 0, -(width * 0.5 - 0.55));
+      mkLine(lineWhiteMat, 0.22, span, 0, (width * 0.5 - 0.55));
+    }
+
+    function addIntersection(x, z, size = 12.6) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(size, size),
+        new THREE.MeshStandardMaterial({ map: asphaltBaseTex, bumpMap: asphaltBaseTex, bumpScale: 0.04, roughness: 0.84 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.040, z);
+      m.receiveShadow = true;
+      scene.add(m);
       for (const side of [-1, 1]) {
-        const sw = new THREE.Mesh(new THREE.BoxGeometry(ROAD_LEN, 0.14, 2.4), walkMat);
-        sw.position.set(0, 0.05, zLine + side * (ROAD_W * 0.5 + 1.2));
-        sw.receiveShadow = true;
-        scene.add(sw);
-      }
-    }
-
-    for (const xLine of ROAD_LINES) {
-      const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, ROAD_LEN), roadMat);
-      roadNS.rotation.x = -Math.PI / 2;
-      roadNS.position.set(xLine, 0.025, 0);
-      roadNS.receiveShadow = true;
-      scene.add(roadNS);
-
-      for (const side of [-1, 1]) {
-        const sw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, ROAD_LEN), walkMat);
-        sw.position.set(xLine + side * (ROAD_W * 0.5 + 1.2), 0.05, 0);
-        sw.receiveShadow = true;
-        scene.add(sw);
-      }
-    }
-
-    // Intersection asphalt pads + crosswalk stripes
-    for (const ix of ROAD_LINES) {
-      for (const iz of ROAD_LINES) {
-        const pad = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 4.8, ROAD_W + 4.8), interMat);
-        pad.rotation.x = -Math.PI / 2;
-        pad.position.set(ix, 0.032, iz);
-        pad.receiveShadow = true;
-        scene.add(pad);
-
-        for (let s = -4.2; s <= 4.2; s += 2.1) {
-          const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.6), crossMat);
-          cw1.rotation.x = -Math.PI / 2;
-          cw1.position.set(ix + s, 0.038, iz + ROAD_W * 0.5 + 0.8);
-          scene.add(cw1);
-          const cw2 = cw1.clone();
-          cw2.position.set(ix + s, 0.038, iz - ROAD_W * 0.5 - 0.8);
-          scene.add(cw2);
+        for (let k = -4; k <= 4; k += 2) {
+          const s1 = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 2.1), lineWhiteMat);
+          s1.rotation.x = -Math.PI / 2;
+          s1.position.set(x + k, 0.044, z + side * (size * 0.5 + 1.2));
+          scene.add(s1);
+          const s2 = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.62), lineWhiteMat);
+          s2.rotation.x = -Math.PI / 2;
+          s2.position.set(x + side * (size * 0.5 + 1.2), 0.044, z + k);
+          scene.add(s2);
         }
       }
     }
 
-    // =========================================================================
-    // INTERACTIVE REAL-WORLD BUILDINGS & POIS (STORES, REPAIR, BIKE SHOP, CHARGE, HOUSES)
-    // =========================================================================
-    const POIS = [
-      // Stores
-      { id: 'store_general', type: 'STORE', name: 'Mill Creek General Store', sub: 'PICKUP & SUPPLIES', x: -30, z: -22, w: 14, d: 10, h: 6.2, faceZ: 1, col: 0x9b4d3a, roof: 0x3f2d26, accent: '#f59e0b', brick: true },
-      { id: 'store_coffee', type: 'STORE', name: 'Oak Ridge Coffee & Bakery', sub: 'HOT DELIVERIES', x: 30, z: -22, w: 13, d: 10, h: 5.6, faceZ: 1, col: 0xd9c5a3, roof: 0x4b3832, accent: '#fb923c', brick: false },
-      { id: 'store_hardware', type: 'STORE', name: 'Country Hardware & Feed', sub: 'PARTS & PACKAGES', x: -30, z: 38, w: 15, d: 10, h: 6.4, faceZ: 1, col: 0x7c3b2e, roof: 0x33373d, accent: '#facc15', brick: true },
-      // Repair Shop
-      { id: 'repair_barn', type: 'REPAIR', name: 'Barn Wrench PEV Repair', sub: 'TUNE & FIX RIG', x: 30, z: 22, w: 15, d: 11, h: 6.5, faceZ: -1, col: 0x3b4859, roof: 0x262b33, accent: '#38bdf8', brick: false },
-      // Bike Shop
-      { id: 'bike_shop', type: 'BIKE_SHOP', name: 'Rural E-Rides Dealership', sub: 'BUY & SWAP PEVS', x: -30, z: 22, w: 16, d: 11, h: 6.8, faceZ: -1, col: 0x1f2d3a, roof: 0x141b24, accent: '#22c55e', brick: false },
-      // Charge Stations
-      { id: 'charge_main', type: 'CHARGE', name: 'Main St Fast Charge Plaza', sub: 'FREE 100% VOLT CHARGE', x: 24, z: -42, w: 12, d: 8, h: 4.5, faceZ: -1, col: 0x1d4d38, roof: 0x0f2a1f, accent: '#39ff14', isCanopy: true },
-      { id: 'charge_park', type: 'CHARGE', name: 'Pine Park Solar Charge Hub', sub: 'SOLAR FAST CHARGE', x: -36, z: -42, w: 12, d: 8, h: 4.5, faceZ: -1, col: 0x1d4d38, roof: 0x0f2a1f, accent: '#39ff14', isCanopy: true },
-      // Rural Houses (Delivery Drop-Offs)
-      { id: 'house_maple', type: 'HOUSE', name: 'Maple St Farmhouse', sub: 'RESIDENCE', x: -88, z: -24, w: 11, d: 9, h: 5.0, faceZ: 1, col: 0xe6e1d3, roof: 0x6b3a2e, accent: '#e2e8f0' },
-      { id: 'house_cedar', type: 'HOUSE', name: 'Cedar Lane Porch', sub: 'RESIDENCE', x: -88, z: 26, w: 11, d: 9, h: 4.8, faceZ: -1, col: 0xb9cad4, roof: 0x3d4852, accent: '#e2e8f0' },
-      { id: 'house_oakview', type: 'HOUSE', name: 'Oakview Cottage', sub: 'RESIDENCE', x: 88, z: -24, w: 10.5, d: 9, h: 4.9, faceZ: 1, col: 0xdccbb4, roof: 0x5c3d2e, accent: '#e2e8f0' },
-      { id: 'house_hillcrest', type: 'HOUSE', name: 'Hillcrest Ranch', sub: 'RESIDENCE', x: 88, z: 26, w: 12, d: 9.5, h: 4.8, faceZ: -1, col: 0xc9b79c, roof: 0x47515c, accent: '#e2e8f0' },
-      { id: 'house_millpond', type: 'HOUSE', name: 'Millpond Homestead', sub: 'RESIDENCE', x: -28, z: -86, w: 11, d: 9, h: 5.0, faceZ: 1, col: 0xd3dec9, roof: 0x4b3c32, accent: '#e2e8f0' },
-      { id: 'house_sunset', type: 'HOUSE', name: 'Sunset Bungalow', sub: 'RESIDENCE', x: 32, z: -86, w: 11, d: 9, h: 4.8, faceZ: 1, col: 0xe8d5b7, roof: 0x6e3a2d, accent: '#e2e8f0' },
-      { id: 'house_meadow', type: 'HOUSE', name: 'Meadowbrook Cabin', sub: 'RESIDENCE', x: 32, z: 84, w: 11, d: 9, h: 5.0, faceZ: -1, col: 0x9d7453, roof: 0x38322e, accent: '#e2e8f0' },
-    ];
-
-    const colliders = [];
-    const windowMeshes = [];
-    const lampLights = [];
-    const lampBulbs = [];
-
-    const winMat = new THREE.MeshStandardMaterial({
-      color: 0x8cb8d6,
-      emissive: 0xffe4a0,
-      emissiveIntensity: 0.15,
-      roughness: 0.18,
-      metalness: 0.45,
-    });
-    const doorMat = new THREE.MeshStandardMaterial({ color: 0x473326, roughness: 0.72 });
-    const bayDoorMat = new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 0.55, metalness: 0.4 });
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.5, metalness: 0.5 });
-
-    for (const p of POIS) {
-      const grp = new THREE.Group();
-      grp.position.set(p.x, 0, p.z);
-
-      // Compute interaction trigger zone directly in front of building facing nearest street
-      const interactX = p.x;
-      const interactZ = p.z + p.faceZ * (p.d * 0.5 + 4.8);
-      p.interactX = interactX;
-      p.interactZ = interactZ;
-
-      if (p.isCanopy) {
-        // Solar Fast-Charge Station Canopy + 3 Charging Pedestals
-        const roof = new THREE.Mesh(
-          new THREE.BoxGeometry(p.w, 0.45, p.d),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.6 })
-        );
-        roof.position.y = p.h;
-        roof.castShadow = true;
-        roof.receiveShadow = true;
-        grp.add(roof);
-
-        // Solar panels on top
-        const solar = new THREE.Mesh(
-          new THREE.BoxGeometry(p.w - 0.8, 0.1, p.d - 0.8),
-          new THREE.MeshStandardMaterial({ color: 0x0b3b68, roughness: 0.2, metalness: 0.8 })
-        );
-        solar.position.y = p.h + 0.25;
-        grp.add(solar);
-
-        // 4 canopy support columns
-        for (const cx of [-p.w * 0.42, p.w * 0.42]) {
-          for (const cz of [-p.d * 0.38, p.d * 0.38]) {
-            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, p.h, 10), pillarMat);
-            col.position.set(cx, p.h * 0.5, cz);
-            col.castShadow = true;
-            grp.add(col);
+    // Real 3D Steel-Truss Highway Bridge spanning Mill Creek River!
+    function addSteelTrussBridge(zCenter) {
+      const bx = 135, span = 34, deckW = 12.8;
+      const g = new THREE.Group();
+      g.position.set(bx, 0, zCenter);
+      // Concrete deck slab & abutments
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(span, 0.45, deckW), concreteMat);
+      slab.position.y = -0.14; slab.receiveShadow = true;
+      g.add(slab);
+      for (const sx of [-span * 0.5, span * 0.5]) {
+        const abut = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, deckW + 1.2), stoneFoundMat);
+        abut.position.set(sx, -0.8, 0);
+        g.add(abut);
+      }
+      // Left & Right riveted steel trusses + overhead cross-bracing
+      const trussH = 5.4;
+      for (const sz of [-deckW * 0.5 + 0.25, deckW * 0.5 - 0.25]) {
+        const topChord = new THREE.Mesh(new THREE.BoxGeometry(span - 4, 0.36, 0.36), steelTrussMat);
+        topChord.position.set(0, trussH, sz); topChord.castShadow = true;
+        const guardrail = new THREE.Mesh(new THREE.BoxGeometry(span, 0.26, 0.24), steelTrussMat);
+        guardrail.position.set(0, 1.05, sz);
+        g.add(topChord, guardrail);
+        for (let px = -14; px <= 14; px += 7) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, trussH, 0.34), steelTrussMat);
+          post.position.set(px, trussH * 0.5, sz); post.castShadow = true;
+          g.add(post);
+          if (px < 14) {
+            const diag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 8.8, 0.24), steelTrussMat);
+            diag.position.set(px + 3.5, trussH * 0.5, sz);
+            diag.rotation.z = (px / 7) % 2 === 0 ? 0.68 : -0.68;
+            g.add(diag);
           }
         }
-
-        // 3 EV/PEV Charge Pedestals
-        for (const cx of [-3.2, 0, 3.2]) {
-          const ped = new THREE.Mesh(
-            new THREE.BoxGeometry(0.8, 2.1, 0.65),
-            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.4 })
-          );
-          ped.position.set(cx, 1.05, -p.faceZ * 1.4);
-          ped.castShadow = true;
-          grp.add(ped);
-
-          const scr = new THREE.Mesh(
-            new THREE.BoxGeometry(0.56, 0.65, 0.1),
-            new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.4 })
-          );
-          scr.position.set(cx, 1.45, -p.faceZ * 1.4 + p.faceZ * 0.32);
-          grp.add(scr);
-        }
-
-        // Canopy signboard
-        const signTex = makeSignTexture(p.name.toUpperCase(), p.sub, '#0b291c', p.accent);
-        const sign = new THREE.Mesh(
-          new THREE.BoxGeometry(p.w * 0.88, 1.35, 0.22),
-          new THREE.MeshBasicMaterial({ map: signTex })
-        );
-        sign.position.set(0, p.h - 0.1, p.faceZ * (p.d * 0.5 + 0.12));
-        grp.add(sign);
-
-        // Concrete charging pad
-        const cPad = new THREE.Mesh(
-          new THREE.BoxGeometry(p.w + 1.5, 0.12, p.d + 2.5),
-          new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82 })
-        );
-        cPad.position.y = 0.04;
-        cPad.receiveShadow = true;
-        grp.add(cPad);
-
-        // Small collider only on back row of pedestals so player can ride right under the canopy!
-        colliders.push({ minX: p.x - 4.2, maxX: p.x + 4.2, minZ: p.z - p.faceZ * 1.4 - 0.8, maxZ: p.z - p.faceZ * 1.4 + 0.8 });
-        p.interactX = p.x;
-        p.interactZ = p.z + p.faceZ * 1.6;
-      } else {
-        // Solid Building
-        const wallMat = new THREE.MeshStandardMaterial({
-          color: p.col,
-          map: p.brick ? brickTex : sidingTex,
-          roughness: 0.82,
-          metalness: 0.04,
-        });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), wallMat);
-        body.position.y = p.h * 0.5;
-        body.castShadow = true;
-        body.receiveShadow = true;
-        grp.add(body);
-
-        // Pitched Roof (Gable/Pyramid) for houses & rural stores
-        const roofMat = new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.85, metalness: 0.08 });
-        if (p.type === 'HOUSE' || p.type === 'STORE') {
-          const roofCone = new THREE.Mesh(new THREE.ConeGeometry(Math.max(p.w, p.d) * 0.76, 3.0, 4), roofMat);
-          roofCone.rotation.y = Math.PI * 0.25;
-          roofCone.position.y = p.h + 1.48;
-          roofCone.castShadow = true;
-          grp.add(roofCone);
-        } else {
-          // Flat commercial parapet roof
-          const parapet = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.5, 0.55, p.d + 0.5), roofMat);
-          parapet.position.y = p.h + 0.25;
-          parapet.castShadow = true;
-          grp.add(parapet);
-        }
-
-        // Front Entry Door or Garage Bay Door
-        if (p.type === 'REPAIR') {
-          const bay = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.6, 0.2), bayDoorMat);
-          bay.position.set(2.2, 1.8, p.faceZ * (p.d * 0.5 + 0.06));
-          grp.add(bay);
-        }
-        const door = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.7, 0.2), doorMat);
-        door.position.set(p.type === 'REPAIR' ? -3.4 : 0, 1.35, p.faceZ * (p.d * 0.5 + 0.06));
-        grp.add(door);
-
-        // Front Awning / Porch Roof
-        const awning = new THREE.Mesh(
-          new THREE.BoxGeometry(p.w * 0.86, 0.24, 2.4),
-          new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.7 })
-        );
-        awning.position.set(0, 3.25, p.faceZ * (p.d * 0.5 + 1.15));
-        awning.castShadow = true;
-        grp.add(awning);
-
-        // Glowing Windows
-        const winOffsets = p.type === 'BIKE_SHOP' ? [-4.6, -1.8, 1.8, 4.6] : [-3.5, 3.5];
-        for (const wx of winOffsets) {
-          const winW = p.type === 'BIKE_SHOP' ? 2.2 : 1.9;
-          const winH = p.type === 'BIKE_SHOP' ? 2.4 : 1.5;
-          const wm = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.16), winMat);
-          wm.position.set(wx, p.type === 'BIKE_SHOP' ? 1.8 : 2.3, p.faceZ * (p.d * 0.5 + 0.05));
-          grp.add(wm);
-          windowMeshes.push(wm);
-        }
-
-        // Storefront Signboard (Commercial Buildings) or House Address Plaque
-        if (p.type !== 'HOUSE') {
-          const signTex = makeSignTexture(p.name.toUpperCase(), p.sub, '#111827', p.accent);
-          const sign = new THREE.Mesh(
-            new THREE.BoxGeometry(Math.min(p.w * 0.92, 12.5), 1.65, 0.22),
-            new THREE.MeshBasicMaterial({ map: signTex })
-          );
-          sign.position.set(0, p.h - 1.1, p.faceZ * (p.d * 0.5 + 0.16));
-          grp.add(sign);
-        } else {
-          // Warm rural porch deck + mailbox
-          const porch = new THREE.Mesh(
-            new THREE.BoxGeometry(p.w * 0.86, 0.26, 2.4),
-            new THREE.MeshStandardMaterial({ color: 0x7c5a40, roughness: 0.85 })
-          );
-          porch.position.set(0, 0.13, p.faceZ * (p.d * 0.5 + 1.15));
-          porch.receiveShadow = true;
-          grp.add(porch);
-        }
-
-        // Driveway / apron leading out to road
-        const apron = new THREE.Mesh(
-          new THREE.PlaneGeometry(p.w * 0.72, 8.5),
-          new THREE.MeshStandardMaterial({ color: 0x5c6168, roughness: 0.86 })
-        );
-        apron.rotation.x = -Math.PI / 2;
-        apron.position.set(0, 0.035, p.faceZ * (p.d * 0.5 + 4.25));
-        apron.receiveShadow = true;
-        grp.add(apron);
-
-        colliders.push({
-          minX: p.x - p.w * 0.5 - 0.6,
-          maxX: p.x + p.w * 0.5 + 0.6,
-          minZ: p.z - p.d * 0.5 - 0.6,
-          maxZ: p.z + p.d * 0.5 + 0.6,
-        });
       }
-
-      // Ground Interactive Marker Ring at interaction point
-      const ringColor = p.type === 'CHARGE' ? 0x39ff14 : p.type === 'REPAIR' ? 0x38bdf8 : p.type === 'BIKE_SHOP' ? 0x22c55e : p.type === 'STORE' ? 0xf59e0b : 0xf43f5e;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(2.0, 2.55, 28),
-        new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide, transparent: true, opacity: p.type === 'HOUSE' ? 0.35 : 0.75 })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(p.interactX, 0.07, p.interactZ);
-      scene.add(ring);
-      p.ringMesh = ring;
-
-      scene.add(grp);
-    }
-
-    // =========================================================================
-    // TOWN PARK SQUARE, TREES, STREETLAMPS & PARKED CARS (REAL-WORLD DETAIL)
-    // =========================================================================
-    // Town Park Gazebo at (-30, 84)
-    const parkGrp = new THREE.Group();
-    parkGrp.position.set(-30, 0, 84);
-    const gazeboBase = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.5, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x8b6c4c, roughness: 0.85 }));
-    gazeboBase.position.y = 0.18;
-    parkGrp.add(gazeboBase);
-    const gazeboRoof = new THREE.Mesh(new THREE.ConeGeometry(6.0, 2.6, 8), new THREE.MeshStandardMaterial({ color: 0x2f5233, roughness: 0.8 }));
-    gazeboRoof.position.y = 4.6;
-    gazeboRoof.castShadow = true;
-    parkGrp.add(gazeboRoof);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.4, 8), new THREE.MeshStandardMaterial({ color: 0xe5e0d5, roughness: 0.7 }));
-      post.position.set(Math.cos(a) * 4.5, 1.9, Math.sin(a) * 4.5);
-      parkGrp.add(post);
-    }
-    scene.add(parkGrp);
-    colliders.push({ minX: -35, maxX: -25, minZ: 79, maxZ: 89 });
-
-    // Streetlamps along Main St & Voltage Way
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.5, metalness: 0.7 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffefc2 });
-    const lampCoords = [
-      [-45, -8.5], [-15, -8.5], [15, -8.5], [45, -8.5],
-      [-45, 8.5], [-15, 8.5], [15, 8.5], [45, 8.5],
-      [-8.5, -42], [8.5, -42], [-8.5, 42], [8.5, 42],
-      [-45, 51.5], [45, 51.5], [-45, -51.5], [45, -51.5],
-    ];
-    for (const [lx, lz] of lampCoords) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 6.2, 8), poleMat);
-      pole.position.set(lx, 3.1, lz);
-      pole.castShadow = true;
-      scene.add(pole);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), bulbMat);
-      bulb.position.set(lx, 6.25, lz);
-      scene.add(bulb);
-      lampBulbs.push(bulb);
-    }
-
-    // Lush Trees around Town & Park
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.92 });
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x244f28, roughness: 0.88 });
-    const oakMat = new THREE.MeshStandardMaterial({ color: 0x356b30, roughness: 0.86 });
-    function addTree(tx, tz, scale = 1.0, isPine = true) {
-      const tg = new THREE.Group();
-      tg.position.set(tx, 0, tz);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.34 * scale, 2.6 * scale, 7), trunkMat);
-      trunk.position.y = 1.3 * scale;
-      trunk.castShadow = true;
-      tg.add(trunk);
-      if (isPine) {
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.1 * scale, 4.4 * scale, 8), pineMat);
-        c1.position.y = 4.0 * scale;
-        c1.castShadow = true;
-        tg.add(c1);
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.5 * scale, 3.4 * scale, 8), pineMat);
-        c2.position.y = 6.1 * scale;
-        c2.castShadow = true;
-        tg.add(c2);
-      } else {
-        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4 * scale, 1), oakMat);
-        crown.position.y = 4.4 * scale;
-        crown.castShadow = true;
-        tg.add(crown);
+      for (let px = -14; px <= 14; px += 7) {
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, deckW), steelTrussMat);
+        cross.position.set(px, trussH, 0);
+        g.add(cross);
       }
-      scene.add(tg);
+      scene.add(g);
     }
 
-    const treeCoords = [
-      [-105, -12], [-105, 14], [-72, -45], [-72, 45], [-106, -48], [-106, 48],
-      [105, -12], [105, 14], [74, -45], [74, 45], [106, -48], [106, 48],
-      [-45, 75], [-16, 76], [-44, 96], [-16, 96], [-48, -76], [48, -76],
-      [-14, -102], [16, -102], [-80, -82], [80, -82], [-80, 82], [80, 82],
-      [12, 22], [-12, -22], [46, -22], [-46, 38],
-    ];
-    treeCoords.forEach(([tx, tz], idx) => addTree(tx, tz, 0.9 + (idx % 3) * 0.22, idx % 2 === 0));
+    // MASSIVE MULTI-DISTRICT COUNTY ROAD NETWORK (540m E-W x 480m N-S!)
+    addRoadStrip(0, 0, 520, 12, true);         // Main Street / County Hwy East-West
+    addRoadStrip(0, -60, 210, 10, true);       // Pine Ridge Rd (Downtown North)
+    addRoadStrip(0, 60, 210, 10, true);        // Meadowbrook Ln (Downtown South)
+    addRoadStrip(0, -160, 480, 11, true);      // North Ridge Highway (Full County North)
+    addRoadStrip(0, 160, 480, 11, true);       // Route 9 South Highway (Full County South)
 
-    // Parked Rural Pickup Trucks & Cars for lived-in town realism
-    function addParkedCar(cx, cz, rotY, hexCol) {
-      const cg = new THREE.Group();
-      cg.position.set(cx, 0, cz);
-      cg.rotation.y = rotY;
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2.0, 0.85, 4.4),
-        new THREE.MeshPhysicalMaterial({ color: hexCol, roughness: 0.28, metalness: 0.5, clearcoat: 0.8 })
-      );
-      body.position.y = 0.72;
-      body.castShadow = true;
-      cg.add(body);
-      const cab = new THREE.Mesh(
-        new THREE.BoxGeometry(1.75, 0.72, 2.0),
-        new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.6, clearcoat: 1.0 })
-      );
-      cab.position.set(0, 1.42, -0.2);
-      cg.add(cab);
-      const wMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.9 });
-      for (const wx of [-0.95, 0.95]) {
-        for (const wz of [-1.35, 1.35]) {
-          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 12), wMat);
-          wh.rotation.z = Math.PI / 2;
-          wh.position.set(wx, 0.36, wz);
-          cg.add(wh);
-        }
-      }
-      scene.add(cg);
-      colliders.push({ minX: cx - 1.6, maxX: cx + 1.6, minZ: cz - 2.3, maxZ: cz + 2.3 });
+    addRoadStrip(0, 0, 12, 460, false);        // Oak Avenue / Hwy 9 (Central N-S)
+    addRoadStrip(-60, 0, 10, 210, false);      // Maple Street (Downtown West)
+    addRoadStrip(60, 0, 10, 210, false);       // Cedar Lane (Downtown East)
+    addRoadStrip(-195, 0, 11, 420, false);     // West Farm Road (Farmland Loop)
+    addRoadStrip(195, 0, 11, 420, false);      // Riverfront Parkway (East of Mill Creek)
+
+    // Intersections across the entire county
+    for (const ix of [-60, 0, 60]) {
+      for (const iz of [-60, 0, 60]) addIntersection(ix, iz, ix === 0 && iz === 0 ? 13.0 : 11.4);
     }
-    addParkedCar(-42, -14, Math.PI * 0.5, 0x991b1b);
-    addParkedCar(44, -14, Math.PI * 0.5, 0x1d4ed8);
-    addParkedCar(44, 14, -Math.PI * 0.5, 0x374151);
-    addParkedCar(-76, -18, 0, 0x14532d);
-    addParkedCar(76, 18, Math.PI, 0xb45309);
-
-    // =========================================================================
-    // ACTIVE MISSION TARGET BEACON & NAV CHEVRON
-    // =========================================================================
-    const beaconMat = new THREE.MeshBasicMaterial({
-      color: 0x39ff14,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const missionBeacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.4, 42, 16, 1, true), beaconMat);
-    missionBeacon.visible = false;
-    scene.add(missionBeacon);
-
-    const navArrow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.42, 1.15, 4),
-      new THREE.MeshBasicMaterial({ color: 0x39ff14 })
-    );
-    navArrow.rotation.x = Math.PI * 0.5;
-    navArrow.visible = false;
-    scene.add(navArrow);
-
-    // =========================================================================
-    // PLAYER REAL-WORLD 3D PEV RIG (USING pev_builder.js)
-    // =========================================================================
-    const pevTextures = createPevTextures(THREE);
-    const playerGroup = new THREE.Group();
-    const playerLeanGroup = new THREE.Group();
-    playerGroup.add(playerLeanGroup);
-    scene.add(playerGroup);
-
-    // Player Headlight SpotLight (illuminates road at Dusk/Night)
-    const headSpot = new THREE.SpotLight(0xfff6dc, 0.0, 48, Math.PI * 0.26, 0.55, 1.15);
-    headSpot.position.set(0, 1.15, -0.6);
-    const headTarget = new THREE.Object3D();
-    headTarget.position.set(0, 0.1, -14);
-    playerGroup.add(headSpot);
-    playerGroup.add(headTarget);
-    headSpot.target = headTarget;
-
-    let currentRigMesh = null;
-    let wheelNodes = [];
-    let kickstandNodes = [];
-
-    function loadPlayerRig(cfg) {
-      if (currentRigMesh) {
-        playerLeanGroup.remove(currentRigMesh);
+    for (const ix of [-195, 0, 195]) {
+      for (const iz of [-160, 0, 160]) {
+        if (!(ix === 0 && iz === 0)) addIntersection(ix, iz, 12.6);
       }
-      const rig = buildRealWorldPev(THREE, cfg, pevTextures);
-      // Center ground contact cleanly and face -Z (forward travel direction in Three.js)
-      const box = new THREE.Box3().setFromObject(rig);
-      rig.position.y = -box.min.y;
-      rig.rotation.y = Math.PI * 0.5; // pev_builder faces +X; rotating +PI/2 aligns +X to -Z
-      rig.scale.setScalar(1.08);
-      wheelNodes = [];
-      kickstandNodes = [];
-      rig.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-        }
-        const n = (obj.name || '').toLowerCase();
-        if (n.includes('kickstand')) kickstandNodes.push(obj);
+    }
+
+    // 3 Real Steel-Truss Bridges crossing Mill Creek River!
+    addSteelTrussBridge(0);
+    addSteelTrussBridge(-160);
+    addSteelTrussBridge(160);
+
+    // Downtown raised concrete sidewalks
+    function addSidewalkBlock(x, z, w, d) {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), concreteMat);
+      sw.position.set(x, 0.08, z); sw.receiveShadow = true;
+      scene.add(sw);
+    }
+    addSidewalkBlock(-30, -14.5, 44, 15);
+    addSidewalkBlock(30, -14.5, 44, 15);
+    addSidewalkBlock(-30, 14.5, 44, 15);
+    addSidewalkBlock(30, 14.5, 44, 15);
+    addSidewalkBlock(-30, 44.5, 44, 15);
+
+    // =========================================================================
+    // COLLIDERS + POIS + REALISTIC ARCHITECTURE BUILDERS
+    // =========================================================================
+    const colliders = [];
+    const pois = [];
+
+    function registerCollider(cx, cz, hw, hd) {
+      colliders.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd });
+    }
+
+    // Keep player from driving into Mill Creek River except across the 3 bridges!
+    function isInRiverWater(x, z) {
+      if (Math.abs(x - 135) > 11.4) return false;
+      if (Math.abs(z) < 6.2 || Math.abs(z + 160) < 6.0 || Math.abs(z - 160) < 6.0) return false;
+      return true;
+    }
+
+    function addServiceBayMarkings(x, z, accentHex) {
+      const frame = new THREE.Group();
+      frame.position.set(x, 0.044, z);
+      const paintMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.78 });
+      const b1 = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.16), paintMat);
+      b1.rotation.x = -Math.PI / 2; b1.position.set(0, 0, -1.9);
+      const b2 = b1.clone(); b2.position.set(0, 0, 1.9);
+      const b3 = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 3.8), paintMat);
+      b3.rotation.x = -Math.PI / 2; b3.position.set(-2.2, 0, 0);
+      const b4 = b3.clone(); b4.position.set(2.2, 0, 0);
+      frame.add(b1, b2, b3, b4);
+      scene.add(frame);
+    }
+
+    function buildCommercialBuilding(opts) {
+      const {
+        id, type, name, subtitle, x, z, w, h, d, facingZ,
+        brickTint = 0xffffff, signBg, awningColor, bayColor,
+        hasGarageBays = false, isDealership = false,
+      } = opts;
+
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      if (facingZ < 0) g.rotation.y = Math.PI;
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.65, d + 0.35), stoneFoundMat);
+      plinth.position.y = 0.325; plinth.castShadow = true; plinth.receiveShadow = true;
+      g.add(plinth);
+
+      // Real DSLR Kiln Brick Wall!
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: brickTint, map: brickRealTex, bumpMap: brickRealTex, bumpScale: 0.055, roughness: 0.86,
       });
-      currentRigMesh = rig;
-      playerLeanGroup.add(rig);
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      walls.position.y = h * 0.5 + 0.3; walls.castShadow = true; walls.receiveShadow = true;
+      g.add(walls);
+
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.55, d + 0.45), stoneFoundMat);
+      parapet.position.y = h + 0.52; parapet.castShadow = true;
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.72, 0.24, d + 0.72), trimWhiteMat);
+      cornice.position.y = h + 0.85;
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 1.8), darkMetalMat);
+      hvac.position.set(-w * 0.22, h + 1.25, -d * 0.15); hvac.castShadow = true;
+      g.add(parapet, cornice, hvac);
+
+      for (const px of [-w * 0.48, -w * 0.16, w * 0.16, w * 0.48]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, h + 0.2, 0.32), wallMat);
+        pil.position.set(px, h * 0.5 + 0.3, d * 0.5 + 0.08); pil.castShadow = true;
+        g.add(pil);
+      }
+
+      const signTex = makeSignTex(name.toUpperCase(), subtitle, signBg);
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.84, 1.45, 0.22),
+        [darkMetalMat, darkMetalMat, darkMetalMat, darkMetalMat,
+         new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.46 }), darkMetalMat]
+      );
+      signBoard.position.set(0, h - 0.55, d * 0.5 + 0.18); signBoard.castShadow = true;
+      g.add(signBoard);
+
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(w * 0.90, 0.14, 2.3), new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.75 }));
+      awning.position.set(0, 3.65, d * 0.5 + 1.05); awning.rotation.x = 0.28; awning.castShadow = true;
+      g.add(awning);
+
+      if (hasGarageBays) {
+        const bayMat = new THREE.MeshStandardMaterial({ map: garageDoorTex, roughness: 0.55, metalness: 0.45 });
+        for (const bx of [-w * 0.24, w * 0.20]) {
+          const bay = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.2, 0.18), bayMat);
+          bay.position.set(bx, 1.85, d * 0.5 + 0.04);
+          g.add(bay);
+        }
+      } else {
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.7, 0.18), darkMetalMat);
+        doorFrame.position.set(0, 1.55, d * 0.5 + 0.04);
+        const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.3, 0.22), storeWindowMat);
+        doorGlass.position.set(0, 1.55, d * 0.5 + 0.05);
+        g.add(doorFrame, doorGlass);
+        for (const wx of [-w * 0.32, w * 0.32]) {
+          const wFrame = new THREE.Mesh(new THREE.BoxGeometry(w * 0.30, 2.35, 0.16), darkMetalMat);
+          wFrame.position.set(wx, 1.95, d * 0.5 + 0.04);
+          const wGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.27, 2.10, 0.20), storeWindowMat);
+          wGlass.position.set(wx, 1.95, d * 0.5 + 0.05);
+          g.add(wFrame, wGlass);
+        }
+      }
+
+      if (isDealership) {
+        const displayBike = buildRealWorldPev(THREE, {
+          blueprintType: 'EBIKE_SCRAMBLER_MOPED', variant: 'SUPER73_RX_MOJAVE', modelName: 'Super73-RX Mojave',
+          bodyRgb: [0.61, 0.51, 0.37], accentRgb: [0.83, 0.69, 0.22], caliperRgb: [0.86, 0.15, 0.15],
+          frameRgb: [0.61, 0.51, 0.37], seatRgb: [0.36, 0.23, 0.13], hasRoundHeadlight: true,
+        });
+        displayBike.scale.setScalar(0.95);
+        displayBike.position.set(w * 0.28, 0.64, d * 0.5 + 1.55);
+        displayBike.rotation.y = -0.35;
+        g.add(displayBike);
+      }
+
+      scene.add(g);
+      registerCollider(x, z, w * 0.5 + 0.7, d * 0.5 + 0.7);
+      const triggerZ = z + facingZ * (d * 0.5 + 3.2);
+      addServiceBayMarkings(x, triggerZ, bayColor);
+      pois.push({ id, type, name, x, z: triggerZ, radius: 6.4 });
     }
 
-    // Default Rig
-    loadPlayerRig({
-      blueprintType: 'EMOTO_MX_DIRT',
-      bodyRgb: [30, 41, 59],
-      accentRgb: [57, 255, 20],
-      caliperRgb: [239, 68, 68],
-      secondaryRgb: [51, 65, 85],
-      frameRgb: [28, 32, 40],
-      seatRgb: [22, 24, 30],
-      rimRgb: [30, 34, 42],
-      paintMetallic: 0.62,
+    function buildRuralHouse(opts) {
+      const { id, name, x, z, facingZ, sidingHex, roofSet, shutterHex } = opts;
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      if (facingZ < 0) g.rotation.y = Math.PI;
+
+      const w = 11.4, h = 4.6, d = 8.4;
+      const sidingSet = makeSidingTex(sidingHex);
+      const wallMat = new THREE.MeshStandardMaterial({ map: sidingSet.map, bumpMap: sidingSet.bump, bumpScale: 0.04, roughness: 0.82 });
+      const roofMat = new THREE.MeshStandardMaterial({ map: roofSet.map, bumpMap: roofSet.bump, bumpScale: 0.055, roughness: 0.86 });
+      const shutterMat = new THREE.MeshStandardMaterial({ color: shutterHex, roughness: 0.72 });
+
+      const found = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.7, d + 0.3), stoneFoundMat);
+      found.position.y = 0.35; found.castShadow = true; found.receiveShadow = true;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      body.position.y = h * 0.5 + 0.5; body.castShadow = true; body.receiveShadow = true;
+      g.add(found, body);
+
+      const ridgeH = 3.1, roofBaseY = h + 0.5;
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-d * 0.5, 0); gableShape.lineTo(d * 0.5, 0); gableShape.lineTo(0, ridgeH); gableShape.closePath();
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: w, bevelEnabled: false });
+      gableGeo.rotateY(Math.PI / 2); gableGeo.translate(-w * 0.5, roofBaseY, 0);
+      const gableMesh = new THREE.Mesh(gableGeo, wallMat);
+      gableMesh.castShadow = true; gableMesh.receiveShadow = true;
+      g.add(gableMesh);
+
+      const slopeLen = Math.hypot(d * 0.5 + 0.85, ridgeH + 0.45);
+      const slopeAng = Math.atan2(ridgeH, d * 0.5);
+      for (const s of [-1, 1]) {
+        const slope = new THREE.Mesh(new THREE.BoxGeometry(w + 1.3, 0.22, slopeLen), roofMat);
+        slope.position.set(0, roofBaseY + ridgeH * 0.5 + 0.08, s * (d * 0.25 + 0.15));
+        slope.rotation.x = s * slopeAng; slope.castShadow = true; slope.receiveShadow = true;
+        g.add(slope);
+      }
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.15, 3.4, 1.15), new THREE.MeshStandardMaterial({ map: brickRealTex, roughness: 0.9 }));
+      chimney.position.set(w * 0.28, roofBaseY + 2.1, -d * 0.20); chimney.castShadow = true;
+      g.add(chimney);
+
+      const porchD = 2.6;
+      const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.55, porchD), cedarWoodMat);
+      porchDeck.position.set(0, 0.28, d * 0.5 + porchD * 0.5); porchDeck.receiveShadow = true;
+      const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.18, porchD + 0.55), roofMat);
+      porchRoof.position.set(0, 3.65, d * 0.5 + porchD * 0.5 + 0.15); porchRoof.rotation.x = 0.20; porchRoof.castShadow = true;
+      g.add(porchDeck, porchRoof);
+      for (const px of [-w * 0.34, -1.25, 1.25, w * 0.34]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.20, 3.0, 0.20), trimWhiteMat);
+        col.position.set(px, 2.0, d * 0.5 + porchD - 0.18); col.castShadow = true;
+        g.add(col);
+      }
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.35, 0.16), shutterMat);
+      door.position.set(0, 1.72, d * 0.5 + 0.04);
+      g.add(door);
+      for (const wx of [-w * 0.31, w * 0.31]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.95, 0.14), trimWhiteMat);
+        frame.position.set(wx, 2.45, d * 0.5 + 0.04);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.68, 0.18), houseWindowMat);
+        glass.position.set(wx, 2.45, d * 0.5 + 0.05);
+        g.add(frame, glass);
+        for (const s of [-1, 1]) {
+          const sh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.92, 0.10), shutterMat);
+          sh.position.set(wx + s * 1.12, 2.45, d * 0.5 + 0.05);
+          g.add(sh);
+        }
+      }
+
+      const drive = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 6.4), concreteMat);
+      drive.rotation.x = -Math.PI / 2; drive.position.set(w * 0.25, 0.03, d * 0.5 + 4.3); drive.receiveShadow = true;
+      g.add(drive);
+
+      scene.add(g);
+      registerCollider(x, z, w * 0.5 + 0.6, d * 0.5 + 1.4);
+      const triggerZ = z + facingZ * (d * 0.5 + 4.5);
+      addServiceBayMarkings(x, triggerZ, 0x3b82f6);
+      pois.push({ id, type: 'HOUSE', name, x, z: triggerZ, radius: 6.6 });
+    }
+
+    function buildChargePlaza(id, name, x, z) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.16, 10.2), concreteMat);
+      pad.position.y = 0.08; pad.receiveShadow = true;
+      const canopyFrame = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.34, 8.2), darkMetalMat);
+      canopyFrame.position.set(0, 4.6, 0); canopyFrame.rotation.x = 0.08; canopyFrame.castShadow = true;
+      const solarArray = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 7.8), new THREE.MeshStandardMaterial({ map: solarTex, roughness: 0.22, metalness: 0.65 }));
+      solarArray.rotation.x = -Math.PI / 2 + 0.08; solarArray.position.set(0, 4.80, 0);
+      g.add(pad, canopyFrame, solarArray);
+      for (const px of [-5.2, 5.2]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.6, 0.42), darkMetalMat);
+        col.position.set(px, 2.3, -1.2); col.castShadow = true;
+        g.add(col);
+      }
+      const stripMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xe0f2fe, emissiveIntensity: 0.85 });
+      lampBulbMats.push(stripMat);
+      const lightBar = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.08, 0.38), stripMat);
+      lightBar.position.set(0, 4.40, 0);
+      g.add(lightBar);
+
+      const bollardMat = new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.48, metalness: 0.25 });
+      const kioskMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, roughness: 0.32, metalness: 0.55 });
+      for (const kx of [-3.6, 0, 3.6]) {
+        const k = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.95, 0.48), kioskMat);
+        k.position.set(kx, 1.12, -1.6); k.castShadow = true;
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.34), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.7 }));
+        scr.position.set(kx, 1.48, -1.35);
+        g.add(k, scr);
+        for (const bx of [-0.62, 0.62]) {
+          const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.92, 10), bollardMat);
+          bol.position.set(kx + bx, 0.56, -1.15);
+          g.add(bol);
+        }
+      }
+      const sTex = makeSignTex(name.toUpperCase(), 'LEVEL 3 SOLAR FAST CHARGE', '#0f291e', '#f8fafc', '#22c55e');
+      const fascia = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 0.75), new THREE.MeshStandardMaterial({ map: sTex, roughness: 0.4 }));
+      fascia.position.set(0, 4.62, 4.14);
+      g.add(fascia);
+      scene.add(g);
+      registerCollider(x, z - 1.6, 5.6, 1.1);
+      addServiceBayMarkings(x, z + 2.4, 0x22c55e);
+      pois.push({ id, type: 'CHARGE', name, x, z: z + 2.4, radius: 6.8 });
+    }
+
+    // Iconic Rural Red Timber Barn + Galvanized Grain Silo + Round Hay Bales (West Farmland Landmark!)
+    function addRedBarnAndSilo(x, z) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      const barn = new THREE.Mesh(new THREE.BoxGeometry(16, 7.5, 11), barnRedMat);
+      barn.position.y = 3.75; barn.castShadow = true; barn.receiveShadow = true;
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.8, 16.6, 6, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ map: roofDark.map, roughness: 0.85 }));
+      roof.rotation.z = Math.PI / 2; roof.rotation.y = Math.PI / 2;
+      roof.position.y = 7.4; roof.castShadow = true;
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.8, 0.25), trimWhiteMat);
+      doorFrame.position.set(0, 2.4, 5.52);
+      const silo = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 15.5, 20), siloMetalMat);
+      silo.position.set(11.5, 7.75, -1.0); silo.castShadow = true;
+      const siloDome = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), siloMetalMat);
+      siloDome.position.set(11.5, 15.5, -1.0);
+      g.add(barn, roof, doorFrame, silo, siloDome);
+      scene.add(g);
+      registerCollider(x, z, 8.8, 6.2);
+      registerCollider(x + 11.5, z - 1.0, 3.0, 3.0);
+
+      // Scattered round hay bales in the pasture
+      for (const [hx, hz, ry] of [[-16, 14, 0.4], [-22, 18, 1.1], [-12, 24, 0.2], [18, 16, 0.9], [24, 22, 1.5]]) {
+        const bale = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 1.6, 14), hayMat);
+        bale.rotation.z = Math.PI / 2; bale.rotation.y = ry;
+        bale.position.set(x + hx, 1.15, z + hz); bale.castShadow = true; bale.receiveShadow = true;
+        scene.add(bale);
+      }
+    }
+
+    // =========================================================================
+    // PLACE ALL 26 INTERACTIVE COUNTY DESTINATIONS (5 REAL DISTRICTS!)
+    // =========================================================================
+    // 1. DOWNTOWN VOLT TOWN CORE (Original 14 exact coordinates)
+    buildCommercialBuilding({ id: 'store_general', type: 'STORE', name: 'Mill Creek General Store', subtitle: 'GROCERIES • FARM GOODS • DELIVERY PICKUP', x: -30, z: -20, w: 14.5, h: 6.2, d: 9.2, facingZ: 1, brickTint: 0xffffff, signBg: '#1c2b21', awningColor: 0x7c2d12, bayColor: 0xd97706 });
+    buildCommercialBuilding({ id: 'store_coffee', type: 'STORE', name: 'Oak Ridge Coffee & Bakery', subtitle: 'FRESH ROAST • SOURDOUGH • HOT PIES', x: 30, z: -20, w: 13.8, h: 5.8, d: 9.2, facingZ: 1, brickTint: 0xd9c2aa, signBg: '#2e1f16', awningColor: 0x3b4d3b, bayColor: 0xd97706 });
+    buildCommercialBuilding({ id: 'store_hardware', type: 'STORE', name: 'Country Hardware & Feed', subtitle: 'TOOLS • 21700 CELLS • RURAL SUPPLY', x: -30, z: 40, w: 15.2, h: 6.2, d: 9.2, facingZ: 1, brickTint: 0x8e95a0, signBg: '#1f2937', awningColor: 0x8a3b1b, bayColor: 0xd97706 });
+    buildCommercialBuilding({ id: 'repair_barn', type: 'REPAIR', name: 'Barn Wrench PEV Repair', subtitle: 'FOC TUNING • HYDRAULIC BRAKES • TIRES', x: 30, z: 19.5, w: 15.0, h: 6.2, d: 9.2, facingZ: -1, brickTint: 0xffffff, signBg: '#2b1b17', awningColor: 0x374151, bayColor: 0xef4444, hasGarageBays: true });
+    buildCommercialBuilding({ id: 'bike_shop', type: 'BIKE_SHOP', name: 'Rural E-Rides Dealership', subtitle: 'EMOTOS • FAT E-BIKES • HYPERSCOOTERS • EUCS', x: -30, z: 19.5, w: 15.6, h: 6.4, d: 9.2, facingZ: -1, brickTint: 0x8a929e, signBg: '#101e33', awningColor: 0x1e3a5f, bayColor: 0x0ea5e9, isDealership: true });
+    buildChargePlaza('charge_main', 'Main St Fast Charge Plaza', 24, -46);
+    buildChargePlaza('charge_park', 'Pine Park Solar Charge Hub', -36, -46);
+
+    // REAL RURAL ERIDES GO APP LOGO — WELCOME ARCHWAY + DEALERSHIP BILLBOARDS
+    const appLogoTex = texLoader.load('./textures/app_logo.png');
+    appLogoTex.colorSpace = THREE.SRGBColorSpace;
+    appLogoTex.anisotropy = 8;
+    const appLogoMat = new THREE.MeshStandardMaterial({ map: appLogoTex, roughness: 0.25, metalness: 0.12, emissive: 0xffffff, emissiveMap: appLogoTex, emissiveIntensity: 0.28 });
+    // Main Street Overhead Welcome Gantry Archway with Official Logo
+    const archGroup = new THREE.Group();
+    archGroup.position.set(0, 0, -14);
+    const aPostL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.4, 0.45), darkMetalMat); aPostL.position.set(-7.6, 3.7, 0); aPostL.castShadow = true;
+    const aPostR = aPostL.clone(); aPostR.position.x = 7.6;
+    const aBeam = new THREE.Mesh(new THREE.BoxGeometry(15.8, 1.35, 0.55), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.55, roughness: 0.35 }));
+    aBeam.position.set(0, 6.8, 0); aBeam.castShadow = true;
+    const archLogoF = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), appLogoMat); archLogoF.position.set(0, 6.85, 0.30);
+    const archLogoB = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), appLogoMat); archLogoB.position.set(0, 6.85, -0.30); archLogoB.rotation.y = Math.PI;
+    const archSignCanvas = mkCanvas(512, 96), asg = archSignCanvas.getContext('2d');
+    asg.fillStyle = '#0b1324'; asg.fillRect(0, 0, 512, 96);
+    asg.strokeStyle = '#38bdf8'; asg.lineWidth = 4; asg.strokeRect(4, 4, 504, 88);
+    asg.fillStyle = '#39ff14'; asg.font = 'bold 34px sans-serif'; asg.textAlign = 'center';
+    asg.fillText('RURAL ERIDES GO • VOLT COUNTY', 256, 58);
+    const archSignTex = new THREE.CanvasTexture(archSignCanvas); archSignTex.colorSpace = THREE.SRGBColorSpace;
+    const archSignMat = new THREE.MeshStandardMaterial({ map: archSignTex, emissiveMap: archSignTex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.3 });
+    const archBannerF = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 1.15), archSignMat); archBannerF.position.set(0, 6.8, 0.29);
+    const archBannerB = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 1.15), archSignMat); archBannerB.position.set(0, 6.8, -0.29); archBannerB.rotation.y = Math.PI;
+    archGroup.add(aPostL, aPostR, aBeam, archBannerF, archBannerB, archLogoF, archLogoB);
+    scene.add(archGroup);
+    // Dealership Rooftop Logo Billboards (Downtown + Route 9 Outfitter)
+    [[-30, 8.6, 15.2, Math.PI], [-34, 8.4, 175.6, Math.PI]].forEach(([bx, by, bz, ry]) => {
+      const bb = new THREE.Group(); bb.position.set(bx, by, bz); bb.rotation.y = ry;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.6, 0.24), darkMetalMat);
+      const faceF = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), appLogoMat); faceF.position.z = 0.14;
+      const faceB = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), appLogoMat); faceB.position.z = -0.14; faceB.rotation.y = Math.PI;
+      bb.add(frame, faceF, faceB);
+      scene.add(bb);
+    });
+
+    buildRuralHouse({ id: 'house_maple', name: 'Maple St Farmhouse', x: -88, z: -23.4, facingZ: 1, sidingHex: '#cfd3ce', roofSet: roofDark, shutterHex: 0x2d4337 });
+    buildRuralHouse({ id: 'house_cedar', name: 'Cedar Lane Porch', x: -88, z: 25.4, facingZ: -1, sidingHex: '#c4b8a6', roofSet: roofCedar, shutterHex: 0x4b2e24 });
+    buildRuralHouse({ id: 'house_oakview', name: 'Oakview Cottage', x: 88, z: -23.4, facingZ: 1, sidingHex: '#9eabaf', roofSet: roofSlate, shutterHex: 0x243342 });
+    buildRuralHouse({ id: 'house_hillcrest', name: 'Hillcrest Ranch', x: 88, z: 25.1, facingZ: -1, sidingHex: '#d4ccb8', roofSet: roofDark, shutterHex: 0x3b4834 });
+    buildRuralHouse({ id: 'house_millpond', name: 'Millpond Homestead', x: -28, z: -85.4, facingZ: 1, sidingHex: '#b9aea0', roofSet: roofCedar, shutterHex: 0x3d3028 });
+    buildRuralHouse({ id: 'house_sunset', name: 'Sunset Bungalow', x: 32, z: -85.4, facingZ: 1, sidingHex: '#c6c9c2', roofSet: roofSlate, shutterHex: 0x2d3a4b });
+    buildRuralHouse({ id: 'house_meadow', name: 'Meadowbrook Cabin', x: 32, z: 83.4, facingZ: -1, sidingHex: '#8d745a', roofSet: roofDark, shutterHex: 0x2c362c });
+
+    // 2. EAST RIVERFRONT DISTRICT (Across the Steel-Truss Mill Creek Bridge!)
+    buildCommercialBuilding({ id: 'store_riverbend', type: 'STORE', name: 'Riverbend General & Bait', subtitle: 'RIVER SUPPLIES • COFFEE • EXPRESS CARGO', x: 224, z: -20, w: 14.5, h: 5.8, d: 9.2, facingZ: 1, brickTint: 0xd6bfa6, signBg: '#162c2b', awningColor: 0x1e4a47, bayColor: 0xd97706 });
+    buildChargePlaza('charge_river', 'Creekside Solar Fast Charge', 224, 14);
+    buildRuralHouse({ id: 'house_river', name: 'Riverside Timber Cabin', x: 224, z: -78, facingZ: 1, sidingHex: '#94785b', roofSet: roofCedar, shutterHex: 0x293b2e });
+    buildRuralHouse({ id: 'house_bluff', name: 'Bluffview River Estate', x: 224, z: 78, facingZ: -1, sidingHex: '#cfd3ce', roofSet: roofSlate, shutterHex: 0x223042 });
+
+    // 3. WEST FARMLAND & TRAILHEAD DISTRICT (Red Barn, Grain Silo & Hay Pastures!)
+    addRedBarnAndSilo(-148, -42);
+    buildCommercialBuilding({ id: 'store_farm', type: 'STORE', name: 'Valley Farm & Feed Market', subtitle: 'FRESH PRODUCE • FARM EGGS • HONEY', x: -224, z: -20, w: 14.5, h: 5.8, d: 9.2, facingZ: 1, brickTint: 0xffffff, signBg: '#2e1d14', awningColor: 0x7c2d12, bayColor: 0xd97706 });
+    buildCommercialBuilding({ id: 'repair_west', type: 'REPAIR', name: 'Trailhead Wrench Garage', subtitle: 'SUSPENSION REBUILD • KNOBBY TIRES', x: -224, z: 19.5, w: 14.8, h: 6.0, d: 9.2, facingZ: -1, brickTint: 0x8f96a2, signBg: '#1c2430', awningColor: 0x374151, bayColor: 0xef4444, hasGarageBays: true });
+    buildRuralHouse({ id: 'house_orchard', name: 'Orchard Farmhouse', x: -224, z: -78, facingZ: 1, sidingHex: '#d4ccb8', roofSet: roofDark, shutterHex: 0x4b2e24 });
+    buildRuralHouse({ id: 'house_barn', name: 'Red Barn Homestead', x: -224, z: 78, facingZ: -1, sidingHex: '#c4b8a6', roofSet: roofCedar, shutterHex: 0x2c3c2f });
+
+    // 4. NORTH RIDGE HIGHWAY DISTRICT
+    buildCommercialBuilding({ id: 'store_lumber', type: 'STORE', name: 'Pine Valley Lumber & Supply', subtitle: 'TIMBER • SOLAR GEAR • HARDWARE', x: -34, z: -180, w: 15.2, h: 6.0, d: 9.2, facingZ: 1, brickTint: 0xd9c2aa, signBg: '#1f2b1e', awningColor: 0x3f4e37, bayColor: 0xd97706 });
+    buildChargePlaza('charge_summit', 'Summit Overlook Super-Hub', 34, -180);
+    buildRuralHouse({ id: 'house_eagle', name: 'Eagle Creek Lodge', x: -102, z: -183, facingZ: 1, sidingHex: '#8d745a', roofSet: roofDark, shutterHex: 0x2b362b });
+
+    // 5. SOUTH ROUTE 9 HIGHWAY DISTRICT
+    buildCommercialBuilding({ id: 'bike_shop_south', type: 'BIKE_SHOP', name: 'Route 9 Moto Outfitter', subtitle: 'FACTORY SHOWROOM • TEST RIDES', x: -34, z: 180, w: 15.4, h: 6.2, d: 9.2, facingZ: -1, brickTint: 0x8e95a0, signBg: '#101e33', awningColor: 0x1e3a5f, bayColor: 0x0ea5e9, isDealership: true });
+    buildChargePlaza('charge_south', 'Route 9 Travel Charge Plaza', 34, 174);
+    buildRuralHouse({ id: 'house_willow', name: 'Willow Creek Manor', x: -102, z: 183, facingZ: -1, sidingHex: '#cfd3ce', roofSet: roofSlate, shutterHex: 0x243342 });
+
+    // =========================================================================
+    // DENSE REALISTIC ORGANIC FORESTS, UTILITY POLES & STREETLAMPS
+    // =========================================================================
+    const foliageMats = [
+      new THREE.MeshStandardMaterial({ color: 0x33442b, roughness: 0.94 }),
+      new THREE.MeshStandardMaterial({ color: 0x425233, roughness: 0.94 }),
+      new THREE.MeshStandardMaterial({ color: 0x2b3b27, roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: 0x5c5332, roughness: 0.92 }),
+    ];
+    const clusterGeo = new THREE.IcosahedronGeometry(1.0, 2);
+
+    function addOrganicTree(x, z, scale = 1.0, seed = 1) {
+      const t = new THREE.Group();
+      t.position.set(x, 0, z);
+      const trunkH = 3.6 * scale;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.35 * scale, trunkH, 8), barkMat);
+      trunk.position.y = trunkH * 0.5; trunk.castShadow = true;
+      t.add(trunk);
+      const fMat = foliageMats[seed % foliageMats.length];
+      for (let b = 0; b < 3; b++) {
+        const ang = (b / 3) * Math.PI * 2 + seed * 0.9;
+        const puff = new THREE.Mesh(clusterGeo, fMat);
+        const pr = (1.6 + ((seed + b) % 3) * 0.32) * scale;
+        puff.scale.set(pr * 1.15, pr * 0.82, pr);
+        puff.position.set(Math.cos(ang) * 1.25 * scale, trunkH + (0.6 + (b % 2) * 0.55) * scale, Math.sin(ang) * 1.25 * scale);
+        puff.castShadow = true; puff.receiveShadow = true;
+        t.add(puff);
+      }
+      const crown = new THREE.Mesh(clusterGeo, fMat);
+      const cr = 2.0 * scale;
+      crown.scale.set(cr * 1.1, cr * 0.9, cr * 1.05);
+      crown.position.set(0, trunkH + 1.6 * scale, 0); crown.castShadow = true;
+      t.add(crown);
+      scene.add(t);
+    }
+
+    // Place ~90 natural forest trees along rural county corridors, riverbanks & farm borders (never on roads!)
+    const forestZones = [
+      [-14, -34], [-46, -34], [14, -34], [46, -34], [-46, 32], [46, 32],
+      [-74, -44], [-104, -38], [-106, 12], [-74, 44], [74, -44], [104, -36], [106, 14], [74, 46],
+      [-48, -80], [10, -82], [52, -82], [-12, 80], [54, 80], [-86, -78], [86, -78], [-86, 78], [86, 78],
+      // North Ridge Forest Corridor
+      [-24, -118], [24, -118], [-64, -124], [64, -124], [-120, -118], [100, -118],
+      [-145, -135], [-170, -125], [164, -125], [168, -95], [166, -42], [166, 42], [166, 95], [166, 128],
+      // East Riverfront Forest & Valley
+      [112, -98], [112, -52], [112, 48], [112, 98], [112, 134], [248, -115], [250, -45], [250, 38], [248, 118],
+      // West Farmland Windbreaks
+      [-126, -98], [-164, -102], [-170, 42], [-164, 102], [-252, -112], [-252, -38], [-252, 42], [-252, 115],
+      // South Route 9 Woods
+      [-26, 118], [26, 118], [-68, 122], [68, 122], [-134, 132], [94, 132], [-66, 212], [66, 212], [164, 206], [-152, 208],
+      [-66, -214], [66, -214], [164, -206], [-152, -208],
+    ];
+    forestZones.forEach(([tx, tz], i) => addOrganicTree(tx, tz, 1.08 + (i % 4) * 0.14, i + 5));
+
+    // Utility poles + sagging power wires along Main Street
+    const poleXs = [-180, -135, -90, -46, -12, 12, 46, 90, 175, 220];
+    for (let i = 0; i < poleXs.length; i++) {
+      const p = new THREE.Group();
+      p.position.set(poleXs[i], 0, -7.6); p.rotation.y = Math.PI / 2;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 8.6, 8), cedarWoodMat);
+      pole.position.y = 4.3; pole.castShadow = true;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.16), cedarWoodMat);
+      arm.position.set(0, 7.9, 0);
+      p.add(pole, arm);
+      scene.add(p);
+      if (i > 0 && Math.abs(poleXs[i] - poleXs[i - 1]) < 60) {
+        const x1 = poleXs[i - 1], x2 = poleXs[i];
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(x1, 8.05, -7.6),
+          new THREE.Vector3((x1 + x2) * 0.5, 7.25, -7.6),
+          new THREE.Vector3(x2, 8.05, -7.6),
+        ]);
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.022, 5, false), darkMetalMat));
+      }
+    }
+
+    function addStreetLamp(x, z, faceDirZ) {
+      const l = new THREE.Group();
+      l.position.set(x, 0, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6.2, 8), darkMetalMat);
+      pole.position.y = 3.1;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 1.5), darkMetalMat);
+      arm.position.set(0, 6.1, faceDirZ * 0.72);
+      const bMat = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xffc970, emissiveIntensity: 0.35 });
+      lampBulbMats.push(bMat);
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.52), bMat);
+      bulb.position.set(0, 6.02, faceDirZ * 1.38);
+      l.add(pole, arm, bulb);
+      const pt = new THREE.PointLight(0xffcb7a, 0.0, 24, 1.6);
+      pt.position.set(x, 5.6, z + faceDirZ * 1.4);
+      scene.add(pt); streetPointLights.push(pt);
+      scene.add(l);
+    }
+    [[-22, 7.4, -1], [22, 7.4, -1], [-48, -7.4, 1], [48, -7.4, 1], [7.4, -34, -1], [-7.4, 34, 1], [190, 7.4, -1], [-190, 7.4, -1]].forEach(([x, z, d]) => addStreetLamp(x, z, d));
+
+    // =========================================================================
+    // REALISTIC MULTI-PART PICKUP TRUCKS & SEDANS (PARKED + LIVE MOVING AI TRAFFIC!)
+    // =========================================================================
+    function createRealisticVehicle(paintHex, isTruck = true) {
+      const v = new THREE.Group();
+      const bodyMat = new THREE.MeshPhysicalMaterial({ color: paintHex, metalness: 0.56, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.08 });
+      const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x101824, metalness: 0.2, roughness: 0.06, clearcoat: 1.0 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.14 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.88 });
+
+      const baseH = isTruck ? 0.78 : 0.66, baseLen = isTruck ? 4.95 : 4.45, baseW = isTruck ? 1.98 : 1.84;
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(baseW, baseH, baseLen), bodyMat);
+      lower.position.y = 0.42 + baseH * 0.5; lower.castShadow = true; lower.receiveShadow = true;
+      v.add(lower);
+
+      const fBump = new THREE.Mesh(new THREE.BoxGeometry(baseW + 0.08, 0.24, 0.22), chromeMat);
+      fBump.position.set(0, 0.50, baseLen * 0.5 + 0.04);
+      const rBump = fBump.clone(); rBump.position.z = -(baseLen * 0.5 + 0.04);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.44, 0.10), darkMetalMat);
+      grille.position.set(0, 0.86, baseLen * 0.5 + 0.02);
+      v.add(fBump, rBump, grille);
+
+      const hlMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xfff3d4, emissiveIntensity: 0.55, roughness: 0.1 });
+      const tlMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, emissive: 0xdc2626, emissiveIntensity: 0.65, roughness: 0.2 });
+      for (const sx of [-0.74, 0.74]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.08), hlMat);
+        hl.position.set(sx, 0.90, baseLen * 0.5 + 0.03);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.08), tlMat);
+        tl.position.set(sx, 0.92, -(baseLen * 0.5 + 0.03));
+        v.add(hl, tl);
+      }
+
+      if (isTruck) {
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.14, 0.78, 1.85), bodyMat);
+        cab.position.set(0, 1.54, 0.32); cab.castShadow = true;
+        const ws = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.24, 0.68, 0.10), glassMat);
+        ws.position.set(0, 1.50, 1.28); ws.rotation.x = -0.34;
+        const sideW = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.10, 0.54, 1.52), glassMat);
+        sideW.position.set(0, 1.54, 0.32);
+        const bedLiner = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.24, 0.08, 1.78), darkMetalMat);
+        bedLiner.position.set(0, 1.18, -1.52);
+        v.add(cab, ws, sideW, bedLiner);
+      } else {
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.22, 0.62, 2.05), bodyMat);
+        cabin.position.set(0, 1.34, -0.10); cabin.castShadow = true;
+        const sideG = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.18, 0.48, 1.75), glassMat);
+        sideG.position.set(0, 1.34, -0.10);
+        const fws = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.28, 0.64, 0.10), glassMat);
+        fws.position.set(0, 1.28, 1.02); fws.rotation.x = -0.52;
+        const rws = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.28, 0.62, 0.10), glassMat);
+        rws.position.set(0, 1.28, -1.20); rws.rotation.x = 0.52;
+        v.add(cabin, sideG, fws, rws);
+      }
+
+      const wRadius = isTruck ? 0.42 : 0.36, wZ = isTruck ? 1.55 : 1.35;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-wZ, wZ]) {
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(wRadius, wRadius, 0.28, 16), tireMat);
+          tire.rotation.z = Math.PI / 2; tire.position.set(sx * (baseW * 0.49), wRadius, sz); tire.castShadow = true;
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(wRadius * 0.58, wRadius * 0.58, 0.30, 12), chromeMat);
+          rim.rotation.z = Math.PI / 2; rim.position.set(sx * (baseW * 0.49), wRadius, sz);
+          v.add(tire, rim);
+        }
+      }
+      return v;
+    }
+
+    // Parked rural vehicles
+    [[-18, -14.5, 0.12, 0x3b4d3f, true], [41, -14.5, -0.18, 0x6b2727, false], [42, 16.5, 2.95, 0x2c3c52, true],
+     [-79, -18.5, 0.05, 0xc9c4b8, true], [212, -14.5, -0.15, 0x455261, true], [-212, -14.5, 0.12, 0x7c3424, true]].forEach(([x, z, ry, col, tr]) => {
+      const m = createRealisticVehicle(col, tr);
+      m.position.set(x, 0, z); m.rotation.y = ry;
+      scene.add(m); registerCollider(x, z, 1.3, 2.5);
+    });
+
+    // Live Moving Rural AI Traffic cruising county roads & crossing Mill Creek Bridges!
+    const aiTraffic = [
+      { axis: 'x', lane: 3.1, dir: 1, min: -230, max: 230, pos: -120, speed: 11.5, mesh: createRealisticVehicle(0x2e455c, true) },
+      { axis: 'x', lane: -3.1, dir: -1, min: -230, max: 230, pos: 165, speed: 12.2, mesh: createRealisticVehicle(0xb8b4a8, false) },
+      { axis: 'z', lane: 3.1, dir: -1, min: -200, max: 200, pos: -90, speed: 10.8, mesh: createRealisticVehicle(0x6b2824, true) },
+      { axis: 'z', lane: -3.1, dir: 1, min: -200, max: 200, pos: 80, speed: 11.2, mesh: createRealisticVehicle(0x36473a, false) },
+      { axis: 'x', lane: -157.0, dir: 1, min: -210, max: 210, pos: -60, speed: 13.0, mesh: createRealisticVehicle(0x3f4550, true) },
+      { axis: 'x', lane: 163.0, dir: -1, min: -210, max: 210, pos: 95, speed: 12.5, mesh: createRealisticVehicle(0x7c4a26, true) },
+    ];
+    aiTraffic.forEach((car) => scene.add(car.mesh));
+
+    // =========================================================================
+    // WAYPOINT PIN + PLAYER PEV + ARTICULATED RIDER + WHEEL SPIN
+    // =========================================================================
+    const waypointGroup = new THREE.Group();
+    waypointGroup.visible = false;
+    const wpPinMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.35 });
+    const wpDiamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), wpPinMat);
+    wpDiamond.scale.set(0.85, 1.38, 0.85); wpDiamond.position.y = 3.3;
+    const wpRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.45, 36), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
+    wpRing.rotation.x = -Math.PI / 2; wpRing.position.y = 0.08;
+    waypointGroup.add(wpDiamond, wpRing);
+    scene.add(waypointGroup);
+
+    const playerPivot = new THREE.Group();
+    playerPivot.position.set(0, 0, 10);
+    scene.add(playerPivot);
+    const bikeLeanGroup = new THREE.Group();
+    playerPivot.add(bikeLeanGroup);
+
+    let vehicleMesh = null, riderMesh = null, wheelPivots = [], activeBlueprint = 'EMOTO_MX_DIRT';
+
+    function buildArticulatedRider(bp) {
+      const r = new THREE.Group();
+      const isStanding = bp.startsWith('SCOOTER_') || bp.startsWith('EUC_');
+      const isEuc = bp.startsWith('EUC_');
+      const jacketMat = new THREE.MeshStandardMaterial({ color: 0x242a34, roughness: 0.76, metalness: 0.08 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2c3646, roughness: 0.88 });
+      const bootMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.62 });
+      const helmetMat = new THREE.MeshPhysicalMaterial({ color: 0x1a1f28, roughness: 0.16, metalness: 0.38, clearcoat: 1.0 });
+      const visorMat = new THREE.MeshPhysicalMaterial({ color: 0x0c1320, roughness: 0.05, metalness: 0.84, clearcoat: 1.0 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 });
+
+      const hipY = isStanding ? (isEuc ? 1.02 : 1.06) : 0.96;
+      const hipZ = isStanding ? (isEuc ? 0.0 : -0.18) : -0.20;
+      const leanFwd = isStanding ? (isEuc ? 0.14 : 0.18) : 0.32;
+
+      const torso = new THREE.Group();
+      torso.position.set(0, hipY, hipZ); torso.rotation.x = leanFwd;
+      const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.34, 8, 14), jacketMat);
+      chest.scale.set(1.18, 1.0, 0.76); chest.position.y = 0.28; chest.castShadow = true;
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.20), accentMat);
+      pack.position.set(0, 0.30, -0.20); pack.castShadow = true;
+      torso.add(chest, pack);
+
+      const head = new THREE.Group();
+      head.position.set(0, 0.62, 0.03); head.rotation.x = -leanFwd * 0.75;
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), helmetMat);
+      shell.scale.set(0.95, 1.04, 1.15); shell.castShadow = true;
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.140, 14, 10, -Math.PI * 0.38, Math.PI * 0.76, Math.PI * 0.28, Math.PI * 0.36), visorMat);
+      visor.position.set(0, 0.01, 0.025);
+      head.add(shell, visor);
+      torso.add(head);
+
+      for (const s of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.44, 6, 10), jacketMat);
+        if (isEuc) { arm.position.set(s * 0.24, 0.24, 0.04); arm.rotation.z = s * 0.14; arm.rotation.x = 0.20; }
+        else { arm.position.set(s * 0.25, 0.30, 0.24); arm.rotation.x = 1.05; arm.rotation.z = s * -0.18; }
+        arm.castShadow = true; torso.add(arm);
+      }
+      r.add(torso);
+
+      for (const s of [-1, 1]) {
+        if (isStanding) {
+          const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.58, 6, 10), pantsMat);
+          leg.position.set(s * (isEuc ? 0.18 : 0.11), hipY - 0.38, hipZ + (isEuc ? 0 : s * 0.14)); leg.castShadow = true;
+          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.10, 0.26), bootMat);
+          boot.position.set(s * (isEuc ? 0.19 : 0.11), 0.25, hipZ + (isEuc ? 0.04 : s * 0.14));
+          r.add(leg, boot);
+        } else {
+          const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.34, 6, 10), pantsMat);
+          thigh.position.set(s * 0.17, hipY - 0.12, hipZ + 0.14); thigh.rotation.x = 0.88; thigh.castShadow = true;
+          const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.34, 6, 10), pantsMat);
+          shin.position.set(s * 0.18, hipY - 0.38, hipZ + 0.16); shin.rotation.x = -0.25; shin.castShadow = true;
+          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.25), bootMat);
+          boot.position.set(s * 0.19, 0.32, hipZ + 0.14);
+          r.add(thigh, shin, boot);
+        }
+      }
+      return r;
+    }
+
+    const bikeHeadlight = new THREE.SpotLight(0xfff5e0, 0.0, 48, Math.PI * 0.26, 0.55, 1.4);
+    bikeHeadlight.position.set(0, 1.05, 0.85);
+    bikeHeadlight.target.position.set(0, 0.0, 18.0);
+    playerPivot.add(bikeHeadlight, bikeHeadlight.target);
+
+    const shadowCanvas = mkCanvas(128, 128), sg = shadowCanvas.getContext('2d');
+    const sGrd = sg.createRadialGradient(64, 64, 10, 64, 64, 58);
+    sGrd.addColorStop(0, 'rgba(0,0,0,0.62)'); sGrd.addColorStop(1, 'rgba(0,0,0,0.0)');
+    sg.fillStyle = sGrd; sg.fillRect(0, 0, 128, 128);
+    const bikeContactAO = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.35), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false }));
+    bikeContactAO.rotation.x = -Math.PI / 2; bikeContactAO.position.y = 0.05;
+    playerPivot.add(bikeContactAO);
+
+    function mountVehicle(cfg) {
+      if (vehicleMesh) bikeLeanGroup.remove(vehicleMesh);
+      if (riderMesh) bikeLeanGroup.remove(riderMesh);
+      wheelPivots = [];
+      activeBlueprint = String(cfg.blueprintType || 'EMOTO_MX_DIRT').toUpperCase();
+      const built = buildRealWorldPev(THREE, cfg);
+      const box = new THREE.Box3().setFromObject(built);
+      const sz = new THREE.Vector3(); box.getSize(sz);
+      const targetDim = activeBlueprint.startsWith('EUC_') ? 0.92 : 2.02;
+      built.scale.setScalar(targetDim / Math.max(sz.x, sz.y, sz.z, 0.01));
+      built.rotation.y = -Math.PI / 2;
+      built.updateMatrixWorld(true);
+      const sb = new THREE.Box3().setFromObject(built);
+      const sc = new THREE.Vector3(); sb.getCenter(sc);
+      built.position.set(-sc.x, -sb.min.y + 0.02, -sc.z);
+      built.traverse((obj) => { if (obj.userData?.isSpinWheel) wheelPivots.push(obj); });
+      vehicleMesh = built; bikeLeanGroup.add(vehicleMesh);
+      riderMesh = buildArticulatedRider(activeBlueprint); bikeLeanGroup.add(riderMesh);
+    }
+
+    // =========================================================================
+    // FIRST-PERSON (FPV) REALISTIC COCKPIT HANDLEBAR + LIVE TFT DASH + 3D GPS ARROW
+    // =========================================================================
+    const fpvCockpit = new THREE.Group();
+    fpvCockpit.visible = false;
+    const fpvBarMat = new THREE.MeshStandardMaterial({ color: 0x161920, metalness: 0.72, roughness: 0.28 });
+    const fpvGripMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.92, metalness: 0.05 });
+    const fpvLeverMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.22 });
+    const fpvStem = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.28, 12), fpvBarMat);
+    fpvStem.position.set(0, 0.96, 0.44); fpvStem.rotation.x = -0.26;
+    const fpvCrossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 12), fpvBarMat);
+    fpvCrossBar.rotation.z = Math.PI / 2; fpvCrossBar.position.set(0, 1.08, 0.40);
+    const fpvPad = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.20, 12), fpvGripMat);
+    fpvPad.rotation.z = Math.PI / 2; fpvPad.position.set(0, 1.09, 0.40);
+    fpvCockpit.add(fpvStem, fpvCrossBar, fpvPad);
+    for (const s of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.14, 12), fpvGripMat);
+      grip.rotation.z = Math.PI / 2; grip.position.set(s * 0.32, 1.08, 0.40);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.018), fpvLeverMat);
+      lever.position.set(s * 0.26, 1.06, 0.45); lever.rotation.y = s * -0.18;
+      const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.13, 8), fpvBarMat);
+      mirrorStem.position.set(s * 0.24, 1.14, 0.41); mirrorStem.rotation.z = s * -0.35;
+      const mirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.018), fpvBarMat);
+      mirrorHousing.position.set(s * 0.28, 1.20, 0.41);
+      const mirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.084, 0.045), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.96, roughness: 0.06 }));
+      mirrorGlass.position.set(s * 0.28, 1.20, 0.399); mirrorGlass.rotation.y = Math.PI;
+      fpvCockpit.add(grip, lever, mirrorStem, mirrorHousing, mirrorGlass);
+    }
+    const fpvTftCanvas = mkCanvas(256, 128), fpvTftCtx = fpvTftCanvas.getContext('2d');
+    const fpvTftTex = new THREE.CanvasTexture(fpvTftCanvas);
+    fpvTftTex.colorSpace = THREE.SRGBColorSpace;
+    const fpvDashHousing = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.095, 0.022), fpvBarMat);
+    fpvDashHousing.position.set(0, 1.13, 0.47); fpvDashHousing.rotation.x = 0.45;
+    const fpvDashScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.150, 0.080), new THREE.MeshBasicMaterial({ map: fpvTftTex }));
+    fpvDashScreen.position.set(0, 1.132, 0.458); fpvDashScreen.rotation.y = Math.PI; fpvDashScreen.rotation.x = -0.45;
+    fpvCockpit.add(fpvDashHousing, fpvDashScreen);
+    bikeLeanGroup.add(fpvCockpit);
+
+    function drawFpvDash(mph, bat, watts, highBeam, cruise) {
+      const g = fpvTftCtx;
+      g.fillStyle = '#070d18'; g.fillRect(0, 0, 256, 128);
+      g.strokeStyle = '#38bdf8'; g.lineWidth = 3; g.strokeRect(4, 4, 248, 120);
+      g.fillStyle = '#39ff14'; g.font = 'bold 48px monospace'; g.textAlign = 'center';
+      g.fillText(String(Math.round(mph)), 128, 64);
+      g.fillStyle = '#94a3b8'; g.font = 'bold 14px sans-serif';
+      g.fillText('MPH  •  ' + Math.round(watts) + 'W', 128, 86);
+      g.fillStyle = bat < 25 ? '#f43f5e' : '#22c55e';
+      g.fillRect(16, 102, Math.max(4, Math.round((bat / 100) * 140)), 14);
+      g.strokeStyle = '#475569'; g.lineWidth = 2; g.strokeRect(16, 102, 140, 14);
+      g.fillStyle = '#f8fafc'; g.font = 'bold 14px monospace'; g.textAlign = 'right';
+      g.fillText(Math.round(bat) + '%', 240, 114);
+      if (highBeam) { g.fillStyle = '#38bdf8'; g.textAlign = 'left'; g.fillText('HI', 16, 26); }
+      if (cruise) { g.fillStyle = '#facc15'; g.textAlign = 'right'; g.fillText('CRZ', 240, 26); }
+      fpvTftTex.needsUpdate = true;
+    }
+
+    // 3D Floating GPS Waypoint Guidance Arrow above rider
+    const gpsArrowGroup = new THREE.Group();
+    gpsArrowGroup.visible = false;
+    const gpsArrowMat = new THREE.MeshStandardMaterial({ color: 0x39ff14, emissive: 0x39ff14, emissiveIntensity: 0.72, roughness: 0.25, metalness: 0.35 });
+    const gpsCone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.62, 6), gpsArrowMat);
+    gpsCone.rotation.x = Math.PI / 2; gpsCone.position.z = 0.22;
+    const gpsTail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.36), gpsArrowMat);
+    gpsTail.position.z = -0.18;
+    gpsArrowGroup.add(gpsCone, gpsTail);
+    scene.add(gpsArrowGroup);
+
+    // 3D Animated Weather Rain Streaks System
+    const rainCount = 420;
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 60;
+      rainPos[i * 3 + 1] = Math.random() * 24;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 60;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.PointsMaterial({ color: 0xcbe3f8, size: 0.22, transparent: true, opacity: 0.72, depthWrite: false });
+    const rainPoints = new THREE.Points(rainGeo, rainMat);
+    rainPoints.visible = false;
+    scene.add(rainPoints);
+
+    // 3 Live Radar Speed Trap Gates across Volt County
+    const speedTraps = [
+      { id: 'trap_main', name: 'Main St Radar Gate', x: -55, z: 0, cooldown: 0, bestMph: 0 },
+      { id: 'trap_bridge', name: 'Mill Creek Bridge Trap', x: 135, z: 0, cooldown: 0, bestMph: 0 },
+      { id: 'trap_route9', name: 'Route 9 Highway Trap', x: 0, z: 120, cooldown: 0, bestMph: 0 },
+    ];
+    const trapGateMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.25 });
+    speedTraps.forEach((tr) => {
+      const g = new THREE.Group();
+      g.position.set(tr.x, 0, tr.z);
+      const isZRoad = tr.id === 'trap_route9';
+      if (isZRoad) g.rotation.y = Math.PI / 2;
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.6, 0.28), darkMetalMat); p1.position.set(0, 2.3, -5.8);
+      const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.6, 0.28), darkMetalMat); p2.position.set(0, 2.3, 5.8);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 11.9), trapGateMat); beam.position.set(0, 4.5, 0);
+      g.add(p1, p2, beam);
+      scene.add(g);
+    });
+
+    mountVehicle({
+      blueprintType: 'EMOTO_MX_DIRT', variant: 'SURRON_ULTRA_BEE', modelName: 'Sur-Ron Ultra Bee',
+      bodyRgb: [0.11, 0.13, 0.16], accentRgb: [0.92, 0.70, 0.03], caliperRgb: [0.85, 0.65, 0.22],
+      frameRgb: [0.16, 0.18, 0.21], seatRgb: [0.10, 0.11, 0.13], rimRgb: [0.14, 0.16, 0.20],
     });
 
     // =========================================================================
-    // SIMULATION STATE & CONTROLS
+    // PHYSICS, TIME OF DAY, WEATHER, FPV CAMERA & KOTLIN BRIDGE
     // =========================================================================
     const state = {
-      x: 0,
-      z: 10,
-      heading: 0, // 0 = facing -Z (North)
-      speed: 0,   // m/s (forward positive)
-      maxSpeedMps: 18.5, // ~41 MPH default
-      accelMps2: 11.5,
-      batteryPct: 100.0,
-      durabilityPct: 100.0,
-      odometerMeters: 0.0,
-      lean: 0,
-      throttle: 0,
-      brake: 0,
-      steer: 0, // -1 left, +1 right
-      boost: false,
-      paused: false,
-      camMode: 0, // 0=Chase, 1=Close, 2=Overhead
-      timeMode: 'DAY',
-      targetX: null,
-      targetZ: null,
-      targetColor: 0x39ff14,
-      nearPoi: null,
+      x: 0, z: 10, heading: Math.PI, speedMs: 0, maxMph: 46,
+      battery: 100, durability: 100, miles: 0,
+      throttle: 0, brake: 0, steer: 0, boost: false,
+      paused: false, camMode: 0, targetPoiId: '', timeMode: 'DAY', weatherMode: 'CLEAR',
+      highBeam: false, cruiseOn: false, cruiseTargetMs: 0, hornFlashSec: 0,
+      batteryMult: 1.0, brakeMult: 1.0, gripMult: 1.0, regenMult: 1.0,
+      lastTrapName: '', lastTrapMph: 0, trapEventSeq: 0,
+      leanAngle: 0, pitchAngle: 0, fpvBobPhase: 0,
     };
+
+    function updateHeadlightPower() {
+      const base = state.timeMode === 'NIGHT' ? 16.0 : (state.timeMode === 'SUNSET' ? 6.5 : 0.0);
+      bikeHeadlight.intensity = state.highBeam ? Math.max(20.0, base * 1.45) : base;
+      bikeHeadlight.distance = state.highBeam ? 68 : 48;
+    }
+
+    function applyWeather(mode) {
+      state.weatherMode = mode === 'RAIN' ? 'RAIN' : 'CLEAR';
+      rainPoints.visible = state.weatherMode === 'RAIN';
+      if (typeof asphaltMat !== 'undefined') {
+        asphaltMat.roughness = state.weatherMode === 'RAIN' ? 0.28 : 0.88;
+        asphaltMat.metalness = state.weatherMode === 'RAIN' ? 0.18 : 0.04;
+        asphaltMat.needsUpdate = true;
+      }
+      if (state.weatherMode === 'RAIN') {
+        scene.fog.density = state.timeMode === 'NIGHT' ? 0.0068 : 0.0048;
+      } else {
+        scene.fog.density = state.timeMode === 'NIGHT' ? 0.0052 : (state.timeMode === 'SUNSET' ? 0.0036 : 0.0028);
+      }
+    }
 
     function applyTimeOfDay(mode) {
       state.timeMode = mode;
-      if (mode === 'NIGHT') {
-        skyUniforms.uTop.value.setHex(0x040916);
-        skyUniforms.uMid.value.setHex(0x0d1b36);
-        skyUniforms.uHor.value.setHex(0x1b2b4a);
-        skyUniforms.uSunCol.value.setHex(0x93c5fd);
-        skyUniforms.uSunDir.value.set(-0.4, 0.35, -0.7).normalize();
-        scene.fog.color.setHex(0x0d172a);
-        scene.fog.density = 0.0075;
-        hemiLight.color.setHex(0x3b5998);
-        hemiLight.groundColor.setHex(0x111827);
-        hemiLight.intensity = 0.62;
-        sunLight.color.setHex(0x93c5fd);
-        sunLight.intensity = 0.55;
-        winMat.emissiveIntensity = 1.65;
-        headSpot.intensity = 9.5;
-        renderer.toneMappingExposure = 1.05;
-      } else if (mode === 'SUNSET') {
-        skyUniforms.uTop.value.setHex(0x283663);
-        skyUniforms.uMid.value.setHex(0xb85d43);
-        skyUniforms.uHor.value.setHex(0xf9a857);
-        skyUniforms.uSunCol.value.setHex(0xffc978);
-        skyUniforms.uSunDir.value.set(0.75, 0.14, -0.55).normalize();
-        scene.fog.color.setHex(0xd48e66);
-        scene.fog.density = 0.0048;
-        hemiLight.color.setHex(0xffd7a8);
-        hemiLight.groundColor.setHex(0x3a2e28);
-        hemiLight.intensity = 0.95;
-        sunLight.color.setHex(0xffb463);
-        sunLight.intensity = 2.1;
-        winMat.emissiveIntensity = 0.85;
-        headSpot.intensity = 3.2;
-        renderer.toneMappingExposure = 1.15;
+      if (mode === 'SUNSET') {
+        skyUniforms.uZenith.value.setHex(0x1f2e4d); skyUniforms.uMid.value.setHex(0x8c5b59); skyUniforms.uHorizon.value.setHex(0xf2a96d);
+        skyUniforms.uSunDir.value.set(-0.78, 0.14, -0.58).normalize(); skyUniforms.uSunColor.value.setHex(0xffb566); skyUniforms.uSunPower.value = 1.35;
+        skyUniforms.uCloudTint.value.setHex(0xf7c597); skyUniforms.uNightStars.value = 0.0;
+        riverUniforms.uSkyReflect.value.setHex(0xd9966a);
+        scene.fog.color.setHex(0xc88e6e);
+        sunLight.color.setHex(0xffb06b); sunLight.intensity = 2.45;
+        hemiLight.color.setHex(0xffd2a8); hemiLight.groundColor.setHex(0x2e2624); hemiLight.intensity = 0.72;
+        windowGlassMats.forEach((m) => { m.emissiveIntensity = 0.58; });
+        lampBulbMats.forEach((m) => { m.emissiveIntensity = 1.6; });
+        streetPointLights.forEach((l) => { l.intensity = 8.5; });
+        rebuildOutdoorEnv(0x283654, 0xeb9e67, 0x352a25);
+      } else if (mode === 'NIGHT') {
+        skyUniforms.uZenith.value.setHex(0x060b16); skyUniforms.uMid.value.setHex(0x101a2e); skyUniforms.uHorizon.value.setHex(0x1c2a42);
+        skyUniforms.uSunDir.value.set(-0.5, 0.45, -0.7).normalize(); skyUniforms.uSunColor.value.setHex(0x94b8e8); skyUniforms.uSunPower.value = 0.18;
+        skyUniforms.uCloudTint.value.setHex(0x233044); skyUniforms.uNightStars.value = 1.0;
+        riverUniforms.uSkyReflect.value.setHex(0x1c2b44);
+        scene.fog.color.setHex(0x10192b);
+        sunLight.color.setHex(0x7ca2d6); sunLight.intensity = 0.65;
+        hemiLight.color.setHex(0x3a527a); hemiLight.groundColor.setHex(0x0e131c); hemiLight.intensity = 0.42;
+        windowGlassMats.forEach((m) => { m.emissiveIntensity = 1.25; });
+        lampBulbMats.forEach((m) => { m.emissiveIntensity = 3.2; });
+        streetPointLights.forEach((l) => { l.intensity = 18.0; });
+        rebuildOutdoorEnv(0x091122, 0x1c2b44, 0x0c1018);
       } else {
-        skyUniforms.uTop.value.setHex(0x2768b5);
-        skyUniforms.uMid.value.setHex(0x7cb8e8);
-        skyUniforms.uHor.value.setHex(0xdff1ff);
-        skyUniforms.uSunCol.value.setHex(0xfff5d6);
-        skyUniforms.uSunDir.value.set(0.55, 0.52, -0.45).normalize();
-        scene.fog.color.setHex(0xaed2ee);
-        scene.fog.density = 0.0032;
-        hemiLight.color.setHex(0xe5f4ff);
-        hemiLight.groundColor.setHex(0x3c5234);
-        hemiLight.intensity = 1.18;
-        sunLight.color.setHex(0xfff8e6);
-        sunLight.intensity = 2.45;
-        winMat.emissiveIntensity = 0.12;
-        headSpot.intensity = 0.0;
-        renderer.toneMappingExposure = 1.12;
+        skyUniforms.uZenith.value.setHex(0x285280); skyUniforms.uMid.value.setHex(0x6b92b8); skyUniforms.uHorizon.value.setHex(0xcdd9e2);
+        skyUniforms.uSunDir.value.set(0.55, 0.42, 0.58).normalize(); skyUniforms.uSunColor.value.setHex(0xfff1d6); skyUniforms.uSunPower.value = 1.0;
+        skyUniforms.uCloudTint.value.setHex(0xf6f8fa); skyUniforms.uNightStars.value = 0.0;
+        riverUniforms.uSkyReflect.value.setHex(0x88aec9);
+        scene.fog.color.setHex(0x9fb5c9);
+        sunLight.color.setHex(0xfff4e0); sunLight.intensity = 2.75;
+        hemiLight.color.setHex(0xdcebf9); hemiLight.groundColor.setHex(0x3e4236); hemiLight.intensity = 0.95;
+        windowGlassMats.forEach((m) => { m.emissiveIntensity = 0.06; });
+        lampBulbMats.forEach((m) => { m.emissiveIntensity = 0.25; });
+        streetPointLights.forEach((l) => { l.intensity = 0.0; });
+        rebuildOutdoorEnv(0x3a6494, 0xcad6e0, 0x3b3d35);
       }
+      applyWeather(state.weatherMode);
+      updateHeadlightPower();
     }
-    applyTimeOfDay('DAY');
 
-    // Expose API for Kotlin Compose Controls
+    function streetNameAt(x, z) {
+      if (Math.abs(x - 135) <= 18 && (Math.abs(z) <= 8 || Math.abs(z + 160) <= 8 || Math.abs(z - 160) <= 8)) return 'Mill Creek Steel Bridge';
+      if (Math.abs(z) <= 8) return x > 145 ? 'Riverfront Main Hwy' : (x < -100 ? 'West Farm Hwy' : 'Main Street');
+      if (Math.abs(z + 160) <= 8) return 'North Ridge Highway';
+      if (Math.abs(z - 160) <= 8) return 'Route 9 South Hwy';
+      if (Math.abs(z + 60) <= 8 && Math.abs(x) < 110) return 'Pine Ridge Rd';
+      if (Math.abs(z - 60) <= 8 && Math.abs(x) < 110) return 'Meadowbrook Ln';
+      if (Math.abs(x) <= 8) return Math.abs(z) > 100 ? 'County Highway 9' : 'Oak Avenue';
+      if (Math.abs(x + 195) <= 8) return 'West Farm Road';
+      if (Math.abs(x - 195) <= 8) return 'Riverfront Parkway';
+      if (Math.abs(x + 60) <= 8 && Math.abs(z) < 110) return 'Maple Street';
+      if (Math.abs(x - 60) <= 8 && Math.abs(z) < 110) return 'Cedar Lane';
+      if (x > 145) return 'East Riverfront Valley';
+      if (x < -120) return 'West Farmland District';
+      if (z < -120) return 'North Ridge Timberlands';
+      if (z > 120) return 'Route 9 Valley District';
+      return 'Volt Town Rural District';
+    }
+
     window.VoltTown = {
-      setControls(throttle, brake, steer, boost) {
-        state.throttle = Number(throttle) || 0;
-        state.brake = Number(brake) || 0;
-        state.steer = Number(steer) || 0;
-        state.boost = !!boost;
+      setControls(thr, brk, str, bst) {
+        state.throttle = Number(thr) || 0;
+        state.brake = Number(brk) || 0;
+        state.steer = Number(str) || 0;
+        state.boost = !!bst;
+        if (state.brake > 0) state.cruiseOn = false;
       },
       setVehicle(cfgJson, maxMph) {
         try {
           const cfg = typeof cfgJson === 'string' ? JSON.parse(cfgJson) : cfgJson;
-          loadPlayerRig(cfg);
-          if (maxMph && Number(maxMph) > 10) {
-            state.maxSpeedMps = Number(maxMph) / 2.236936;
-          }
+          state.maxMph = Math.max(18, Number(maxMph) || 46);
+          mountVehicle(cfg);
         } catch (e) {}
       },
-      setTimeOfDay(mode) {
-        applyTimeOfDay(mode);
+      setUpgrades(batMult, brkMult, gripMult, regenMult) {
+        state.batteryMult = Math.max(1.0, Number(batMult) || 1.0);
+        state.brakeMult = Math.max(1.0, Number(brkMult) || 1.0);
+        state.gripMult = Math.max(1.0, Number(gripMult) || 1.0);
+        state.regenMult = Math.max(1.0, Number(regenMult) || 1.0);
       },
-      cycleCamera() {
-        state.camMode = (state.camMode + 1) % 3;
-      },
-      setPaused(p) {
-        state.paused = !!p;
-      },
-      refillBattery() {
-        state.batteryPct = 100.0;
-      },
-      repairRig() {
-        state.durabilityPct = 100.0;
-      },
-      setMissionTarget(poiId, hexColor) {
-        const poi = POIS.find((p) => p.id === poiId);
+      setMissionTarget(poiId, colorHex) {
+        state.targetPoiId = poiId || '';
+        const poi = pois.find((p) => p.id === state.targetPoiId);
         if (poi) {
-          state.targetX = poi.interactX;
-          state.targetZ = poi.interactZ;
-          state.targetColor = hexColor || 0x39ff14;
-          missionBeacon.position.set(poi.interactX, 21, poi.interactZ);
-          beaconMat.color.setHex(state.targetColor);
-          navArrow.material.color.setHex(state.targetColor);
-          missionBeacon.visible = true;
-          navArrow.visible = true;
+          waypointGroup.visible = true;
+          waypointGroup.position.set(poi.x, 0, poi.z);
+          const col = Number(colorHex) || 0xf59e0b;
+          wpPinMat.color.setHex(col); wpPinMat.emissive.setHex(col); wpRing.material.color.setHex(col);
+          gpsArrowMat.color.setHex(col); gpsArrowMat.emissive.setHex(col);
+          gpsArrowGroup.visible = true;
         } else {
-          state.targetX = null;
-          state.targetZ = null;
-          missionBeacon.visible = false;
-          navArrow.visible = false;
+          waypointGroup.visible = false;
+          gpsArrowGroup.visible = false;
         }
       },
+      setPaused(p) { state.paused = !!p; },
+      refillBattery() { state.battery = 100; },
+      repairRig() { state.durability = 100; },
+      setTimeOfDay(mode) { applyTimeOfDay(String(mode || 'DAY').toUpperCase()); },
+      setWeather(mode) { applyWeather(String(mode || 'CLEAR').toUpperCase()); },
+      setHighBeam(on) { state.highBeam = !!on; updateHeadlightPower(); },
+      toggleCruise() {
+        if (state.cruiseOn) { state.cruiseOn = false; }
+        else if (state.speedMs > 2.5) { state.cruiseOn = true; state.cruiseTargetMs = state.speedMs; }
+      },
+      honkHorn() { state.hornFlashSec = 1.25; },
+      setCameraMode(modeIdx) { state.camMode = ((Number(modeIdx) || 0) % 4 + 4) % 4; },
+      cycleCamera() { state.camMode = (state.camMode + 1) % 4; },
       teleportTo(poiId) {
-        const poi = POIS.find((p) => p.id === poiId);
-        if (poi) {
-          state.x = poi.interactX;
-          state.z = poi.interactZ;
-          state.speed = 0;
+        const poi = pois.find((p) => p.id === poiId);
+        if (poi) { state.x = poi.x; state.z = poi.z; state.speedMs = 0; state.cruiseOn = false; }
+      },
+      teleportToCoords(tx, tz) {
+        const nx = Number(tx), nz = Number(tz);
+        if (!Number.isNaN(nx) && !Number.isNaN(nz)) {
+          state.x = Math.max(-260, Math.min(260, nx));
+          state.z = Math.max(-240, Math.min(240, nz));
+          state.speedMs = 0; state.cruiseOn = false;
         }
       },
-      getWorldPois() {
-        return JSON.stringify(POIS.map((p) => ({
-          id: p.id, type: p.type, name: p.name, x: p.interactX, z: p.interactZ,
-        })));
+      syncRemotePlayers(jsonStr) {
+        try {
+          const list = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+          if (!Array.isArray(list)) return;
+          updateRemotePlayersList(list);
+        } catch (e) {}
       },
     };
 
-    // Keyboard fallback for emulator/Chromebook/desktop testing
-    const keys = {};
-    window.addEventListener('keydown', (e) => {
-      keys[e.code] = true;
-      syncKeys();
-    });
-    window.addEventListener('keyup', (e) => {
-      keys[e.code] = false;
-      syncKeys();
-    });
-    function syncKeys() {
-      state.throttle = (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0;
-      state.brake = (keys['KeyS'] || keys['ArrowDown']) ? 1 : 0;
-      state.steer = (keys['KeyA'] || keys['ArrowLeft']) ? -1 : ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
-      state.boost = !!keys['ShiftLeft'] || !!keys['Space'];
+    // =========================================================================
+    // LIVE ONLINE MULTIPLAYER — REMOTE REAL PLAYERS RENDERED IN 3D
+    // =========================================================================
+    const remotePlayers = new Map();
+
+    function makePlayerTagSprite(callsign, mph) {
+      const c = mkCanvas(256, 72), g = c.getContext('2d');
+      g.fillStyle = 'rgba(7, 13, 24, 0.86)';
+      g.fillRect(4, 4, 248, 64);
+      g.strokeStyle = '#38bdf8'; g.lineWidth = 3;
+      g.strokeRect(4, 4, 248, 64);
+      g.fillStyle = '#39ff14'; g.font = 'bold 24px sans-serif'; g.textAlign = 'center';
+      g.fillText(String(callsign || 'PILOT').slice(0, 16), 128, 34);
+      g.fillStyle = '#38bdf8'; g.font = 'bold 16px monospace';
+      g.fillText(Math.round(mph || 0) + ' MPH • ONLINE', 128, 56);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(2.8, 0.78, 1);
+      sp.position.set(0, 2.35, 0);
+      sp.userData = { canvas: c, ctx: g, tex };
+      return sp;
     }
 
-    function isOnRoad(x, z) {
-      for (const r of ROAD_LINES) {
-        if (Math.abs(x - r) <= ROAD_W * 0.5 + 1.2 || Math.abs(z - r) <= ROAD_W * 0.5 + 1.2) return true;
+    function refreshPlayerTag(sp, callsign, mph) {
+      const { canvas, ctx, tex } = sp.userData;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(7, 13, 24, 0.86)'; ctx.fillRect(4, 4, 248, 64);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, 248, 64);
+      ctx.fillStyle = '#39ff14'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(String(callsign || 'PILOT').slice(0, 16), 128, 34);
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 16px monospace';
+      ctx.fillText(Math.round(mph || 0) + ' MPH • ONLINE', 128, 56);
+      tex.needsUpdate = true;
+    }
+
+    function updateRemotePlayersList(list) {
+      const activeIds = new Set();
+      for (const p of list) {
+        if (!p || !p.uid) continue;
+        activeIds.add(p.uid);
+        let entry = remotePlayers.get(p.uid);
+        const bp = String(p.blueprintType || 'EMOTO_MX_DIRT').toUpperCase();
+        if (!entry) {
+          const root = new THREE.Group();
+          const built = buildRealWorldPev(THREE, {
+            modelName: p.rigName || 'Online PEV',
+            blueprintType: bp,
+            bodyRgb: [0.10, 0.42, 0.72],
+            accentRgb: [0.22, 0.96, 0.45],
+            caliperRgb: [0.92, 0.25, 0.25],
+            frameRgb: [0.16, 0.18, 0.22],
+            seatRgb: [0.10, 0.11, 0.14],
+            rimRgb: [0.15, 0.18, 0.22],
+          });
+          const box = new THREE.Box3().setFromObject(built);
+          const sz = new THREE.Vector3(); box.getSize(sz);
+          const targetDim = bp.startsWith('EUC_') ? 0.92 : 2.02;
+          built.scale.setScalar(targetDim / Math.max(sz.x, sz.y, sz.z, 0.01));
+          built.rotation.y = -Math.PI / 2;
+          built.updateMatrixWorld(true);
+          const sb = new THREE.Box3().setFromObject(built);
+          const sc = new THREE.Vector3(); sb.getCenter(sc);
+          built.position.set(-sc.x, -sb.min.y + 0.02, -sc.z);
+          const rMesh = buildArticulatedRider(bp);
+          const tag = makePlayerTagSprite(p.callsign, p.speedMph);
+          root.add(built, rMesh, tag);
+          root.position.set(Number(p.x) || 0, 0, Number(p.z) || 0);
+          root.rotation.y = ((Number(p.headingDeg) || 0) * Math.PI) / 180;
+          scene.add(root);
+          entry = {
+            root, tag, callsign: p.callsign || 'PILOT',
+            tx: Number(p.x) || 0, tz: Number(p.z) || 0,
+            th: ((Number(p.headingDeg) || 0) * Math.PI) / 180,
+            mph: Number(p.speedMph) || 0,
+          };
+          remotePlayers.set(p.uid, entry);
+        } else {
+          entry.tx = Number(p.x) || 0;
+          entry.tz = Number(p.z) || 0;
+          entry.th = ((Number(p.headingDeg) || 0) * Math.PI) / 180;
+          const newMph = Number(p.speedMph) || 0;
+          if (Math.abs(newMph - entry.mph) >= 1.5 || p.callsign !== entry.callsign) {
+            entry.mph = newMph;
+            entry.callsign = p.callsign || entry.callsign;
+            refreshPlayerTag(entry.tag, entry.callsign, entry.mph);
+          }
+        }
       }
-      return false;
+      for (const [uid, entry] of remotePlayers.entries()) {
+        if (!activeIds.has(uid)) {
+          scene.remove(entry.root);
+          remotePlayers.delete(uid);
+        }
+      }
     }
 
-    function streetNameFor(x, z) {
-      if (Math.abs(z) <= 8) return 'Main St';
-      if (Math.abs(z + 60) <= 8) return 'Pinecrest Blvd';
-      if (Math.abs(z - 60) <= 8) return 'Cedar Creek Rd';
-      if (Math.abs(x) <= 8) return 'Voltage Way';
-      if (Math.abs(x + 60) <= 8) return 'Oak Ridge Pkwy';
-      if (Math.abs(x - 60) <= 8) return 'Old Mill Ln';
-      return 'Town Green / Backroad';
-    }
-
-    // =========================================================================
-    // MAIN 60FPS PHYSICS & RENDER LOOP
-    // =========================================================================
-    let lastTime = performance.now();
-    let lastBridgePush = 0;
-    const camPosSmooth = new THREE.Vector3(0, 4.2, 17);
-    const camLookSmooth = new THREE.Vector3(0, 1.2, 10);
+    const camPos = new THREE.Vector3(0, 3.2, 16);
+    const camLook = new THREE.Vector3(0, 1.0, 10);
+    let lastTs = performance.now(), telemetryTimer = 0, fpvDashTimer = 0;
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      skyUniforms.uTime.value += dt;
+      riverUniforms.uTime.value += dt;
+      if (state.hornFlashSec > 0) state.hornFlashSec = Math.max(0, state.hornFlashSec - dt);
 
       if (!state.paused) {
-        const onAsphalt = isOnRoad(state.x, state.z);
-        const batFactor = state.batteryPct <= 1.0 ? 0.25 : 1.0;
-        const durFactor = 0.65 + 0.35 * (state.durabilityPct / 100.0);
-        const boostMult = state.boost && state.batteryPct > 5.0 ? 1.38 : 1.0;
-        const surfaceMult = onAsphalt ? 1.0 : 0.78;
-        const topSpd = state.maxSpeedMps * batFactor * durFactor * boostMult * surfaceMult;
-
-        if (state.throttle > 0.05) {
-          state.speed += state.accelMps2 * state.throttle * boostMult * batFactor * dt;
-        }
-        if (state.brake > 0.05) {
-          if (state.speed > 0.6) {
-            state.speed -= 18.0 * state.brake * dt;
+        // Animate rural county AI traffic smoothly with gentle player yield + horn courtesy pause
+        for (let i = 0; i < aiTraffic.length; i++) {
+          const c = aiTraffic[i];
+          const cx = c.axis === 'x' ? c.pos : c.lane;
+          const cz = c.axis === 'x' ? c.lane : c.pos;
+          const distToPlayer = Math.hypot(cx - state.x, cz - state.z);
+          const yieldDist = state.hornFlashSec > 0 ? 18.0 : 9.5;
+          const v = distToPlayer < yieldDist ? 0 : c.speed;
+          c.pos += c.dir * v * dt;
+          if (c.pos > c.max) c.pos = c.min;
+          if (c.pos < c.min) c.pos = c.max;
+          if (c.axis === 'x') {
+            c.mesh.position.set(c.pos, 0, c.lane);
+            c.mesh.rotation.y = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
           } else {
-            // Smooth reverse
-            state.speed -= 5.2 * state.brake * dt;
+            c.mesh.position.set(c.lane, 0, c.pos);
+            c.mesh.rotation.y = c.dir > 0 ? 0 : Math.PI;
           }
         }
-        // Natural rolling & aero drag
-        const drag = onAsphalt ? 2.4 : 4.8;
-        if (state.throttle < 0.05 && state.brake < 0.05) {
-          if (Math.abs(state.speed) < 0.2) state.speed = 0;
-          else state.speed -= Math.sign(state.speed) * drag * dt;
-        }
-        state.speed = Math.max(-4.5, Math.min(topSpd, state.speed));
 
-        // Steering scales smoothly with movement
-        const steerSign = state.speed >= -0.05 ? 1 : -1;
-        const steerRate = 2.05 * Math.min(1.0, Math.abs(state.speed) / 3.0 + 0.22);
-        if (Math.abs(state.speed) > 0.08) {
-          state.heading -= state.steer * steerRate * steerSign * dt;
+        // Smoothly interpolate all live online multiplayer riders in real time
+        const mpLerp = Math.min(1, dt * 8.5);
+        for (const entry of remotePlayers.values()) {
+          entry.root.position.x += (entry.tx - entry.root.position.x) * mpLerp;
+          entry.root.position.z += (entry.tz - entry.root.position.z) * mpLerp;
+          let dh = entry.th - entry.root.rotation.y;
+          while (dh > Math.PI) dh -= Math.PI * 2;
+          while (dh < -Math.PI) dh += Math.PI * 2;
+          entry.root.rotation.y += dh * mpLerp;
         }
 
-        // Forward vector (-sin(h), -cos(h))
-        const fx = -Math.sin(state.heading);
-        const fz = -Math.cos(state.heading);
-        const nextX = Math.max(-WORLD_HALF + 8, Math.min(WORLD_HALF - 8, state.x + fx * state.speed * dt));
-        const nextZ = Math.max(-WORLD_HALF + 8, Math.min(WORLD_HALF - 8, state.z + fz * state.speed * dt));
+        // Animate rain streaks around rider
+        if (state.weatherMode === 'RAIN') {
+          const arr = rainGeo.attributes.position.array;
+          for (let i = 0; i < rainCount; i++) {
+            arr[i * 3 + 1] -= dt * 26.0;
+            if (arr[i * 3 + 1] < 0) {
+              arr[i * 3] = state.x + (Math.random() - 0.5) * 55;
+              arr[i * 3 + 1] = 20 + Math.random() * 8;
+              arr[i * 3 + 2] = state.z + (Math.random() - 0.5) * 55;
+            }
+          }
+          rainGeo.attributes.position.needsUpdate = true;
+        }
 
-        // Soft AABB building collision check
-        let hit = false;
-        let resolvedX = nextX;
-        let resolvedZ = nextZ;
-        for (const c of colliders) {
-          if (resolvedX > c.minX && resolvedX < c.maxX && resolvedZ > c.minZ && resolvedZ < c.maxZ) {
-            hit = true;
-            const dl = Math.abs(resolvedX - c.minX);
-            const dr = Math.abs(c.maxX - resolvedX);
-            const dtz = Math.abs(resolvedZ - c.minZ);
-            const dbz = Math.abs(c.maxZ - resolvedZ);
-            const m = Math.min(dl, dr, dtz, dbz);
-            if (m === dl) resolvedX = c.minX - 0.08;
-            else if (m === dr) resolvedX = c.maxX + 0.08;
-            else if (m === dtz) resolvedZ = c.minZ - 0.08;
-            else resolvedZ = c.maxZ + 0.08;
+        const wetFactor = state.weatherMode === 'RAIN' ? 0.90 : 1.0;
+        const maxMs = (state.maxMph * (state.boost ? 1.24 : 1.0)) * 0.44704;
+        const limpCap = state.battery <= 0.5 ? 5.5 : maxMs;
+        const accel = (state.boost ? 15.2 : 10.8) * (state.durability < 30 ? 0.72 : 1.0) * state.gripMult;
+        let targetPitch = 0;
+
+        if (state.throttle > 0) {
+          state.speedMs = Math.min(limpCap, state.speedMs + accel * dt);
+          targetPitch = -0.045 * (state.boost ? 1.45 : 1.0);
+          state.battery = Math.max(0, state.battery - (dt * (state.boost ? 1.15 : 0.34)) / state.batteryMult);
+        } else if (state.brake > 0) {
+          if (state.speedMs > 0.3) {
+            state.speedMs = Math.max(0, state.speedMs - (18.5 * state.brakeMult * wetFactor) * dt);
+            targetPitch = 0.058;
+            state.battery = Math.min(100, state.battery + dt * 0.32 * state.regenMult);
+          } else {
+            state.speedMs = Math.max(-4.8, state.speedMs - 5.4 * dt);
+          }
+        } else if (state.cruiseOn && state.battery > 1.0) {
+          const diff = Math.min(limpCap, state.cruiseTargetMs) - state.speedMs;
+          state.speedMs += Math.max(-6, Math.min(6, diff * 2.5)) * dt;
+          state.battery = Math.max(0, state.battery - (dt * 0.24) / state.batteryMult);
+        } else {
+          state.speedMs *= Math.pow(0.28, dt);
+          if (Math.abs(state.speedMs) < 0.06) state.speedMs = 0;
+        }
+
+        const steerRate = (1.78 - Math.min(0.75, Math.abs(state.speedMs) * 0.026)) * state.gripMult * wetFactor * (state.speedMs >= -0.05 ? 1 : -1);
+        if (Math.abs(state.speedMs) > 0.15) state.heading -= state.steer * steerRate * dt;
+
+        const nx = state.x + Math.sin(state.heading) * state.speedMs * dt;
+        const nz = state.z + Math.cos(state.heading) * state.speedMs * dt;
+        let blocked = Math.abs(nx) > 268 || Math.abs(nz) > 248 || isInRiverWater(nx, nz);
+        if (!blocked) {
+          for (let i = 0; i < colliders.length; i++) {
+            const c = colliders[i];
+            if (nx > c.minX - 0.65 && nx < c.maxX + 0.65 && nz > c.minZ - 0.65 && nz < c.maxZ + 0.65) {
+              blocked = true; break;
+            }
           }
         }
-        if (hit) {
-          if (Math.abs(state.speed) > 4.5) {
-            state.durabilityPct = Math.max(15.0, state.durabilityPct - Math.abs(state.speed) * 0.45);
-          }
-          state.speed *= -0.18;
+        if (blocked) {
+          if (Math.abs(state.speedMs) > 6.5) state.durability = Math.max(10, state.durability - Math.round(Math.abs(state.speedMs) * 0.6));
+          state.speedMs *= -0.25;
+          state.cruiseOn = false;
+        } else {
+          state.miles += Math.hypot(nx - state.x, nz - state.z) / 1609.344;
+          state.x = nx; state.z = nz;
         }
 
-        const stepDist = Math.hypot(resolvedX - state.x, resolvedZ - state.z);
-        state.odometerMeters += stepDist;
-        state.x = resolvedX;
-        state.z = resolvedZ;
-
-        // Battery drain & subtle offroad wear
-        const drainRate = (Math.abs(state.speed) * 0.055 + (state.boost && state.throttle > 0.1 ? 0.65 : 0.0)) * dt;
-        state.batteryPct = Math.max(0.0, state.batteryPct - drainRate);
-        if (!onAsphalt && Math.abs(state.speed) > 5.0) {
-          state.durabilityPct = Math.max(15.0, state.durabilityPct - 0.25 * dt);
-        }
-
-        // Smooth motorcycle lean into turns
-        const targetLean = -state.steer * Math.min(0.32, Math.abs(state.speed) * 0.022);
-        state.lean += (targetLean - state.lean) * Math.min(1, dt * 8.5);
-        playerGroup.position.set(state.x, 0, state.z);
-        playerGroup.rotation.y = state.heading;
-        playerLeanGroup.rotation.z = state.lean;
-
-        // Auto-hide kickstand while riding
-        const showStand = Math.abs(state.speed) < 0.35;
-        for (const ks of kickstandNodes) ks.visible = showStand;
-
-        // Keep shadow frustum centered around rider for ultra-crisp local shadows
-        sunLight.position.set(state.x + 48, 66, state.z - 38);
-        sunLight.target.position.set(state.x, 0, state.z);
-        skyDome.position.set(state.x, 0, state.z);
-
-        // Animate mission beacon & nav chevron
-        if (state.targetX !== null && state.targetZ !== null) {
-          missionBeacon.rotation.y += dt * 1.1;
-          const dx = state.targetX - state.x;
-          const dz = state.targetZ - state.z;
-          const ang = Math.atan2(dx, dz);
-          navArrow.position.set(state.x + Math.sin(ang) * 2.4, 0.45, state.z + Math.cos(ang) * 2.4);
-          navArrow.rotation.set(Math.PI * 0.5, 0, -ang);
-        }
-
-        // Proximity detection for nearest interactive town POI
-        let nearest = null;
-        let bestD = 8.2;
-        for (const p of POIS) {
-          const d = Math.hypot(p.interactX - state.x, p.interactZ - state.z);
-          if (d < bestD) {
-            bestD = d;
-            nearest = p;
+        // Check 3 Live Speed Trap Gates
+        const curMphNow = Math.abs(state.speedMs) / 0.44704;
+        for (let i = 0; i < speedTraps.length; i++) {
+          const tr = speedTraps[i];
+          if (tr.cooldown > 0) tr.cooldown = Math.max(0, tr.cooldown - dt);
+          if (tr.cooldown === 0 && curMphNow >= 18 && Math.hypot(state.x - tr.x, state.z - tr.z) < 6.5) {
+            tr.cooldown = 12.0;
+            const rec = Math.round(curMphNow);
+            if (rec > tr.bestMph) tr.bestMph = rec;
+            state.lastTrapName = tr.name;
+            state.lastTrapMph = rec;
+            state.trapEventSeq += 1;
           }
         }
-        state.nearPoi = nearest;
 
-        // Auto trickle-charge when parked right on a Fast Charge pad
-        if (nearest && nearest.type === 'CHARGE' && Math.abs(state.speed) < 1.2 && state.batteryPct < 100.0) {
-          state.batteryPct = Math.min(100.0, state.batteryPct + 18.0 * dt);
-        }
+        const targetLean = -state.steer * Math.min(0.30, Math.abs(state.speedMs) * 0.022);
+        state.leanAngle += (targetLean - state.leanAngle) * Math.min(1, dt * 9);
+        state.pitchAngle += (targetPitch - state.pitchAngle) * Math.min(1, dt * 8);
+        bikeLeanGroup.rotation.z = state.leanAngle;
+        bikeLeanGroup.rotation.x = state.pitchAngle;
+        state.fpvBobPhase += dt * (2.5 + Math.abs(state.speedMs) * 0.72);
+
+        const wheelRad = activeBlueprint.startsWith('SCOOTER_') ? 0.24 : 0.42;
+        const spinStep = (state.speedMs * dt) / wheelRad;
+        for (let i = 0; i < wheelPivots.length; i++) wheelPivots[i].rotation.z -= spinStep;
       }
 
-      // Smooth Chase Camera
-      const fx = -Math.sin(state.heading);
-      const fz = -Math.cos(state.heading);
-      let camDist = 6.8;
-      let camHeight = 3.05;
-      let lookAhead = 7.5;
-      if (state.camMode === 1) {
-        camDist = 3.9;
-        camHeight = 1.95;
-        lookAhead = 10.0;
-      } else if (state.camMode === 2) {
-        camDist = 14.5;
-        camHeight = 16.5;
-        lookAhead = 2.0;
-      }
-      const desiredCam = new THREE.Vector3(
-        state.x - fx * camDist,
-        camHeight,
-        state.z - fz * camDist
-      );
-      const desiredLook = new THREE.Vector3(
-        state.x + fx * lookAhead,
-        1.15,
-        state.z + fz * lookAhead
-      );
-      camPosSmooth.lerp(desiredCam, Math.min(1, dt * 6.5));
-      camLookSmooth.lerp(desiredLook, Math.min(1, dt * 8.0));
-      camera.position.copy(camPosSmooth);
-      camera.lookAt(camLookSmooth);
+      playerPivot.position.set(state.x, 0, state.z);
+      playerPivot.rotation.y = state.heading;
 
-      const targetFov = state.boost && Math.abs(state.speed) > 8 ? 64 : 54;
-      if (Math.abs(camera.fov - targetFov) > 0.1) {
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.0);
-        camera.updateProjectionMatrix();
+      const sDir = skyUniforms.uSunDir.value;
+      sunLight.position.set(state.x + sDir.x * 105, Math.max(28, sDir.y * 130), state.z + sDir.z * 105);
+      sunLight.target.position.set(state.x, 0, state.z);
+
+      if (waypointGroup.visible) {
+        wpDiamond.rotation.y += dt * 1.4;
+        wpDiamond.position.y = 3.2 + Math.sin(now * 0.0032) * 0.35;
+        const poi = pois.find((p) => p.id === state.targetPoiId);
+        if (poi) {
+          gpsArrowGroup.visible = true;
+          const arrowY = state.camMode === 1 ? 2.15 : 2.65;
+          const arrowFwd = state.camMode === 1 ? 2.1 : 0.0;
+          gpsArrowGroup.position.set(
+            state.x + Math.sin(state.heading) * arrowFwd,
+            arrowY + Math.sin(now * 0.0045) * 0.08,
+            state.z + Math.cos(state.heading) * arrowFwd
+          );
+          gpsArrowGroup.rotation.y = Math.atan2(poi.x - state.x, poi.z - state.z);
+        }
+      } else {
+        gpsArrowGroup.visible = false;
+      }
+
+      // CAMERA ENGINE: 0=CHASE, 1=FIRST-PERSON (FPV), 2=FORK ACTION CAM, 3=DRONE
+      const fwdX = Math.sin(state.heading), fwdZ = Math.cos(state.heading);
+      const rightX = Math.cos(state.heading), rightZ = -Math.sin(state.heading);
+      const curMph = Math.abs(state.speedMs) / 0.44704;
+
+      const isFpv = state.camMode === 1;
+      if (riderMesh) riderMesh.visible = !isFpv;
+      fpvCockpit.visible = isFpv;
+
+      if (isFpv) {
+        // Authentic First-Person Perspective right behind the handlebars & live TFT screen!
+        const bobY = Math.sin(state.fpvBobPhase) * Math.min(0.022, curMph * 0.00055);
+        const eyeY = 1.44 + bobY;
+        const eyeBack = -0.14;
+        const leanOffX = -state.leanAngle * 0.42;
+        camera.position.set(
+          state.x + fwdX * eyeBack + rightX * leanOffX,
+          eyeY,
+          state.z + fwdZ * eyeBack + rightZ * leanOffX
+        );
+        camera.lookAt(
+          state.x + fwdX * 18.0 + rightX * (leanOffX * 1.4),
+          1.22 - state.pitchAngle * 2.2,
+          state.z + fwdZ * 18.0 + rightZ * (leanOffX * 1.4)
+        );
+        // Subtle natural cornering bank roll in First-Person!
+        camera.rotateZ(-state.leanAngle * 0.48);
+        const targetFov = 62 + Math.min(16, curMph * 0.28) + (state.boost ? 6 : 0);
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+          camera.updateProjectionMatrix();
+        }
+        fpvDashTimer += dt;
+        if (fpvDashTimer >= 0.12) {
+          fpvDashTimer = 0;
+          const liveW = state.throttle > 0 ? Math.round(450 + curMph * 85 * (state.boost ? 1.45 : 1.0)) : (state.brake > 0 ? -Math.round(curMph * 32) : 25);
+          drawFpvDash(curMph, state.battery, liveW, state.highBeam, state.cruiseOn);
+        }
+      } else {
+        const targetFov = state.camMode === 2 ? 64 : 56;
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
+          camera.updateProjectionMatrix();
+        }
+        if (state.camMode === 2) {
+          // Low-angle Fork / Wheel Action Cam
+          const goalPos = new THREE.Vector3(state.x + rightX * 1.15 - fwdX * 0.65, 0.72, state.z + rightZ * 1.15 - fwdZ * 0.65);
+          const goalLook = new THREE.Vector3(state.x + fwdX * 9.5, 0.78, state.z + fwdZ * 9.5);
+          camPos.lerp(goalPos, Math.min(1, dt * 11));
+          camLook.lerp(goalLook, Math.min(1, dt * 12));
+        } else {
+          const camDist = state.camMode === 0 ? 5.6 : 14.5;
+          const camH = state.camMode === 0 ? 2.45 : 10.5;
+          camPos.lerp(new THREE.Vector3(state.x - fwdX * camDist, camH, state.z - fwdZ * camDist), Math.min(1, dt * 7.5));
+          camLook.lerp(new THREE.Vector3(state.x + fwdX * 3.8, 1.15, state.z + fwdZ * 3.8), Math.min(1, dt * 9.5));
+        }
+        camera.position.copy(camPos);
+        camera.lookAt(camLook);
+      }
+
+      telemetryTimer += dt;
+      if (telemetryTimer >= 0.085 && window.AndroidVoltBridge?.onTelemetry) {
+        telemetryTimer = 0;
+        let near = null, nearDist = 9999, targetDist = -1;
+        for (let i = 0; i < pois.length; i++) {
+          const p = pois[i];
+          const d = Math.hypot(state.x - p.x, state.z - p.z);
+          if (d < p.radius && d < nearDist) { near = p; nearDist = d; }
+          if (p.id === state.targetPoiId) targetDist = Math.round(d);
+        }
+        const hDeg = ((state.heading * 180 / Math.PI) % 360 + 360) % 360;
+        const liveWatts = state.throttle > 0 ? Math.round(350 + curMph * 82 * (state.boost ? 1.45 : 1.0)) : (state.brake > 0 && curMph > 2 ? -Math.round(curMph * 36 * state.regenMult) : 18);
+        window.AndroidVoltBridge.onTelemetry(JSON.stringify({
+          x: Number(state.x.toFixed(2)), z: Number(state.z.toFixed(2)),
+          headingDeg: Number(hDeg.toFixed(1)), speedMph: Number(curMph.toFixed(1)),
+          batteryPct: Number(state.battery.toFixed(1)), durabilityPct: Math.round(state.durability),
+          miles: Number(state.miles.toFixed(3)), street: streetNameAt(state.x, state.z),
+          nearId: near ? near.id : '', nearType: near ? near.type : '', nearName: near ? near.name : '',
+          distToTargetM: targetDist, camMode: state.camMode, watts: liveWatts,
+          cruiseOn: state.cruiseOn, highBeam: state.highBeam, weather: state.weatherMode,
+          trapSeq: state.trapEventSeq, trapName: state.lastTrapName, trapMph: state.lastTrapMph,
+        }));
       }
 
       renderer.render(scene, camera);
-
-      // Push live telemetry to Android Kotlin HUD at ~10 Hz
-      if (now - lastBridgePush > 100 && window.AndroidVoltBridge && window.AndroidVoltBridge.onTelemetry) {
-        lastBridgePush = now;
-        const speedMph = Math.abs(state.speed) * 2.236936;
-        const distToTargetM = state.targetX !== null ? Math.hypot(state.targetX - state.x, state.targetZ - state.z) : -1;
-        window.AndroidVoltBridge.onTelemetry(JSON.stringify({
-          x: Number(state.x.toFixed(1)),
-          z: Number(state.z.toFixed(1)),
-          headingDeg: Number((((-state.heading * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)),
-          speedMph: Number(speedMph.toFixed(1)),
-          batteryPct: Number(state.batteryPct.toFixed(1)),
-          durabilityPct: Number(state.durabilityPct.toFixed(0)),
-          miles: Number((state.odometerMeters / 1609.344).toFixed(2)),
-          street: streetNameFor(state.x, state.z),
-          nearId: state.nearPoi ? state.nearPoi.id : '',
-          nearType: state.nearPoi ? state.nearPoi.type : '',
-          nearName: state.nearPoi ? state.nearPoi.name : '',
-          distToTargetM: Number(distToTargetM.toFixed(0)),
-        }));
-      }
     }
 
     window.addEventListener('resize', () => {
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
+      const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+      camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false);
     });
 
     requestAnimationFrame(animate);
