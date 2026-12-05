@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /assets/aistudio/
+
+Sitemap: https://bradley3398.github.io/Rural-ERides-GO-V2/sitemap.xml

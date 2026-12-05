@@ -39,6 +39,9 @@ jobs:
           rm -rf _site/assets/aistudio
           touch _site/.nojekyll
           test -f _site/index.html
+          test -f _site/googlea0b6a31ccf3ea7a3.html
+          test -f _site/robots.txt
+          test -f _site/sitemap.xml
           ls -la _site
 
       - name: Upload landing page artifact

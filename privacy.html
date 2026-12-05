@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090E14" />
+  <title>Privacy Policy — Rural ERides GO</title>
+  <meta name="description" content="Google Play Privacy Policy, Foreground Location Telemetry, and Data Safety Disclosure for Rural ERides GO (com.aistudio.volttrail.kqrmvx)." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://bradley3398.github.io/Rural-ERides-GO-V2/privacy.html" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Rural ERides GO" />
+  <meta property="og:url" content="https://bradley3398.github.io/Rural-ERides-GO-V2/privacy.html" />
+  <meta property="og:title" content="Privacy Policy — Rural ERides GO" />
+  <meta property="og:description" content="Google Play Data Safety &amp; Privacy Disclosure for Rural ERides GO (v81.0)." />
+  <meta property="og:image" content="https://bradley3398.github.io/Rural-ERides-GO-V2/assets/splash.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #090E14;
+      --bg-2: #0D1520;
+      --surface: rgba(13, 21, 32, 0.92);
+      --surface-variant: #18222D;
+      --primary: #00E676;
+      --secondary: #FFB300;
+      --text: #ECEFF4;
+      --muted: #B0BEC5;
+      --outline: rgba(0, 230, 118, 0.36);
+      --border: rgba(176, 190, 197, 0.16);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 520px at 15% -10%, rgba(0, 230, 118, 0.14), transparent 60%),
+        radial-gradient(800px 500px at 90% 5%, rgba(255, 179, 0, 0.10), transparent 60%),
+        linear-gradient(to right, rgba(0, 230, 118, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 230, 118, 0.04) 1px, transparent 1px);
+      background-size: auto, auto, 28px 28px, 28px 28px;
+      color: var(--text);
+      line-height: 1.68;
+      min-height: 100vh;
+    }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(9, 14, 20, 0.90);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--outline);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; min-height: 64px; padding: 8px 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--text); }
+    .brand:hover { text-decoration: none; }
+    .brand img {
+      width: 38px; height: 38px; border-radius: 10px;
+      border: 1.5px solid var(--primary); background: var(--bg-2); object-fit: cover;
+    }
+    .brand-sub { display: block; font-size: 10.5px; color: var(--primary); font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px; border-radius: 10px; font-weight: 800; font-size: 13px; min-height: 42px;
+      background: linear-gradient(135deg, #00E676, rgba(0, 230, 118, 0.8));
+      color: #041008; text-decoration: none; white-space: nowrap;
+      box-shadow: 0 8px 22px rgba(0, 230, 118, 0.24);
+    }
+    .btn:hover { text-decoration: none; filter: brightness(1.06); }
+
+    main { padding: 42px 0 56px; }
+    .eyebrow {
+      color: var(--primary); font-size: 11.5px; font-weight: 800; letter-spacing: 1.4px;
+      text-transform: uppercase; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .eyebrow::before { content: ""; width: 18px; height: 2px; background: var(--secondary); display: inline-block; }
+    h1 { font-size: clamp(28px, 4.4vw, 42px); font-weight: 900; line-height: 1.12; margin-bottom: 12px; }
+    .meta { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--primary); }
+
+    .policy-card {
+      position: relative;
+      background: linear-gradient(165deg, var(--surface), rgba(9, 14, 20, 0.94));
+      border: 1.2px solid var(--outline);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.4);
+    }
+    .policy-card::before,
+    .policy-card::after {
+      content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none;
+      border-color: var(--primary); border-style: solid; opacity: 0.85;
+    }
+    .policy-card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: var(--radius); }
+    .policy-card::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: var(--radius); }
+    .policy-card h2 {
+      font-size: 19px; font-weight: 800; color: #FFFFFF;
+      margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+      background: rgba(255, 179, 0, 0.14); color: var(--secondary); border: 1px solid rgba(255, 179, 0, 0.4);
+    }
+    .policy-card p { color: var(--muted); font-size: 14.5px; margin-bottom: 10px; }
+    .policy-card p:last-child { margin-bottom: 0; }
+    .policy-list { padding-left: 20px; color: var(--muted); font-size: 14.5px; display: flex; flex-direction: column; gap: 9px; margin-top: 8px; }
+    .policy-list strong { color: var(--text); }
+
+    footer { border-top: 1px solid var(--outline); padding: 28px 0 40px; color: var(--muted); font-size: 13px; background: rgba(5, 7, 10, 0.65); }
+    .footer-flex { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .footer-links { display: flex; gap: 16px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="index.html">
+        <img
+          src="assets/icon.png"
+          alt="Rural ERides GO Icon"
+          width="38"
+          height="38"
+          onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/icon.png';"
+        />
+        <span>
+          Rural ERides GO
+          <span class="brand-sub">Privacy Policy &amp; Play Store Compliance</span>
+        </span>
+      </a>
+      <a class="btn" href="index.html">&larr; Back to App Home</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="eyebrow">GOOGLE PLAY DATA SAFETY &amp; PRIVACY DISCLOSURE</div>
+    <h1>Privacy Policy for Rural ERides GO</h1>
+    <p class="meta">
+      Package ID: <span class="mono">com.aistudio.volttrail.kqrmvx</span> &bull;
+      Developer: <strong style="color:var(--text);">Lord Bradley Callison</strong> &bull;
+      Effective Date: <strong style="color:var(--text);">December 2026 (v81.0)</strong>
+    </p>
+
+    <section class="policy-card">
+      <h2>1. Overview &amp; Scope</h2>
+      <p>
+        <strong>Rural ERides GO</strong> is a Personal Electric Vehicle (PEV) avionics, offline GPX trail navigation,
+        convoy radar, and AI diagnostic companion built for verified human riders. We do not sell personal data,
+        do not embed behavioral ad trackers, and strictly block fake or auto-generated pilot accounts.
+      </p>
+    </section>
+
+    <section class="policy-card">
+      <h2>2. Device Permissions &amp; Background Ride Service <span class="badge">Least Privilege</span></h2>
+      <ul class="policy-list">
+        <li>
+          <strong>Location &amp; Foreground Ride Service (<span class="mono">ACCESS_FINE_LOCATION</span>, <span class="mono">ACCESS_COARSE_LOCATION</span>, <span class="mono">FOREGROUND_SERVICE_LOCATION</span>):</strong>
+          Used to power live GPS speedometers, Return-to-Base homing, GPX trail route logging, offline corridor caching,
+          <strong>TomTom Live</strong> speed limits, <strong>Mapbox</strong> trail maps, local weather, opt-in <strong>Rider Radar</strong> /
+          <strong>Convoy Sync</strong> beacons, and emergency <strong>SOS Flares</strong>. When you start a ride and enable background logging,
+          Android displays a visible persistent status notification so rides continue recording while your screen is locked.
+        </li>
+        <li>
+          <strong>Zero-Permission Photo &amp; Document Pickers (<span class="mono">PickVisualMedia</span>, <span class="mono">OpenDocument</span>):</strong>
+          Gallery photos, videos, and GPX/KML trail files are imported exclusively through Android's system pickers with zero broad storage permissions
+          (<span class="mono">READ_MEDIA_*</span> or <span class="mono">READ_EXTERNAL_STORAGE</span>). Photo EXIF metadata (including embedded GPS tags)
+          is stripped before WebP encoding.
+        </li>
+        <li>
+          <strong>Camera (<span class="mono">CAMERA</span>):</strong>
+          Requested only when opening <strong>Barn &amp; Bench AR Mechanic</strong>, live AR diagnostic gauges, the <strong>Optical Morse Transceiver</strong>,
+          or two-way <strong>Video Calling</strong>.
+        </li>
+        <li>
+          <strong>Microphone &amp; Audio Routing (<span class="mono">RECORD_AUDIO</span>, <span class="mono">MODIFY_AUDIO_SETTINGS</span>):</strong>
+          Activated solely during Push-to-Talk Walkie-Talkie sessions, voice prompts in Backroad Co-Pilot / Mechanic, custom voice samples, or live calls.
+        </li>
+        <li>
+          <strong>Bluetooth, Biometrics &amp; Notifications (<span class="mono">BLUETOOTH_CONNECT</span>, <span class="mono">BLUETOOTH_SCAN</span>, <span class="mono">USE_BIOMETRIC</span>, <span class="mono">POST_NOTIFICATIONS</span>):</strong>
+          Used locally for optional BLE telemetry accessories, biometric app lock, background ride HUD notification controls, and opt-in alerts for calls,
+          convoy SOS beacons, friend requests, and release updates.
+        </li>
+      </ul>
+    </section>
+
+    <section class="policy-card">
+      <h2>3. Cloud Storage, Account Auth &amp; Sync <span class="badge">Zero-Trust Rules</span></h2>
+      <ul class="policy-list">
+        <li>
+          <strong>Firebase Authentication, Cloud Firestore &amp; Cloud Storage:</strong>
+          Google Sign-In (<span class="mono">CredentialManager</span>) creates an authenticated rider record (<span class="mono">uid</span>, email, callsign, garage).
+          Ride logs, Custom PEV Builds, Maintenance Logbooks, Convoy rooms, GPX trails, Porch Talk posts, Stories, and DMs are guarded by per-user Firestore Security Rules
+          and Storage Rules. Images convert to stripped WebP (&le; 2 MB) and videos transcode to 720p MP4 (&le; 25 MB).
+        </li>
+        <li>
+          <strong>Supabase Cloud Sync (Optional Email / OAuth Login):</strong>
+          If you authenticate with Email &amp; Password or browser OAuth through <strong>Supabase (GoTrue)</strong> (<span class="mono">ruralerides://auth/callback</span>),
+          your session tokens and rider profile preferences sync exclusively with your configured Supabase account.
+        </li>
+      </ul>
+    </section>
+
+    <section class="policy-card">
+      <h2>4. Direct Gemini AI &amp; Live Mapping APIs</h2>
+      <ul class="policy-list">
+        <li>
+          <strong>Direct Google Cloud Console Gemini API (<span class="mono">gemini-3.1-flash-lite</span>):</strong>
+          Prompts, custom PEV specs, Porch Talk AI card artwork requests, and captured workbench images are transmitted over HTTPS to Google's Generative Language API
+          (<span class="mono">generativelanguage.googleapis.com</span>) only when initiated by you.
+        </li>
+        <li>
+          <strong>Mapping, Speed Limits &amp; Media Partners:</strong>
+          Road speed limits and routing use <strong>TomTom Live</strong>, <strong>Mapbox</strong>, and OpenStreetMap/Overpass; weather radar uses Open-Meteo and RainViewer;
+          and Trail TV plays embedded YouTube feeds without behavioral ad tracking.
+        </li>
+      </ul>
+    </section>
+
+    <section class="policy-card">
+      <h2>5. Data Retention, Family Safety &amp; Account Deletion <span class="badge">User Control</span></h2>
+      <p>
+        24-hour Stories expire automatically after 24 hours, and Walkie-Talkie / live call media relays are transient.
+        Family-Friendly Safety filtering protects public feeds, bios, and uploads from abuse.
+      </p>
+      <p><strong>How to Delete Your Account &amp; Cloud Data:</strong></p>
+      <ul class="policy-list">
+        <li>
+          <strong>In-App Instant Deletion:</strong> Open <strong>Settings &rarr; Rider Account &rarr; Delete Account &amp; Cloud Data</strong>
+          to permanently purge your auth profile, Firestore rider records, saved rides, custom builds, logbooks, and uploaded media.
+        </li>
+        <li>
+          <strong>Web / Support Deletion Request:</strong> If you uninstalled the app, submit a deletion request at
+          <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/issues" target="_blank" rel="noopener">github.com/bradley3398/Rural-ERides-GO-V2/issues</a>
+          referencing your callsign or registered email. Verified requests are completed within 7 days.
+        </li>
+      </ul>
+    </section>
+
+    <section class="policy-card">
+      <h2>6. Contact Information</h2>
+      <p>
+        Questions regarding this Privacy Policy, Play Console compliance, or data deletion may be sent to developer
+        <strong>Lord Bradley Callison</strong> at
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2" target="_blank" rel="noopener">github.com/bradley3398/Rural-ERides-GO-V2</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-flex">
+      <div>
+        <strong style="color:var(--text);">Rural ERides GO</strong> &mdash; Created by <strong style="color:var(--text);">Lord Bradley Callison</strong> &bull; <span class="mono">com.aistudio.volttrail.kqrmvx</span>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="sitemap.xml">Sitemap</a>
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/issues" target="_blank" rel="noopener">Data Deletion &amp; Support</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

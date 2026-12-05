@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cyber-hud">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" id="meta-theme-color" content="#090E14" />
+  <title>Rural ERides GO — PEV Avionics, OEM HUDs, GPX Trails &amp; AI Mechanic (v81.0)</title>
+  <meta name="description" content="Rural ERides GO (v81.0 / Build 81) — Native Android PEV avionics &amp; telemetry app for e-Motos, EUCs, Hyper-Scooters &amp; e-Bikes. Features authentic S866 &amp; OEM LCD HUDs, offline GPX trail navigation, custom build studio, convoy SOS radar, background tracking, 88-model 3D Rig Lab, Porch Talk, and Gemini AI Mechanic." />
+  <meta name="keywords" content="Rural ERides GO, PEV telemetry app, e-moto dashboard, EUC speedometer app, S866 LCD HUD, offline GPX trail maps, PEV mechanic AI, Sur-Ron telemetry, Dualtron HUD, convoy SOS tracker, 3D PEV rig lab, Android PEV avionics" />
+  <meta name="author" content="Lord Bradley Callison" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://bradley3398.github.io/Rural-ERides-GO-V2/" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Rural ERides GO" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content="https://bradley3398.github.io/Rural-ERides-GO-V2/" />
+  <meta property="og:title" content="Rural ERides GO — Universal PEV Avionics, OEM HUDs &amp; Offline GPX Trails (v81.0)" />
+  <meta property="og:description" content="43-sensor Android PEV telemetry, authentic S866 &amp; OEM TFT/LCD HUDs, offline GPX turn navigation, convoy SOS radar, background ride logging, 88-model 3D Rig Lab, and Gemini AI Mechanic." />
+  <meta property="og:image" content="https://bradley3398.github.io/Rural-ERides-GO-V2/assets/splash.png" />
+  <meta property="og:image:alt" content="Rural ERides GO PEV Avionics &amp; Rural Horizon Artwork" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Rural ERides GO — Universal PEV Avionics &amp; Trail Command (v81.0)" />
+  <meta name="twitter:description" content="Authentic OEM PEV HUDs, offline GPX trails, convoy SOS radar, background ride service, 88-model 3D PBR lab, and Gemini AI Mechanic on Android." />
+  <meta name="twitter:image" content="https://bradley3398.github.io/Rural-ERides-GO-V2/assets/splash.png" />
+
+  <!-- Optional Google Fonts with zero-block swap + native monospace/sans fallback -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+
+  <!-- Structured Data (JSON-LD) for Google Rich Results -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://bradley3398.github.io/Rural-ERides-GO-V2/#website",
+          "url": "https://bradley3398.github.io/Rural-ERides-GO-V2/",
+          "name": "Rural ERides GO",
+          "description": "Official site for Rural ERides GO — Universal Android PEV Avionics, OEM Hardware HUDs, Offline GPX Trail Maps, Convoy SOS Radar & Gemini AI Mechanic."
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://bradley3398.github.io/Rural-ERides-GO-V2/#app",
+          "name": "Rural ERides GO",
+          "alternateName": "Rural ERides GO PEV Avionics",
+          "operatingSystem": "Android 7.0+",
+          "applicationCategory": "UtilitiesApplication",
+          "softwareVersion": "81.0",
+          "identifier": "com.aistudio.volttrail.kqrmvx",
+          "url": "https://bradley3398.github.io/Rural-ERides-GO-V2/",
+          "downloadUrl": "https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest",
+          "screenshot": [
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/01_splash_boot.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/02_cockpit_dashboard.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/03_cockpit_s866_lcd.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/04_cockpit_tomtom_map.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/05_radar_sos_map.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/06_barn_ar_mechanic.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/07_backroad_copilot.jpg",
+            "https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/10_porch_talk_feed.jpg"
+          ],
+          "featureList": [
+            "Offline trail maps and GPX/KML turn-by-turn navigation",
+            "Authentic S866, QS-S4, DPC-18, SW900, EYE3 & EUC OEM HUDs",
+            "Custom PEV build configurator and maintenance logbook",
+            "Group ride convoy sync and IMU crash SOS alerts",
+            "Background ride telemetry foreground service",
+            "88-model Three.js r187 WebGL 2 & OpenGL ES 3D Rig Lab",
+            "Gemini AI Bench AR Mechanic with interactive diagrams",
+            "Backroad AI Co-Pilot with saved chat history & Web Grounding",
+            "Zero-bot Porch Talk social feed, AI post art, DMs & live calls"
+          ],
+          "author": {
+            "@type": "Person",
+            "name": "Lord Bradley Callison"
+          },
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://bradley3398.github.io/Rural-ERides-GO-V2/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Which Personal Electric Vehicles (PEVs) does Rural ERides GO support?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Rural ERides GO supports Electric Unicycles (EUCs), electric dirt motos (Sur-Ron, Talaria, Stark Varg), hyper-scooters (Dualtron, Nami, Kaabo, InMotion, Engwe, Isinwheel), fat-tire e-bikes, and custom DIY 36V to 151V NMC and LiFePO4 builds across 88 pre-loaded 3D rigs and the Custom Build Studio."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Do trail maps and GPS ride logging work without cell service?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. You can import GPX or KML routes, cache offline trail map corridors before heading out, record rides continuously in the background via Android Foreground Location Service, and sync everything automatically when signal returns."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do Rider Radar, Convoy Sync, and Porch Talk keep bots out?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Every pilot account authenticates through Google Sign-In or verified Supabase login with strict Firestore zero-trust rules and PilotAuthenticityGuard filtering. No fake riders, AI chat bots, or simulated radar beacons ever populate live maps or Porch Talk."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does Rural ERides GO collect hidden background data or sell user information?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Telemetry runs strictly on-device unless you explicitly publish a ride, enable Rider Radar visibility, join a Convoy room, or send a Porch Talk post. Images use Android's zero-permission Photo Picker with EXIF GPS metadata automatically stripped."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
+
+  <style>
+    :root {
+      /* Default Theme: CYBER_HUD from app/ui/theme/Theme.kt */
+      --bg: #090E14;
+      --bg-2: #0D1520;
+      --surface: rgba(13, 21, 32, 0.90);
+      --surface-variant: #18222D;
+      --primary: #00E676;
+      --primary-rgb: 0, 230, 118;
+      --secondary: #FFB300;
+      --secondary-rgb: 255, 179, 0;
+      --text: #ECEFF4;
+      --muted: #B0BEC5;
+      --outline: rgba(0, 230, 118, 0.36);
+      --border: rgba(176, 190, 197, 0.16);
+      --on-primary: #041008;
+      --radius: 14px;
+      --radius-lg: 20px;
+      --btn-radius: 10px;
+      --grid-line: rgba(0, 230, 118, 0.045);
+    }
+
+    html[data-theme="oled-stealth"] {
+      --bg: #000000;
+      --bg-2: #05070A;
+      --surface: rgba(5, 7, 10, 0.96);
+      --surface-variant: #0E1319;
+      --primary: #00FF66;
+      --primary-rgb: 0, 255, 102;
+      --secondary: #00E5FF;
+      --secondary-rgb: 0, 229, 255;
+      --outline: rgba(0, 255, 102, 0.42);
+      --on-primary: #001005;
+      --radius: 8px;
+      --radius-lg: 12px;
+      --btn-radius: 6px;
+      --grid-line: rgba(0, 255, 102, 0.04);
+    }
+
+    html[data-theme="titanium-pro"] {
+      --bg: #0D131A;
+      --bg-2: #121A24;
+      --surface: rgba(18, 26, 36, 0.90);
+      --surface-variant: #1C2735;
+      --primary: #40C4FF;
+      --primary-rgb: 64, 196, 255;
+      --secondary: #B0BEC5;
+      --secondary-rgb: 176, 190, 197;
+      --outline: rgba(64, 196, 255, 0.42);
+      --on-primary: #04121D;
+      --grid-line: rgba(64, 196, 255, 0.045);
+    }
+
+    html[data-theme="lithium-lab"] {
+      --bg: #071218;
+      --bg-2: #0A1922;
+      --surface: rgba(10, 25, 34, 0.90);
+      --surface-variant: #132A36;
+      --primary: #00E5FF;
+      --primary-rgb: 0, 229, 255;
+      --secondary: #76FF03;
+      --secondary-rgb: 118, 255, 3;
+      --outline: rgba(0, 229, 255, 0.42);
+      --on-primary: #03151B;
+      --grid-line: rgba(0, 229, 255, 0.045);
+    }
+
+    html[data-theme="apex-track"] {
+      --bg: #0E0B0E;
+      --bg-2: #161015;
+      --surface: rgba(22, 16, 21, 0.92);
+      --surface-variant: #231821;
+      --primary: #FF3D00;
+      --primary-rgb: 255, 61, 0;
+      --secondary: #FFD600;
+      --secondary-rgb: 255, 214, 0;
+      --outline: rgba(255, 61, 0, 0.44);
+      --on-primary: #FFFFFF;
+      --grid-line: rgba(255, 61, 0, 0.045);
+    }
+
+    html[data-theme="midnight-neon"] {
+      --bg: #0D051A;
+      --bg-2: #130824;
+      --surface: rgba(19, 8, 36, 0.90);
+      --surface-variant: #1E1038;
+      --primary: #FF007F;
+      --primary-rgb: 255, 0, 127;
+      --secondary: #00F0FF;
+      --secondary-rgb: 0, 240, 255;
+      --outline: rgba(255, 0, 127, 0.45);
+      --on-primary: #FFFFFF;
+      --grid-line: rgba(0, 240, 255, 0.045);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(920px 540px at 14% -8%, rgba(var(--primary-rgb), 0.16), transparent 62%),
+        radial-gradient(840px 500px at 88% 4%, rgba(var(--secondary-rgb), 0.12), transparent 62%),
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: auto, auto, 28px 28px, 28px 28px;
+      color: var(--text);
+      line-height: 1.62;
+      min-height: 100vh;
+      transition: background-color 0.25s ease, color 0.2s ease;
+    }
+    a { color: inherit; text-decoration: none; }
+    img { max-width: 100%; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .hud-font { font-family: "Rajdhani", "Inter", sans-serif; letter-spacing: 0.03em; }
+
+    /* Tactical Card w/ Theme.kt Corner Brackets */
+    .hud-card {
+      position: relative;
+      background: linear-gradient(165deg, var(--surface), rgba(9, 14, 20, 0.94));
+      border: 1.2px solid var(--outline);
+      border-radius: var(--radius);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hud-card::before,
+    .hud-card::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+      border-color: var(--primary);
+      border-style: solid;
+      opacity: 0.85;
+    }
+    .hud-card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: var(--radius); }
+    .hud-card::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: var(--radius); }
+
+    /* Header & Navigation */
+    header {
+      position: sticky; top: 0; z-index: 60;
+      background: rgba(9, 14, 20, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--outline);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; min-height: 66px; padding: 8px 0;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 800; min-width: 0; }
+    .brand img {
+      width: 40px; height: 40px; border-radius: 10px;
+      border: 1.5px solid var(--primary);
+      background: var(--bg-2); object-fit: cover; flex-shrink: 0;
+      box-shadow: 0 0 16px rgba(var(--primary-rgb), 0.28);
+    }
+    .brand-title { display: block; font-size: 16px; line-height: 1.15; font-weight: 900; color: var(--text); white-space: nowrap; }
+    .brand-sub {
+      display: block; font-size: 10.5px; color: var(--primary); font-weight: 700;
+      letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap;
+    }
+    .nav-actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13.5px; color: var(--muted); font-weight: 700; }
+    .nav-links a { padding: 6px 2px; transition: color 0.15s ease; }
+    .nav-links a:hover { color: var(--primary); }
+    .nav-cta-compact { padding: 9px 15px; font-size: 13px; min-height: 40px; white-space: nowrap; }
+    .nav-toggle {
+      display: none; align-items: center; justify-content: center;
+      width: 44px; height: 44px; border-radius: var(--btn-radius);
+      border: 1px solid var(--outline); background: var(--surface-variant);
+      color: var(--text); cursor: pointer;
+    }
+    .mobile-drawer {
+      display: none; flex-direction: column; gap: 4px;
+      padding: 8px 0 14px; border-top: 1px solid var(--border);
+    }
+    .mobile-drawer a {
+      padding: 11px 12px; border-radius: 10px;
+      font-size: 14px; font-weight: 700; color: var(--text);
+    }
+    .mobile-drawer a:hover { background: rgba(var(--primary-rgb), 0.12); color: var(--primary); }
+    @media (max-width: 900px) {
+      .nav-links.desktop-only { display: none; }
+      .nav-toggle { display: inline-flex; }
+      .mobile-drawer.open { display: flex; }
+      .nav-cta-compact { padding: 8px 11px; font-size: 12px; }
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 20px; border-radius: var(--btn-radius);
+      font-weight: 800; font-size: 14px; min-height: 46px;
+      border: 1.2px solid transparent; cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), rgba(var(--primary-rgb), 0.78));
+      color: var(--on-primary);
+      box-shadow: 0 10px 26px rgba(var(--primary-rgb), 0.28);
+    }
+    .btn-secondary {
+      background: rgba(var(--secondary-rgb), 0.14);
+      color: var(--secondary);
+      border-color: rgba(var(--secondary-rgb), 0.5);
+    }
+    .btn-ghost {
+      background: var(--surface-variant);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    /* Theme Switcher Strip */
+    .theme-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin-bottom: 24px;
+      border-radius: var(--radius);
+      background: rgba(24, 34, 45, 0.72);
+      border: 1px solid var(--border);
+    }
+    .theme-bar-label {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase;
+      color: var(--muted); display: flex; align-items: center; gap: 8px;
+    }
+    .theme-chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .theme-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--bg-2); color: var(--muted);
+      cursor: pointer; min-height: 32px; transition: all 0.15s ease;
+    }
+    .theme-chip:hover { color: var(--text); border-color: var(--outline); }
+    .theme-chip.active {
+      background: rgba(var(--primary-rgb), 0.16);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+    .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    /* Hero */
+    .hero { padding: 36px 0 42px; }
+    .hero-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 32px; align-items: start; }
+    @media (max-width: 940px) { .hero-grid { grid-template-columns: 1fr; } }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px;
+      background: rgba(var(--primary-rgb), 0.14);
+      color: var(--primary);
+      border: 1px solid var(--outline);
+      margin-bottom: 16px;
+      text-transform: uppercase;
+    }
+    .dot-live {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 10px var(--primary);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.25); }
+    }
+
+    h1 {
+      font-size: clamp(32px, 4.8vw, 52px);
+      line-height: 1.07; font-weight: 900; letter-spacing: -0.025em; margin-bottom: 16px;
+    }
+    .grad {
+      background: linear-gradient(95deg, var(--primary), var(--secondary));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .lead { font-size: 16.5px; color: var(--muted); margin-bottom: 22px; max-width: 620px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 11px; margin-bottom: 22px; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+    @media (max-width: 600px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .stat {
+      background: var(--surface-variant);
+      border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 13px 14px;
+    }
+    .stat-val { font-size: 20px; font-weight: 900; color: var(--primary); line-height: 1.2; }
+    .stat-lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.75px; font-weight: 700; margin-top: 2px; }
+
+    /* Hero Right: Splash Artwork + Live S866 Mini-HUD + Release Box */
+    .preview-card { padding: 18px; border-radius: var(--radius-lg); }
+    .hero-banner {
+      position: relative;
+      border-radius: 14px; overflow: hidden;
+      border: 1px solid var(--outline);
+      margin-bottom: 12px;
+      aspect-ratio: 16 / 9;
+      background: #05070A;
+    }
+    .hero-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hero-banner-overlay {
+      position: absolute; inset: auto 0 0 0;
+      padding: 12px 14px;
+      background: linear-gradient(180deg, transparent, rgba(9, 14, 20, 0.92));
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12px; font-weight: 800;
+    }
+    .hero-phones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .hero-shot {
+      position: relative; border-radius: 14px; overflow: hidden;
+      border: 1.2px solid rgba(var(--secondary-rgb), 0.45);
+      background: #05070A; aspect-ratio: 9 / 16; cursor: pointer;
+    }
+    .hero-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; transition: transform 0.25s ease; }
+    .hero-shot:hover img { transform: scale(1.03); }
+    .hero-shot-tag {
+      position: absolute; bottom: 8px; left: 8px; right: 8px;
+      background: rgba(9, 14, 20, 0.88); backdrop-filter: blur(8px);
+      border: 1px solid rgba(var(--secondary-rgb), 0.5); border-radius: 8px;
+      padding: 5px 8px; font-size: 11px; font-weight: 800; color: var(--secondary); text-align: center;
+    }
+
+    /* Interactive S866 Mini-HUD Widget */
+    .s866-panel {
+      margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+      background: linear-gradient(180deg, #1E2D24, #142019);
+      border: 2px solid #354A3E;
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
+      color: #D8F5DC;
+    }
+    .s866-top {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10.5px; font-weight: 800; letter-spacing: 0.7px; opacity: 0.9;
+      margin-bottom: 6px;
+    }
+    .s866-main {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    }
+    .s866-speed { font-size: 30px; font-weight: 900; letter-spacing: 1px; color: #E8FFE9; text-shadow: 0 0 10px rgba(0, 230, 118, 0.4); }
+    .s866-unit-btn {
+      background: rgba(0, 230, 118, 0.16); color: #86EFAC;
+      border: 1px solid rgba(0, 230, 118, 0.45); border-radius: 6px;
+      padding: 3px 8px; font-size: 10.5px; font-weight: 800; cursor: pointer;
+    }
+    .s866-meta {
+      display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-size: 11px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(134, 239, 172, 0.25);
+    }
+
+    .release-box {
+      margin-top: 12px; padding: 13px 14px; border-radius: 12px;
+      background: var(--bg-2); border: 1px solid var(--border);
+      font-size: 12.5px; color: var(--muted);
+    }
+    .release-row {
+      display: flex; justify-content: space-between; gap: 10px; padding: 4px 0;
+      border-bottom: 1px dashed rgba(176, 190, 197, 0.14);
+    }
+    .release-row:last-child { border-bottom: none; }
+    .release-row strong { color: var(--text); }
+
+    /* Sections */
+    section { padding: 52px 0; }
+    .section-head { margin-bottom: 24px; }
+    .eyebrow {
+      color: var(--primary); font-size: 11.5px; font-weight: 800;
+      letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 6px;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .eyebrow::before { content: ""; width: 18px; height: 2px; background: var(--secondary); display: inline-block; }
+    h2 { font-size: clamp(24px, 3.3vw, 35px); font-weight: 900; letter-spacing: -0.015em; margin-bottom: 8px; }
+    .sub { color: var(--muted); max-width: 760px; font-size: 15px; }
+
+    /* Carousel */
+    .carousel-shell { padding: 24px; border-radius: var(--radius-lg); }
+    .carousel-stage { display: grid; grid-template-columns: 300px 1fr; gap: 28px; align-items: center; }
+    @media (max-width: 840px) { .carousel-stage { grid-template-columns: 1fr; justify-items: center; } }
+    .phone-frame {
+      position: relative; width: 100%; max-width: 295px; aspect-ratio: 9 / 19.5;
+      border-radius: 28px; padding: 8px;
+      background: linear-gradient(145deg, var(--surface-variant), #05070A);
+      border: 2px solid var(--outline);
+      box-shadow: 0 22px 52px rgba(0, 0, 0, 0.65); overflow: hidden;
+    }
+    .phone-screen {
+      position: relative; width: 100%; height: 100%;
+      border-radius: 20px; overflow: hidden; background: #05070A; cursor: zoom-in;
+    }
+    .carousel-slide-img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.22s ease, transform 0.3s ease; }
+    .carousel-slide-img:hover { transform: scale(1.02); }
+    .carousel-nav-btn {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 1px solid var(--outline); background: rgba(9, 14, 20, 0.84);
+      color: var(--text); font-size: 20px; font-weight: 800; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; z-index: 4;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .carousel-nav-btn:hover { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+    .carousel-prev { left: 10px; }
+    .carousel-next { right: 10px; }
+    .carousel-counter {
+      position: absolute; top: 12px; right: 12px; z-index: 4;
+      background: rgba(9, 14, 20, 0.88); border: 1px solid var(--outline);
+      color: var(--primary); font-size: 11px; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px;
+    }
+    .carousel-info { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+    .carousel-kicker {
+      display: inline-block; align-self: flex-start; padding: 5px 12px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase;
+      background: rgba(var(--primary-rgb), 0.15); color: var(--primary); border: 1px solid var(--outline);
+    }
+    .carousel-title { font-size: clamp(22px, 3vw, 30px); font-weight: 900; color: var(--text); line-height: 1.15; }
+    .carousel-desc { font-size: 15px; color: var(--muted); line-height: 1.65; }
+    .carousel-bullets {
+      list-style: none; display: flex; flex-direction: column; gap: 8px;
+      padding: 14px 16px; border-radius: 12px;
+      background: var(--bg-2); border: 1px solid var(--border);
+      font-size: 13.5px; color: var(--text);
+    }
+    .carousel-bullets li::before { content: "▸ "; color: var(--primary); font-weight: 900; }
+    .carousel-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .carousel-thumbs {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border);
+    }
+    @media (max-width: 900px) { .carousel-thumbs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .carousel-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .thumb-btn {
+      background: var(--bg-2); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px;
+      color: var(--muted); font-size: 11px; font-weight: 700; text-align: center;
+      transition: border-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
+    }
+    .thumb-btn:hover { transform: translateY(-2px); color: var(--text); }
+    .thumb-btn.active {
+      border-color: var(--primary);
+      background: rgba(var(--primary-rgb), 0.14);
+      color: var(--primary);
+      box-shadow: 0 0 18px rgba(var(--primary-rgb), 0.22);
+    }
+    .thumb-btn img { width: 100%; aspect-ratio: 9 / 14; object-fit: cover; border-radius: 7px; display: block; }
+
+    /* Grids, Tabs, Cards & Changelog */
+    .tabs { display: flex; gap: 9px; flex-wrap: wrap; margin-bottom: 22px; }
+    .tab-btn {
+      background: var(--surface-variant); color: var(--muted);
+      border: 1px solid var(--border); padding: 10px 16px; border-radius: var(--btn-radius);
+      font-weight: 800; font-size: 13px; cursor: pointer; min-height: 44px;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--outline); }
+    .tab-btn.active {
+      background: rgba(var(--primary-rgb), 0.16);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    @media (max-width: 920px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      padding: 22px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card:hover { transform: translateY(-2px); border-color: var(--primary); }
+    .card-tag {
+      display: inline-block; align-self: flex-start; padding: 4px 10px; border-radius: 7px;
+      font-size: 10.5px; font-weight: 800; letter-spacing: 0.75px; text-transform: uppercase;
+      background: rgba(var(--secondary-rgb), 0.14); color: var(--secondary);
+      border: 1px solid rgba(var(--secondary-rgb), 0.38);
+    }
+    .card h3 { font-size: 18px; font-weight: 800; color: var(--text); }
+    .card p { font-size: 14px; color: var(--muted); }
+
+    .changelog { display: flex; flex-direction: column; gap: 14px; }
+    .cl-item {
+      background: var(--surface); border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius); padding: 18px 20px;
+    }
+    .cl-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; color: var(--text); }
+    .cl-list { padding-left: 18px; color: var(--muted); font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .cl-list strong { color: var(--text); }
+
+    /* FAQ Accordion */
+    .faq-list { display: flex; flex-direction: column; gap: 12px; }
+    .faq-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .faq-item summary {
+      list-style: none; cursor: pointer; padding: 16px 20px;
+      font-weight: 800; font-size: 15.5px; color: var(--text);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      min-height: 52px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { content: "+"; color: var(--primary); font-size: 20px; font-weight: 900; }
+    .faq-item[open] summary::after { content: "−"; color: var(--secondary); }
+    .faq-item[open] { border-color: var(--outline); }
+    .faq-body { padding: 0 20px 18px; font-size: 14.5px; color: var(--muted); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(5, 7, 10, 0.94); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center;
+      padding: 20px; flex-direction: column; gap: 14px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-height: 82vh; max-width: 92vw; border-radius: 18px; border: 2px solid var(--primary); box-shadow: 0 24px 70px rgba(0,0,0,0.85); }
+    .lightbox-bar { display: flex; align-items: center; gap: 14px; color: var(--text); font-size: 14px; font-weight: 700; flex-wrap: wrap; justify-content: center; }
+
+    footer {
+      border-top: 1px solid var(--outline);
+      padding: 34px 0 46px; margin-top: 28px; color: var(--muted); font-size: 13px;
+      background: rgba(5, 7, 10, 0.65);
+    }
+    .footer-flex { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="nav">
+        <a class="brand" href="#top">
+          <img
+            src="assets/icon.png"
+            alt="Rural ERides GO App Icon"
+            width="40"
+            height="40"
+            onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/icon.png';"
+          />
+          <span style="min-width:0;">
+            <span class="brand-title">Rural ERides GO</span>
+            <span class="brand-sub"><span class="ver-tag">v81.0</span> &bull; <span class="ver-build">Build 81</span> &bull; Keep It Rural</span>
+          </span>
+        </a>
+        <div class="nav-actions">
+          <nav class="nav-links desktop-only" aria-label="Primary navigation">
+            <a href="#screenshots">Gallery</a>
+            <a href="#whats-new">v81.0 Notes</a>
+            <a href="#features">Subsystems</a>
+            <a href="#faq">FAQ</a>
+            <a href="#download">Download</a>
+            <a href="privacy.html">Privacy</a>
+          </nav>
+          <a class="btn btn-primary nav-cta-compact" id="nav-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">Get Latest APK</a>
+          <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav-drawer">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <nav class="mobile-drawer" id="mobile-nav-drawer" aria-label="Mobile navigation">
+        <a href="#screenshots">App Gallery (12)</a>
+        <a href="#whats-new">What's New in <span class="ver-tag">v81.0</span></a>
+        <a href="#features">Explore Subsystems</a>
+        <a href="#faq">Frequently Asked Questions</a>
+        <a href="#download">Download APK &amp; Play Store</a>
+        <a href="privacy.html">Privacy Policy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <!-- App VisualStyleMode Live Theme Switcher -->
+        <div class="theme-bar" role="region" aria-label="Match App Visual Theme">
+          <span class="theme-bar-label">
+            <span class="dot-live"></span>
+            IN-APP TACTICAL THEME PREVIEW
+          </span>
+          <div class="theme-chips" id="theme-chips">
+            <button class="theme-chip active" type="button" data-set-theme="cyber-hud" data-theme-bg="#090E14"><span class="swatch" style="background:#00E676;"></span>Cyber HUD</button>
+            <button class="theme-chip" type="button" data-set-theme="oled-stealth" data-theme-bg="#000000"><span class="swatch" style="background:#00FF66;"></span>OLED Stealth</button>
+            <button class="theme-chip" type="button" data-set-theme="titanium-pro" data-theme-bg="#0D131A"><span class="swatch" style="background:#40C4FF;"></span>Titanium Pro</button>
+            <button class="theme-chip" type="button" data-set-theme="lithium-lab" data-theme-bg="#071218"><span class="swatch" style="background:#00E5FF;"></span>Lithium Lab</button>
+            <button class="theme-chip" type="button" data-set-theme="apex-track" data-theme-bg="#0E0B0E"><span class="swatch" style="background:#FF3D00;"></span>Apex Track</button>
+            <button class="theme-chip" type="button" data-set-theme="midnight-neon" data-theme-bg="#0D051A"><span class="swatch" style="background:#FF007F;"></span>Midnight Neon</button>
+          </div>
+        </div>
+
+        <div class="hero-grid">
+          <div>
+            <div class="pill"><span class="dot-live"></span> LIVE RELEASE: <span class="ver-tag-upper">V81.0</span> (<span class="ver-build-upper">BUILD 81</span>) &bull; PLAY CONSOLE &amp; GITHUB</div>
+            <h1 class="hud-font">Universal PEV Avionics, <span class="grad">Offline GPX Trails</span> &amp; Live Convoy Radar</h1>
+            <p class="lead">
+              Built in native Kotlin &amp; Jetpack Compose Material 3 for e-Motos, Hyper-Scooters, EUCs, and Fat-Tire e-Bikes.
+              Combines 43-sensor boot telemetry, authentic S866 &amp; OEM LCD/TFT HUDs, offline GPX trail navigation, custom PEV build planner &amp; logbook, background ride tracking, 88-model Three.js r187 WebGL 2 3D Rig Lab, Convoy SOS, and Gemini AI Mechanic.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" id="hero-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">
+                Download Signed APK (<span class="ver-tag">v81.0</span>)
+              </a>
+              <a class="btn btn-secondary" href="#screenshots">
+                Tour 12 Device Screens
+              </a>
+              <a class="btn btn-ghost" href="https://github.com/bradley3398/Rural-ERides-GO-V2" target="_blank" rel="noopener">
+                GitHub Source
+              </a>
+            </div>
+            <div class="stats">
+              <div class="stat"><div class="stat-val mono">43</div><div class="stat-lbl">Hardware Sensors</div></div>
+              <div class="stat"><div class="stat-val mono">88</div><div class="stat-lbl">3D PBR PEVs</div></div>
+              <div class="stat"><div class="stat-val mono">GPX</div><div class="stat-lbl">Offline Trails</div></div>
+              <div class="stat"><div class="stat-val mono ver-tag" id="stat-version-val">v81.0</div><div class="stat-lbl"><span class="ver-build">Build 81</span> Live</div></div>
+            </div>
+          </div>
+
+          <div class="hud-card preview-card">
+            <div class="hero-banner">
+              <img
+                src="assets/splash.png"
+                alt="Rural ERides GO Golden-Hour Backcountry Trail Artwork"
+                onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/splash.png';"
+              />
+              <div class="hero-banner-overlay">
+                <span style="color:var(--primary);">CYBER HUD &bull; <span class="ver-build-upper">BUILD 81</span></span>
+                <span style="color:var(--secondary);">COM.AISTUDIO.VOLTTRAIL.KQRMVX</span>
+              </div>
+            </div>
+
+            <div class="hero-phones">
+              <div class="hero-shot" id="hero-shot-1" title="Preview Boot & Sensor Check">
+                <img
+                  src="assets/screenshots/01_splash_boot.jpg"
+                  alt="Rural ERides GO Boot Splash Screen and Hardware Sensor Check"
+                  onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/screenshots/01_splash_boot.jpg';"
+                />
+                <div class="hero-shot-tag"><span class="ver-tag">v81.0</span> Sensor Boot</div>
+              </div>
+              <div class="hero-shot" id="hero-shot-2" title="Preview Live Cockpit & S866 HUD">
+                <img
+                  src="assets/screenshots/03_cockpit_s866_lcd.jpg"
+                  alt="Rural ERides GO S866 LCD Cockpit HUD Telemetry"
+                  onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/bradley3398/Rural-ERides-GO-V2/main/public/assets/screenshots/03_cockpit_s866_lcd.jpg';"
+                />
+                <div class="hero-shot-tag">S866 LCD Cockpit</div>
+              </div>
+            </div>
+
+            <!-- Interactive S866 Live HUD Readout Strip -->
+            <div class="s866-panel mono" aria-label="Interactive S866 OEM HUD preview">
+              <div class="s866-top">
+                <span>OEM S866 STN LCD &bull; PAS 3</span>
+                <button class="s866-unit-btn" id="s866-unit-toggle" type="button">UNIT: MPH (TAP)</button>
+              </div>
+              <div class="s866-main">
+                <span class="s866-speed" id="s866-speed-val">28.4 <small style="font-size:13px;">MPH</small></span>
+                <span style="font-size:13px; color:#86EFAC; font-weight:800;">54.6V &bull; 94% SOC</span>
+              </div>
+              <div class="s866-meta">
+                <span id="s866-trip">TRIP: 14.8 MI</span>
+                <span>DRAW: 1,180W</span>
+                <span>BG SERVICE: ARMED</span>
+              </div>
+            </div>
+
+            <div class="release-box" id="live-release-card">
+              <div class="release-row"><span>Latest Version</span><strong id="rel-tag">v81.0 (Build 81)</strong></div>
+              <div class="release-row"><span>Direct APK Asset</span><span id="rel-apk" class="mono">Fetching GitHub Release...</span></div>
+              <div class="release-row"><span>Play Store Bundle (.aab)</span><span id="rel-aab" class="mono">Ready via Release Workflow</span></div>
+              <div class="release-row"><span>Android Target</span><strong>Android 7.0 &ndash; 16 (API 24&ndash;36)</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">REAL DEVICE SCREENSHOTS &bull; <span class="ver-tag-upper">V81.0</span></div>
+          <h2>Interactive 12-Screen App Gallery</h2>
+          <p class="sub">Captured directly on Android hardware running Rural ERides GO. Tap thumbnails, swipe, or zoom full-screen to inspect every cockpit, map, AI mechanic, and social module.</p>
+        </div>
+
+        <div class="hud-card carousel-shell" id="app-carousel">
+          <div class="carousel-stage">
+            <div class="phone-frame" id="carousel-swipe-area">
+              <div class="carousel-counter mono" id="carousel-counter">1 / 12</div>
+              <button class="carousel-nav-btn carousel-prev" id="carousel-prev" type="button" aria-label="Previous screenshot">&#8249;</button>
+              <button class="carousel-nav-btn carousel-next" id="carousel-next" type="button" aria-label="Next screenshot">&#8250;</button>
+              <div class="phone-screen" id="carousel-zoom-trigger" title="Tap to view full screen">
+                <img class="carousel-slide-img" id="carousel-main-img" src="assets/screenshots/01_splash_boot.jpg" alt="Rural ERides GO Splash Screen" />
+              </div>
+            </div>
+
+            <div class="carousel-info">
+              <span class="carousel-kicker" id="carousel-kicker">STARTUP &amp; 43-SENSOR BOOT</span>
+              <h3 class="carousel-title" id="carousel-title">Driving-Horizon Splash &amp; Live Sensor Check</h3>
+              <p class="carousel-desc" id="carousel-desc"></p>
+              <ul class="carousel-bullets" id="carousel-bullets"></ul>
+              <div class="carousel-controls">
+                <button class="btn btn-primary" id="carousel-btn-next" type="button">Next Screen &rarr;</button>
+                <button class="btn btn-ghost" id="carousel-btn-zoom" type="button">Zoom Full Screen</button>
+                <button class="btn btn-ghost" id="carousel-btn-play" type="button">Pause Autoplay</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="carousel-thumbs" id="carousel-thumbs" role="tablist" aria-label="App screenshot selector"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="whats-new">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow"><span class="ver-build-upper">BUILD 81</span> RELEASE NOTES</div>
+          <h2>What's New in Rural ERides GO <span class="ver-tag">v81.0</span></h2>
+          <p class="sub">Offline GPX trail navigation, Custom PEV Build Studio &amp; Maintenance Logbook, Convoy Sync &amp; Crash SOS, continuous background telemetry, AI-generated Porch artwork, and interactive Mechanic schematics.</p>
+        </div>
+        <div class="changelog">
+          <div class="cl-item">
+            <div class="cl-title">Offline Trail Maps, GPX Turn Navigation &amp; Background Ride Telemetry</div>
+            <ul class="cl-list">
+              <li>Import <strong>GPX / KML trails</strong> via zero-permission Android document picker, cache offline map corridors before backcountry rides, follow step-by-step turn distance callouts, and keep logging GPS speed, climb, and Wh/mi in the background via Android's foreground location telemetry service.</li>
+            </ul>
+          </div>
+          <div class="cl-item">
+            <div class="cl-title">Custom PEV Build Studio, Maintenance Logbook &amp; Convoy SOS</div>
+            <ul class="cl-list">
+              <li>Engineer custom frames, battery packs (36V&ndash;151V NMC/LFP), controllers, hub/mid-drive motors, gearing, and brake setups with live climb/watt-hour forecasting, track service intervals in the synced <strong>Maintenance Logbook</strong>, and ride in live <strong>Group Convoy Sync</strong> rooms with automatic IMU crash SOS alerts.</li>
+            </ul>
+          </div>
+          <div class="cl-item">
+            <div class="cl-title">Gemini AI Co-Pilot Modes, Interactive Bench Schematics, Porch Artwork &amp; 3D Quality</div>
+            <ul class="cl-list">
+              <li>Added persistent <strong>Co-Pilot chat history</strong> &amp; quick diagnostic modes, interactive <strong>Mechanic wiring/BMS diagrams</strong> &amp; AR camera tools, <strong>AI-generated ride card art</strong> &amp; social reactions in Porch Talk, upgraded high-detail 3D PBR assets, and strict real-pilot profile filtering across phone and tablet.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">COMPLETE PEV COMMAND SUITE</div>
+          <h2>Explore Every Subsystem</h2>
+          <p class="sub">Filter by module to inspect how <span class="ver-tag">v81.0</span> combines real-time avionics, offline trail routing, AI repair diagnostics, 3D hardware modeling, and real-rider community tools.</p>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="all" type="button">All Subsystems</button>
+          <button class="tab-btn" data-tab="cockpit" type="button">Cockpit &amp; GPX Trails</button>
+          <button class="tab-btn" data-tab="radar" type="button">Radar &amp; Convoy SOS</button>
+          <button class="tab-btn" data-tab="ai" type="button">Mechanic &amp; Co-Pilot AI</button>
+          <button class="tab-btn" data-tab="media" type="button">3D Lab &amp; Trail TV</button>
+          <button class="tab-btn" data-tab="social" type="button">Porch Talk &amp; DMs</button>
+        </div>
+
+        <div class="grid-3" id="feature-grid">
+          <article class="hud-card card" data-cat="cockpit">
+            <span class="card-tag">OEM HUDs &amp; BACKGROUND SERVICE</span>
+            <h3>S866 LCD, 14 HUDs &amp; Continuous Tracking</h3>
+            <p>43-sensor Android AHRS fusion, authentic 7-segment S866, QS-S4, DPC-18, SW900, EYE3 &amp; EUC displays, voltage sag physics, and persistent foreground background tracking when screen-locked.</p>
+          </article>
+          <article class="hud-card card" data-cat="cockpit">
+            <span class="card-tag">OFFLINE GPX TRAILS &amp; BUILDS</span>
+            <h3>GPX Turn Nav &amp; Custom Build Planner</h3>
+            <p>Load GPX/KML backcountry tracks, cache offline tile regions, follow turn-by-turn elevation waypoints, design custom PEV builds, and log brake/tire/bearing torque history.</p>
+          </article>
+          <article class="hud-card card" data-cat="radar">
+            <span class="card-tag">TOMTOM, MAPBOX &amp; CONVOY SYNC</span>
+            <h3>Group Convoy, Rider Radar &amp; Crash SOS</h3>
+            <p>Real-time TomTom speed limits, Mapbox Streets/Satellite/Dark, synced multi-rider Convoy pacing rooms, IMU crash detection with auto-cancel countdown, and Emergency SOS Flare.</p>
+          </article>
+          <article class="hud-card card" data-cat="ai">
+            <span class="card-tag">INTERACTIVE SCHEMATICS &amp; AR</span>
+            <h3>Barn Mechanic, Wiring Diagrams &amp; 135 Tools</h3>
+            <p>Live CameraX AR inspection, phase/BMS/brake wiring schematics, voltage-drop &amp; MOSFET fault trees, 60 bolt torque specs, 30 terrain PSI presets, and live Gemini Vision diagnosis.</p>
+          </article>
+          <article class="hud-card card" data-cat="ai">
+            <span class="card-tag">GEMINI CO-PILOT SUITE</span>
+            <h3>Chat History, Flight Check &amp; Web Grounding</h3>
+            <p>Persistent Co-Pilot session history, structured Pre-Ride Flight Check, Range/Legal modes, Custom Voice Studio TTS, and real-time Live Web Grounding for local trails &amp; weather.</p>
+          </article>
+          <article class="hud-card card" data-cat="media">
+            <span class="card-tag">3D RIG LAB &amp; TRAIL TV</span>
+            <h3>88-Model 3D PBR, Gravel Volt &amp; Queue Hub</h3>
+            <p>Three.js r187 WebGL 2 &amp; OpenGL ES 3.0 GGX PBR showcase with 3D knobby tires &amp; dyno thermal view, Gravel Volt Runner 3D game, 11 Telemetry Graphs, and Trail TV takeaways &amp; radio.</p>
+          </article>
+          <article class="hud-card card" data-cat="social">
+            <span class="card-tag">ZERO BOTS &bull; AI CARD ART</span>
+            <h3>Porch Talk, Stories &amp; Live Audio/Video Calls</h3>
+            <p>Google/Supabase authenticated riders only. Generate custom AI ride card art, share 24h Stories, repost/bookmark/react on feeds, drop live GPS pins in DMs, and launch 2-way calls.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">PILOT KNOWLEDGE BASE</div>
+          <h2>Frequently Asked Questions</h2>
+          <p class="sub">Key answers about hardware compatibility, offline backcountry trails, real-pilot verification, and Play Store privacy compliance.</p>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Which Personal Electric Vehicles (PEVs) does Rural ERides GO support?</summary>
+            <div class="faq-body">Rural ERides GO supports Electric Unicycles (EUCs), electric dirt motos (Sur-Ron, Talaria, Stark Varg), hyper-scooters (Dualtron, Nami, Kaabo, InMotion, Engwe, Isinwheel), fat-tire e-bikes, and custom DIY 36V to 151V NMC and LiFePO4 builds across 88 pre-loaded 3D rigs and the Custom Build Studio.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Do trail maps and GPS ride logging work without cell service?</summary>
+            <div class="faq-body">Yes. You can import GPX or KML routes, cache offline trail map corridors before heading out, record rides continuously in the background via Android Foreground Location Service, and sync everything automatically when signal returns.</div>
+          </details>
+          <details class="faq-item">
+            <summary>How do Rider Radar, Convoy Sync, and Porch Talk keep bots out?</summary>
+            <div class="faq-body">Every pilot account authenticates through Google Sign-In or verified Supabase login with strict Firestore zero-trust rules and PilotAuthenticityGuard filtering. No fake riders, AI chat bots, or simulated radar beacons ever populate live maps or Porch Talk.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does Rural ERides GO collect hidden background data or sell user information?</summary>
+            <div class="faq-body">No. Telemetry runs strictly on-device unless you explicitly publish a ride, enable Rider Radar visibility, join a Convoy room, or send a Porch Talk post. Images use Android's zero-permission Photo Picker with EXIF GPS metadata automatically stripped.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">INSTALL &amp; DEPLOY</div>
+          <h2>GitHub Release &amp; Google Play Distribution</h2>
+          <p class="sub">Download the signed Android APK directly from GitHub Releases or deploy the signed Android App Bundle (<span class="mono">.aab</span>) on Google Play Console.</p>
+        </div>
+        <div class="grid-2">
+          <div class="hud-card card">
+            <span class="card-tag">DIRECT ANDROID APK</span>
+            <h3>Download from GitHub Releases</h3>
+            <p>Every tagged release (<span class="mono ver-tag">v81.0</span>) compiles, signs, verifies, and publishes <span class="mono">app-release.apk</span>, <span class="mono">app-release.aab</span>, and <span class="mono">SHA256SUMS.txt</span> via GitHub Actions.</p>
+            <div style="margin-top:8px;">
+              <a class="btn btn-primary" id="card-apk-btn" href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases/latest" target="_blank" rel="noopener">Open Latest Release (<span class="ver-tag">v81.0</span>)</a>
+            </div>
+          </div>
+          <div class="hud-card card">
+            <span class="card-tag">GOOGLE PLAY CONSOLE</span>
+            <h3>Play Store Compliant <span class="ver-build">Build 81</span></h3>
+            <p>Built with <span class="mono">versionCode = <span class="ver-num">81</span></span>, <span class="mono">targetSdk = 36</span>, Android Photo Picker (<span class="mono">PickVisualMedia</span>), Foreground Location notification controls, and verified Privacy Policy disclosures.</p>
+            <div style="margin-top:8px; display:flex; gap:10px; flex-wrap:wrap;">
+              <a class="btn btn-secondary" href="https://github.com/bradley3398/Rural-ERides-GO-V2/actions" target="_blank" rel="noopener">Open GitHub Actions CI</a>
+              <a class="btn btn-ghost" href="privacy.html">Read Privacy Policy</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Full screen app screenshot">
+    <img id="lightbox-img" src="" alt="Full screen app screenshot preview" />
+    <div class="lightbox-bar">
+      <span id="lightbox-caption"></span>
+      <button class="btn btn-primary" id="lightbox-close" type="button">Close</button>
+    </div>
+  </div>
+
+  <footer>
+    <div class="container footer-flex">
+      <div>
+        <strong style="color:var(--text);">Rural ERides GO</strong> &mdash; Created &amp; Architected by <strong style="color:var(--text);">Lord Bradley Callison</strong><br />
+        <span>"KEEP IT RURAL Y'ALL" &bull; Package <span class="mono" style="color:var(--primary);">com.aistudio.volttrail.kqrmvx</span></span>
+      </div>
+      <div class="nav-links">
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="sitemap.xml">Sitemap</a>
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/bradley3398/Rural-ERides-GO-V2/issues" target="_blank" rel="noopener">Report Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var REPO_SLUG = 'bradley3398/Rural-ERides-GO-V2';
+      var RAW_BASE = 'https://raw.githubusercontent.com/' + REPO_SLUG + '/main/public/';
+
+      /* In-App Theme Switcher synced with VisualStyleMode from Theme.kt */
+      var themeChips = document.querySelectorAll('.theme-chip');
+      var metaTheme = document.getElementById('meta-theme-color');
+      function applySiteTheme(themeId, bgHex) {
+        document.documentElement.setAttribute('data-theme', themeId);
+        if (metaTheme && bgHex) metaTheme.setAttribute('content', bgHex);
+        themeChips.forEach(function (chip) {
+          chip.classList.toggle('active', chip.getAttribute('data-set-theme') === themeId);
+        });
+        try { localStorage.setItem('rural_erides_site_theme', themeId); } catch (e) {}
+      }
+      try {
+        var savedTheme = localStorage.getItem('rural_erides_site_theme');
+        if (savedTheme) {
+          var match = document.querySelector('.theme-chip[data-set-theme="' + savedTheme + '"]');
+          if (match) applySiteTheme(savedTheme, match.getAttribute('data-theme-bg'));
+        }
+      } catch (e) {}
+      themeChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          applySiteTheme(chip.getAttribute('data-set-theme'), chip.getAttribute('data-theme-bg'));
+        });
+      });
+
+      /* Interactive S866 HUD Unit Toggle */
+      var isMetric = false;
+      var unitBtn = document.getElementById('s866-unit-toggle');
+      var speedEl = document.getElementById('s866-speed-val');
+      var tripEl = document.getElementById('s866-trip');
+      if (unitBtn && speedEl && tripEl) {
+        unitBtn.addEventListener('click', function () {
+          isMetric = !isMetric;
+          unitBtn.textContent = isMetric ? 'UNIT: KM/H (TAP)' : 'UNIT: MPH (TAP)';
+          speedEl.innerHTML = isMetric
+            ? '45.7 <small style="font-size:13px;">KM/H</small>'
+            : '28.4 <small style="font-size:13px;">MPH</small>';
+          tripEl.textContent = isMetric ? 'TRIP: 23.8 KM' : 'TRIP: 14.8 MI';
+        });
+      }
+
+      var SLIDES = [
+        {
+          label: 'Splash Boot',
+          kicker: 'STARTUP & 43-SENSOR BOOT',
+          title: 'Driving-Horizon Splash & Live Sensor Check',
+          desc: 'Pre-login boot horizon with active theme trim, live hardware SensorManager telemetry (36 / 43 sensors armed), GNSS readiness badge, and multi-constellation GPS/GLONASS/Galileo lock.',
+          bullets: [
+            'Live Android SensorManager hardware check: ACCEL, GYRO, MAG, 9-DOF, BARO & LIGHT',
+            'Synced VisualStyleMode & seasonal theme trim across every screen',
+            'Instant Skip Intro control into the live Cockpit Command Center'
+          ],
+          src: 'assets/screenshots/01_splash_boot.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/01_splash_boot.jpg'
+        },
+        {
+          label: 'Cockpit Home',
+          kicker: 'COCKPIT COMMAND & FLEET OPS',
+          title: 'Trail Readiness, Live Ride Dashboard & Custom Build Studio',
+          desc: 'Central pilot command showing active vehicle specs, quick-launch modules (AR HUD, Graphs, Trail Kit, GPX Trails, Custom Builds, AI Lab, 3D Lab), Trail Readiness, and Backroad Field Command.',
+          bullets: [
+            'Live rig telemetry card (48V–151V NMC / LiFePO4 voltage & sag modeling)',
+            'Backroad calculators for True Range, Climb Load & Cold Factor',
+            'Background Foreground Location Service support for continuous ride logging'
+          ],
+          src: 'assets/screenshots/02_cockpit_dashboard.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/02_cockpit_dashboard.jpg'
+        },
+        {
+          label: 'S866 LCD',
+          kicker: 'OEM HARDWARE HUD • S866 STN LCD',
+          title: 'Authentic S866 LCD, Compass Tape & 9-DOF Telemetry',
+          desc: 'Switch between Tilt & Lean, Neon Orb, Analog Dial, Cyber Arc, and hardware-accurate S866 LCD complete with physical +, M, and - switch pod, compass bar, roll gauge, and Return-to-Base beacon.',
+          bullets: [
+            'Vector 7-segment S866 LCD showing pack SOC, voltage, PAS level, Trip, Max & Avg speed',
+            'Live Trip, Avg, Range Estimate, Energy Left & Lean / G-Force telemetry',
+            'Bidirectional MPH / KM/H & °F / °C synchronization across all screens'
+          ],
+          src: 'assets/screenshots/03_cockpit_s866_lcd.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/03_cockpit_s866_lcd.jpg'
+        },
+        {
+          label: 'TomTom & GPX',
+          kicker: 'TOMTOM LIVE & OFFLINE GPX MAP',
+          title: 'Live Speed Limits, Vector Streets & Offline GPX Turn Nav',
+          desc: 'Inline Cockpit navigation powered by TomTom Live road speed limits, interactive dark vector mapping, offline corridor caching, and GPX/KML turn-by-turn trail alerts.',
+          bullets: [
+            'Live street name & posted LIMIT speed badge from TomTom Live telemetry',
+            'Offline GPX/KML route import & cached trail sectors for zero-cell backroads',
+            'Backcountry readiness weather, grade, and compass strip'
+          ],
+          src: 'assets/screenshots/04_cockpit_tomtom_map.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/04_cockpit_tomtom_map.jpg'
+        },
+        {
+          label: 'Rider Radar',
+          kicker: 'RIDER RADAR & CONVOY SOS',
+          title: 'Mapbox Streets/Satellite, Convoy Sync & SOS Flare',
+          desc: 'Discover verified real-human riders within 50 miles, sync Group Ride Convoys with live member spacing, switch Mapbox Streets/Satellite/Dark, and rely on automatic IMU Crash SOS alerts.',
+          bullets: [
+            'Visible beacon toggle with live GPS heading readout & Group Convoy sync rooms',
+            'Sector Telemetry & SOS card with IMU crash detection and instant SOS Flare',
+            '1-tap trail waypoints & offline map corridor manager'
+          ],
+          src: 'assets/screenshots/05_radar_sos_map.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/05_radar_sos_map.jpg'
+        },
+        {
+          label: 'AR Mechanic',
+          kicker: 'BARN & BENCH AR MECHANIC',
+          title: 'Interactive PEV Schematics, AR Tools & Gemini Diagnostics',
+          desc: 'Workbench companion with interactive controller/BMS/brake wiring diagrams, live CameraX AR caliper & oscilloscope tools, 135 shop calculators, and Gemini 3.1 Flash-Lite MOSFET diagnostics.',
+          bullets: [
+            'Interactive PEV wiring, hall sensor, BMS & hydraulic brake diagrams',
+            'Live Bench Camera AR gauges, 45 Fault Trees, 60 Torque Specs & 30 Surface PSI presets',
+            'Maintains per-rig Maintenance Logbook & Cloud-synced service intervals'
+          ],
+          src: 'assets/screenshots/06_barn_ar_mechanic.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/06_barn_ar_mechanic.jpg'
+        },
+        {
+          label: 'Co-Pilot AI',
+          kicker: 'BACKROAD CO-PILOT & HISTORY',
+          title: 'Saved Chat History, Modes, Personas & Web Grounding',
+          desc: 'Full Gemini Co-Pilot workspace with persistent conversation history, quick modes (Pre-Ride Flight Check, Range Planner, Legal & Trail Guide, Fault Triage), and Live Web Grounding.',
+          bullets: [
+            'Saved multi-session chat history & instant mode switcher',
+            '1-tap Live AI Pre-Ride Flight Check scored for your active voltage & chemistry',
+            'Real-time Live Web Grounding toggle alongside Camera, Photo, AR Eye & Voice Studio'
+          ],
+          src: 'assets/screenshots/07_backroad_copilot.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/07_backroad_copilot.jpg'
+        },
+        {
+          label: 'Trail TV Hub',
+          kicker: 'COUNTRY TRAIL TV & RADIO',
+          title: 'In-App Theater, AI Takeaways, Queue & 35 Radio Stations',
+          desc: 'Stream curated Rural ERides builds, Global PEV tech reviews, and Music Mixes inside a persistent theater player with Up-Next Queue, Vault bookmarks, and 35 Barn & Riding Radio presets.',
+          bullets: [
+            'Filter chips for Rural Gravel Rides, Barn PEV Builds, Riding Radio & VESC Tech',
+            'Interactive playback queue, AI video takeaways, sleep timer & Vault bookmarks',
+            'Persistent audio & video playback seamlessly across tabs'
+          ],
+          src: 'assets/screenshots/08_channel_tv_radio.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/08_channel_tv_radio.jpg'
+        },
+        {
+          label: 'Video Feed',
+          kicker: 'RURAL ERIDES VIDEO THEATER',
+          title: 'Live YouTube PEV Reviews, Unboxings & Channel Feed',
+          desc: 'Browse the live Rural ERides YouTube feed with instant Play-in-Theater, Queue Up Next, Save to Vault, AI Summary Takeaways, and Share actions.',
+          bullets: [
+            'Live YouTube feed integration synced directly to Rural ERides updates',
+            'Instant play-in-theater, add-to-queue, save-to-vault & share buttons',
+            'Hardware-accelerated theater & persistent mini-player bar'
+          ],
+          src: 'assets/screenshots/09_channel_video_feed.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/09_channel_video_feed.jpg'
+        },
+        {
+          label: 'Porch Talk',
+          kicker: 'PORCH TALK • ZERO BOT PILOTS',
+          title: 'AI Ride Card Artwork, Timeline Stories & Social Feed',
+          desc: 'Connect with verified Google/Supabase human pilots across Porch Feed, Trail Crew, Saved, and Top Riders — featuring Gemini-generated custom ride card artwork, 24h Stories, reactions, and reposts.',
+          bullets: [
+            'AI-generated PEV card art & custom route posters inside Porch Talk',
+            'Reactions, bookmarks, reposts, 24h Stories & 35 Convoy / Swap Meet templates',
+            'Zero fake/bot profiles protected by PilotAuthenticityGuard'
+          ],
+          src: 'assets/screenshots/10_porch_talk_feed.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/10_porch_talk_feed.jpg'
+        },
+        {
+          label: 'Porch DMs',
+          kicker: 'PORCH DMs & LIVE CALLS',
+          title: 'Zero-Bot Direct Messages, Live GPS Pins & Voice/Video Calls',
+          desc: 'Message real authenticated riders across phones and tablets, filter Chats, Pins, Riders, and Calls, drop exact LIVE GPS PIN coordinates, and launch 2-way CameraX audio/video calls.',
+          bullets: [
+            'Cross-device Google/Supabase pilot sync between phones and tablets',
+            'Clickable LIVE GPS PIN sharing inside DM threads for trail meetups',
+            'Native CameraX + G.711 voice two-way calling with speakerphone boost'
+          ],
+          src: 'assets/screenshots/11_porch_dms_calls.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/11_porch_dms_calls.jpg'
+        },
+        {
+          label: 'Board Post',
+          kicker: 'LIVE BOARD TRANSMISSION',
+          title: 'Family-Friendly Shield Composer, AI Art & Live Polls',
+          desc: 'Broadcast ride reports, custom builds, or garage updates to Cloud Firestore with Family-Friendly Shield moderation, AI Polish, AI Card Art, #PEV/#EUC/#VESC tags, and Live Polls.',
+          bullets: [
+            'Family-Friendly Shield Active: automated text & photo safety filtering',
+            'Category channels (UNIVERSAL, RIDE REPORTS, BUILDS, GARAGE) & Tone chips',
+            '1-tap AI Art & Polish, Photo Picker attachments & optional Live Polls'
+          ],
+          src: 'assets/screenshots/12_live_board_composer.jpg',
+          fallback: RAW_BASE + 'assets/screenshots/12_live_board_composer.jpg'
+        }
+      ];
+
+      var idx = 0;
+      var autoPlay = true;
+      var timer = null;
+
+      var mainImg = document.getElementById('carousel-main-img');
+      var counterEl = document.getElementById('carousel-counter');
+      var kickerEl = document.getElementById('carousel-kicker');
+      var titleEl = document.getElementById('carousel-title');
+      var descEl = document.getElementById('carousel-desc');
+      var bulletsEl = document.getElementById('carousel-bullets');
+      var thumbsEl = document.getElementById('carousel-thumbs');
+      var playBtn = document.getElementById('carousel-btn-play');
+      var lightbox = document.getElementById('lightbox');
+      var lightboxImg = document.getElementById('lightbox-img');
+      var lightboxCap = document.getElementById('lightbox-caption');
+
+      function buildThumbs() {
+        thumbsEl.innerHTML = '';
+        SLIDES.forEach(function (s, i) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'thumb-btn' + (i === idx ? ' active' : '');
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+          var im = document.createElement('img');
+          im.src = s.src;
+          im.alt = s.label;
+          im.loading = 'lazy';
+          im.onerror = function () { this.onerror = null; this.src = s.fallback; };
+          var sp = document.createElement('span');
+          sp.textContent = (i + 1) + '. ' + s.label;
+          b.appendChild(im);
+          b.appendChild(sp);
+          b.addEventListener('click', function () { goTo(i); resetAuto(); });
+          thumbsEl.appendChild(b);
+        });
+      }
+
+      function goTo(newIdx) {
+        idx = (newIdx + SLIDES.length) % SLIDES.length;
+        var s = SLIDES[idx];
+        mainImg.style.opacity = '0.25';
+        setTimeout(function () {
+          mainImg.onerror = function () { this.onerror = null; this.src = s.fallback; };
+          mainImg.src = s.src;
+          mainImg.alt = s.title;
+          mainImg.style.opacity = '1';
+        }, 90);
+        counterEl.textContent = (idx + 1) + ' / ' + SLIDES.length;
+        kickerEl.textContent = s.kicker;
+        titleEl.textContent = s.title;
+        descEl.textContent = s.desc;
+        bulletsEl.innerHTML = s.bullets.map(function (b) { return '<li>' + b + '</li>'; }).join('');
+        var btns = thumbsEl.querySelectorAll('.thumb-btn');
+        btns.forEach(function (btn, i) {
+          btn.classList.toggle('active', i === idx);
+          btn.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+        });
+      }
+
+      function resetAuto() {
+        if (timer) clearInterval(timer);
+        if (autoPlay) {
+          timer = setInterval(function () { goTo(idx + 1); }, 5500);
+        }
+      }
+
+      buildThumbs();
+      goTo(0);
+      resetAuto();
+
+      document.getElementById('hero-shot-1').addEventListener('click', function () {
+        goTo(0); resetAuto();
+        document.getElementById('screenshots').scrollIntoView({ behavior: 'smooth' });
+      });
+      document.getElementById('hero-shot-2').addEventListener('click', function () {
+        goTo(2); resetAuto();
+        document.getElementById('screenshots').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      document.getElementById('carousel-prev').addEventListener('click', function () { goTo(idx - 1); resetAuto(); });
+      document.getElementById('carousel-next').addEventListener('click', function () { goTo(idx + 1); resetAuto(); });
+      document.getElementById('carousel-btn-next').addEventListener('click', function () { goTo(idx + 1); resetAuto(); });
+      playBtn.addEventListener('click', function () {
+        autoPlay = !autoPlay;
+        playBtn.textContent = autoPlay ? 'Pause Autoplay' : 'Resume Autoplay';
+        resetAuto();
+      });
+
+      function openLightbox() {
+        var s = SLIDES[idx];
+        lightboxImg.onerror = function () { this.onerror = null; this.src = s.fallback; };
+        lightboxImg.src = s.src;
+        lightboxCap.textContent = (idx + 1) + ' / ' + SLIDES.length + ' — ' + s.title;
+        lightbox.classList.add('open');
+      }
+      document.getElementById('carousel-zoom-trigger').addEventListener('click', openLightbox);
+      document.getElementById('carousel-btn-zoom').addEventListener('click', openLightbox);
+      document.getElementById('lightbox-close').addEventListener('click', function () { lightbox.classList.remove('open'); });
+      lightbox.addEventListener('click', function (e) { if (e.target === lightbox) lightbox.classList.remove('open'); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') lightbox.classList.remove('open');
+        if (e.key === 'ArrowRight') { goTo(idx + 1); resetAuto(); }
+        if (e.key === 'ArrowLeft') { goTo(idx - 1); resetAuto(); }
+      });
+
+      var touchStartX = 0;
+      var swipeArea = document.getElementById('carousel-swipe-area');
+      swipeArea.addEventListener('touchstart', function (e) { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+      swipeArea.addEventListener('touchend', function (e) {
+        var dx = e.changedTouches[0].screenX - touchStartX;
+        if (Math.abs(dx) > 40) {
+          goTo(dx < 0 ? idx + 1 : idx - 1);
+          resetAuto();
+        }
+      }, { passive: true });
+
+      var tabBtns = document.querySelectorAll('.tab-btn');
+      var cards = document.querySelectorAll('#feature-grid .card');
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          tabBtns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          var cat = btn.getAttribute('data-tab');
+          cards.forEach(function (c) {
+            c.style.display = (cat === 'all' || c.getAttribute('data-cat') === cat) ? 'flex' : 'none';
+          });
+        });
+      });
+
+      var navToggle = document.getElementById('nav-toggle');
+      var mobileDrawer = document.getElementById('mobile-nav-drawer');
+      if (navToggle && mobileDrawer) {
+        navToggle.addEventListener('click', function () {
+          var isOpen = mobileDrawer.classList.toggle('open');
+          navToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        mobileDrawer.querySelectorAll('a').forEach(function (link) {
+          link.addEventListener('click', function () {
+            mobileDrawer.classList.remove('open');
+            navToggle.setAttribute('aria-expanded', 'false');
+          });
+        });
+        window.addEventListener('resize', function () {
+          if (window.innerWidth > 900 && mobileDrawer.classList.contains('open')) {
+            mobileDrawer.classList.remove('open');
+            navToggle.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      function syncVersionLabels(rawTag) {
+        if (!rawTag) return;
+        var cleanTag = rawTag.trim();
+        if (!/^v/i.test(cleanTag)) cleanTag = 'v' + cleanTag;
+        var lowerTag = 'v' + cleanTag.slice(1);
+        var upperTag = lowerTag.toUpperCase();
+        var numMatch = lowerTag.match(/(\d+)/);
+        var buildNum = numMatch ? numMatch[1] : '81';
+        var buildLabel = 'Build ' + buildNum;
+        var buildUpper = 'BUILD ' + buildNum;
+
+        document.title = 'Rural ERides GO — PEV Avionics, OEM HUDs, GPX Trails & AI Mechanic (' + lowerTag + ')';
+        document.querySelectorAll('.ver-tag').forEach(function (el) { el.textContent = lowerTag; });
+        document.querySelectorAll('.ver-tag-upper').forEach(function (el) { el.textContent = upperTag; });
+        document.querySelectorAll('.ver-build').forEach(function (el) { el.textContent = buildLabel; });
+        document.querySelectorAll('.ver-build-upper').forEach(function (el) { el.textContent = buildUpper; });
+        document.querySelectorAll('.ver-num').forEach(function (el) { el.textContent = buildNum; });
+        var relTagEl = document.getElementById('rel-tag');
+        if (relTagEl) relTagEl.textContent = lowerTag + ' (' + buildLabel + ')';
+      }
+
+      fetch('https://api.github.com/repos/' + REPO_SLUG + '/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (rel) {
+          if (!rel) {
+            document.getElementById('rel-apk').textContent = 'View on GitHub Releases';
+            return;
+          }
+          var tag = rel.tag_name || 'v81.0';
+          syncVersionLabels(tag);
+          if (rel.name && rel.name.indexOf(tag) !== -1) {
+            document.getElementById('rel-tag').textContent = rel.name;
+          }
+          var assets = Array.isArray(rel.assets) ? rel.assets : [];
+          var apk = assets.find(function (a) { return a.name && a.name.toLowerCase().endsWith('.apk'); });
+          var aab = assets.find(function (a) { return a.name && a.name.toLowerCase().endsWith('.aab'); });
+          if (apk && apk.browser_download_url) {
+            document.getElementById('rel-apk').innerHTML = '<a href="' + apk.browser_download_url + '" style="text-decoration:underline;color:var(--primary);">' + apk.name + '</a>';
+            ['nav-apk-btn', 'hero-apk-btn', 'card-apk-btn'].forEach(function (id) {
+              var el = document.getElementById(id);
+              if (el) el.href = apk.browser_download_url;
+            });
+          } else {
+            document.getElementById('rel-apk').textContent = 'Check Releases Page';
+          }
+          if (aab && aab.browser_download_url) {
+            document.getElementById('rel-aab').innerHTML = '<a href="' + aab.browser_download_url + '" style="text-decoration:underline;color:var(--secondary);">' + aab.name + '</a>';
+          }
+        })
+        .catch(function () {
+          document.getElementById('rel-apk').textContent = 'View on GitHub Releases';
+        });
+    })();
+  </script>
+</body>
+</html>
