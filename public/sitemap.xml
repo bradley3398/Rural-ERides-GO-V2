@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://bradley3398.github.io/Rural-ERides-GO-V2/</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://bradley3398.github.io/Rural-ERides-GO-V2/assets/splash.png</image:loc>
+      <image:title>Rural ERides GO — Universal PEV Avionics &amp; Offline Trail Command</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/02_cockpit_dashboard.jpg</image:loc>
+      <image:title>Rural ERides GO Cockpit Dashboard</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/03_cockpit_s866_lcd.jpg</image:loc>
+      <image:title>Rural ERides GO S866 LCD OEM HUD</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://bradley3398.github.io/Rural-ERides-GO-V2/assets/screenshots/05_radar_sos_map.jpg</image:loc>
+      <image:title>Rural ERides GO Rider Radar &amp; SOS Flare</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://bradley3398.github.io/Rural-ERides-GO-V2/privacy.html</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+</urlset>

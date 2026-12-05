@@ -1,0 +1,18 @@
+{
+  "name": "Rural ERides GO",
+  "short_name": "Rural ERides",
+  "description": "Universal Android PEV avionics, authentic OEM HUDs, offline GPX trail maps, convoy SOS radar, 88-model 3D rig lab, and Gemini AI mechanic.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090E14",
+  "theme_color": "#00E676",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
